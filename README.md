@@ -8,9 +8,13 @@ Candidates manually track applications against unstructured descriptions; matchi
 
 ## Current Product Status
 
+The latest unified-product work is described in [UNIFIED_PRODUCT_PLAN.md](UNIFIED_PRODUCT_PLAN.md), [JOB_SOURCES.md](JOB_SOURCES.md) and [APPLICATION_ASSISTANCE.md](APPLICATION_ASSISTANCE.md). Home is shared by visitors and signed-in accounts. Resume Studio uses four state-preserving panels. Application preparation snapshots reviewed materials; authorized submission adapters are default-off and verified against owned fixtures. Unsupported employers require a human handoff. The newest PROJECT_REVIEW.md entry supersedes historical feature descriptions below.
+
+See [PROJECT_REVIEW.md](PROJECT_REVIEW.md) for the 2026-10-22 working-tree inventory, confirmed bug fixes, verification results, and remaining risks. The older phase notes below are historical; public database search, explicit CORS origins, feed retries/health, and complete-refresh reconciliation now exist in the working tree. Public and personalized discovery now paginate in the database before scoring the visible page, with newest-first ordering and optional posting-date windows.
+
 The product is branded **Pathwise** in the React/TypeScript frontend. Job discovery is connected to verified public Greenhouse boards for Stripe, Anthropic, Datadog, Cloudflare, and MongoDB, with role/technology-aware search, suggestions, saved-job states, match explanations, and an application list. Search has bounded page endpoints for frontend use; the legacy list endpoints remain available.
 
-This is an MVP foundation, not yet a production-complete job platform. Resume tailoring review/versioning and export, application reminders and recruiter history, persisted saved searches/alerts, operational monitoring, and full end-to-end browser coverage remain incomplete. AI is disabled by default. Any future application assistance must retain explicit human review and final approval.
+This is an MVP foundation, not yet a production-complete job platform. The workspace includes profile onboarding, resume text/PDF import and preview, manual job-specific tailoring with reviewed versions and text/print export, application notes/timeline/follow-up dates/recruiter/tags, saved searches, in-app reminders, cover-letter drafts, and interview preparation. Email/webhook delivery, automated approved site adapters, production operations, and comprehensive release assurance remain incomplete. AI is disabled by default. Any future application assistance must retain explicit human review and final approval.
 
 ## Verified Features
 
@@ -124,19 +128,21 @@ Public (no auth):
 - `GET /api/v1/jobs/suggestions?query=java&field=keyword` — keyword or location suggestions
 - `GET /api/v1/jobs/{id}` — single job; `GET /api/v1/jobs/duplicate-check`
 
-Auth required (JWT via `Authorization: Bearer <token>`):
+Public authentication endpoints:
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
+
+Auth required (JWT via `Authorization: Bearer <token>`):
 - `POST /api/v1/job-sources/refresh` — refresh configured public job sources and return ingestion counts
 - `GET /api/v1/discovery/page?offset=0&limit=24` — personalized, bounded job discovery results
 - `POST /api/v1/applications` — create (user derived from SecurityContext; never from request body)
 - `PUT /api/v1/applications/{appId}/status` — update with transition rules (Phase 4.4)
 - `GET /api/v1/applications/{appId}/events` — audit trail
 - `GET /api/v1/applications/stats`
-- `GET /api/v1/match` / `POST /api/v1/match/recalc` / `POST /api/v1/match/recalc/me`
+- `GET /api/v1/matches` / `POST /api/v1/matches/recalc` / `POST /api/v1/matches/recalc/me`
 - `POST /api/v1/ai/analyze/{jobId}` — AI job analysis (disabled by default)
 - `POST /api/v1/ai/tailor/{resumeId}/{jobId}` — resume tailoring (disabled by default)
-- `GET /api/v1/profiles` / `PUT /api/v1/profiles`
+- `GET /api/v1/profile` / `PUT /api/v1/profile`
 
 ## Status Transition Rules (Phase 4.4 — verified in service layer)
 
@@ -210,7 +216,41 @@ Mocked tests for Phase 4.2 (`AIAnalysisTest`) and Phase 4.3 (`ResumeTailoringTes
 - Complete resume-tailoring review/version comparison/acceptance/export UX
 - Application notes, follow-up reminders, recruiter history and notification delivery
 - Persisted saved searches and job/match alerts
-- Production-grade source monitoring, query optimization, observability and deployment/restore runbooks
+- Production-grade source monitoring, observability and deployment/restore runbooks
 - Full accessible frontend coverage and browser-based end-to-end journeys
 - Phase 4.4 mocked test expansion (explicit missing-app / withdrawal paths if desired)
 - Coverage for all transition matrix paths via mocked tests (current service layer already enforces rules)
+
+## Current Implementation Plan (2026-10-22)
+
+The full audit, findings register, and phased plan live in [`AGENTS.md`](AGENTS.md) — "Audit & Implementation Phases". Summary:
+
+1. **Database-backed job search** (in progress) — replace in-memory `findAll().stream()` filtering/pagination in `JobService` with a JPA Specification / JPQL query plus `Pageable`; add index migration V15. Currently the biggest scalability/correctness gap.
+2. **CORS & security hardening** — tighten `SecurityConfig` wildcard-origin-with-credentials configuration.
+3. **Source health & retry** — bounded retries/backoff/circuit-breaking on ATS feed calls.
+4. **Stale/closed listing cleanup** — scheduled deactivation of listings past their refresh window.
+5. **E2E / frontend coverage** — Playwright journeys for search → filter → apply.
+
+Hard constraints: no commits/pushes, no DB/volume resets, no edits to applied migrations (V1–V14), AI stays disabled by default, only authorized feeds, and application submission always requires explicit user review and approval.
+
+## Latest working-tree status (2026-10-23)
+
+Consult PROJECT_REVIEW.md for the current verified inventory; the historical implementation plan above is superseded. Database search, explicit CORS, feed retries/reconciliation, private workspace pages, resume review/versioning, application notes/history, and saved searches are implemented locally. Notification delivery and full production release assurance remain outstanding.
+
+India is the initial discovery filter, with an all-countries switch. The configured Greenhouse boards now include Razorpay. LinkedIn and Internshala links open those services directly; their listings are not scraped or imported. Listing dates depend on provider metadata and may reflect updates.
+
+Evidence fit scores use profile skills, explicit experience years, location, role and disclosed job requirements. Enter actual experience years in Profile; missing evidence receives no points. Scores are not hiring probabilities.
+
+Use the Resume studio workflow below. The older selected-job tailoring flow is superseded.
+
+## Resume studio (latest flow)
+
+Open Resumes and import PDF/TXT, the original single-file .tex source, or pasted text. Paste a job description, generate a separate draft, review the actual wording changes and relevance comparison, save, and approve before export. LaTeX versions compile the retained template using the isolated optional Docker compiler; PDF-only imports cannot recover that source. Local editing is conservative; optional Groq AI returns evidence-linked wording edits. See [RESUME_STUDIO.md](RESUME_STUDIO.md) for setup, privacy, scoring, supported templates and limitations. AI and PDF compilation default off.
+
+## Production deployment and audit status
+
+See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the verified remediation scope, environment requirements, administrator provisioning, staging checks and remaining public-release blockers. Shared catalog mutations now require ADMIN; new and existing accounts default to USER. The production frontend uses the same-origin API proxy. Hosted PDF export remains disabled until an isolated worker is deployed. Use `scripts/New-SourceArchive.ps1` for source-only distributions instead of zipping the working directory.
+
+### Latest workflow improvements
+
+Resume Studio has per-item trash actions, protected original deletion and recoverable tailored versions. Applications opens as a compact list with a details drawer; Board remains optional. Interview Prep now guides question selection, a single answer editor, practice and saving. Discovery adds verified Tide, Groww, Paytm and Sarvam boards, country normalization and server-side date/relevance sorting. Optional Jooble India setup and its finite lifetime request budget are documented in [JOB_SOURCES.md](JOB_SOURCES.md). See [WORKFLOW_SIMPLIFICATION.md](WORKFLOW_SIMPLIFICATION.md) and the newest [PROJECT_REVIEW.md](PROJECT_REVIEW.md) for verification and remaining limits.

@@ -62,6 +62,118 @@ Treat this as an audit and prioritized roadmap, not a claim that every item is d
 5. **Frontend quality:** finish user journeys for profile/resume/AI review/application details; accessible responsive navigation/forms/modals; loading/empty/error states; validate API failures and auth expiry; protect unsaved work; add component/interaction/E2E tests and realistic browser checks.
 6. **Release assurance:** define acceptance criteria, supported browser/runtime matrix, accessibility target, privacy policy/data deletion behavior, threat model, operational ownership, and honest product limitations. Do not label the product production-ready until these are evidenced.
 
+## Audit & Implementation Phases (2026-10-22)
+
+**Working-tree review update:** consult `PROJECT_REVIEW.md` before acting on the historical findings below. Public database search, explicit-origin CORS, retries/health, and complete-refresh reconciliation are already present. The current review adds ownership, JWT-purpose, serialization, transaction, status-transition, and frontend search fixes. Personalized discovery pagination and the remaining production roadmap are still incomplete. Preserve all existing uncommitted work.
+
+Evidence-based audit completed. Findings register and prioritized roadmap below. Order is chosen so each phase's output is trusted before the next phase builds on it.
+
+### Confirmed findings (from audit)
+
+| ID | Severity | File & line | Summary |
+|---|---|---|---|
+| F-01 | HIGH | `JobService.java:107` | `searchJobs()`/`searchPage()` filter and paginate entirely in memory via `jobRepository.findAll().stream()` + `.subList()`. Does not scale past the current ~2.7k catalog. |
+| F-02 | MEDIUM | `SecurityConfig.java:80` | CORS allows `addAllowedOriginPattern("*")` with `setAllowCredentials(true)` on `/**` — credentialed cross-origin requests accepted from arbitrary hosts. |
+| F-03 | MEDIUM | `JobSourceHttpClient.java` | No bounded retries/backoff/circuit-breaking on ATS feed calls; transient outages can stall the scheduler or trigger rate limits. |
+| F-04 | LOW | `Job.java:36` | No stale/closed-listing cleanup; listings removed upstream accumulate as defunct active rows. |
+
+### Phase order and rationale
+
+1. **Database-backed job search** — biggest correctness/scalability risk; prerequisite for trusting the catalog. (F-01)
+2. **CORS & security hardening** — critical fix, lower blast radius than search; runs after search is stable. (F-02)
+3. **Source health & retry** — depends on the existing ingestion flow; follows once search is locked. (F-03)
+4. **Stale/closed listing cleanup** — deferred deliberately; depends on a reliable "refresh completed" signal from Phase 3. (F-04)
+5. **E2E / frontend coverage** — last mile for polish; only after backend behavior is locked. (AGENTS.md item 5)
+
+### Phase 1 — Database-backed job search (start here)
+
+- Add a `Specification<Job>` (or JPQL with dynamic predicates) to `JobRepository` covering keyword/company/location/remote/employmentType/active/skill. Keyword matches title+company+location+description plus an `EXISTS` on `jobSkills.skill_name`; use `distinct` to avoid duplicate rows when skills match.
+- Rewrite `JobService.searchJobs` and `searchPage` to use the specification + `Pageable` (offset/limit, max 100). Preserve the existing response shape (`items`, `totalElements`, `hasNext`) so the frontend is unaffected.
+- Rewrite `JobService.searchSuggestions` to use bounded prefix queries per field instead of a full-table scan; preserve existing sort and role-alias logic.
+- New Flyway migration **V15** (V1–V14 untouched): indexes on `jobs(company, location, remote_status, is_active)` and `job_skills(skill_name)`.
+- Extend `JobServiceTests` with: pagination boundary correctness, `hasNext`, skill filtering, keyword synonym matching.
+- **Gate:** `mvn test -Dtest=JobServiceTests` passes; live search returns identical results to the pre-refactor behavior (regression check).
+
+### Phase 2 — CORS & security hardening
+
+- `SecurityConfig.corsConfigurationSource`: replace `addAllowedOriginPattern("*")` + `setAllowCredentials(true)` with explicit trusted origins (e.g. `http://localhost:5173`).
+- Guard wildcard origins behind a `@Profile("prod")` check so they cannot silently ship to production.
+- **Gate:** security test asserting a credentialed request from an untrusted origin is rejected.
+
+### Phase 3 — Source health & retry
+
+- Wrap `JobSourceHttpClient` calls with bounded retries + exponential backoff + jitter.
+- Add a per-source failure counter exposed via a health indicator.
+- **Gate:** unit test with transient 5xx asserting retry succeeds; unit test with persistent failure asserting fast failure without crashing the scheduler.
+
+### Phase 4 — Stale/closed listing cleanup
+
+- Scheduled task deactivating jobs whose `source_updated_at` is older than a configurable window.
+- **Gate:** unit test on the deactivation logic.
+
+### Phase 5 — E2E / frontend coverage
+
+- Browser-based checks (Playwright, already in the build) for search → filter → apply, plus loading/empty/error states.
+
+### Hard constraints for all phases (do not violate)
+
+- No commits, no pushes, no resets/cleans of the database or volumes, no edits to already-applied Flyway migrations (V1–V14).
+- AI stays disabled by default (`ai.enabled=false`, `NoOpAIProvider`); no paid providers, no real credentials.
+- Use only authorized job feeds/APIs; do not invent provider identifiers or add unauthorized scraping.
+- Never bypass application-submission safeguards (site restrictions, URL validation, audit trail, user review, explicit final approval).
+- Add or update tests for every behavior change; run focused tests while iterating, then the full backend suite and frontend build.
+- Do not label the product production-ready until acceptance criteria are evidenced.
+
 ## Claude Code working agreement
 
 First inspect the full repository (including Git status/history, manifests, controllers/services/entities/migrations, tests and frontend) without exposing secrets. Produce an evidence-based architecture/feature inventory, prioritized findings, and a gap-to-production roadmap. Then implement in small reviewable batches, beginning with correctness/security blockers and the user-facing frontend; add tests, run relevant builds/tests, and summarize residual risks. Preserve unrelated worktree changes, existing data and human-approval safeguards. Do not reset/clean the database, rewrite applied migrations, enable paid AI, commit, or push unless explicitly asked.
+
+## Latest workspace handover (2026-10-23)
+
+Consult the newest section in PROJECT_REVIEW.md before relying on the historical snapshot above. The working tree now includes V17 workspace documents/follow-up fields, private workspace/profile APIs, PDF text extraction, database-paged personalized discovery with freshness windows, expanded registration, and distinct frontend resume/application/cover-letter/interview/saved-search/profile/settings workflows. Interview preparation is a structured answer editor and practice library. AI remains disabled by default. Submission remains a human-controlled employer-site handoff. Backend verification passed 101 tests; production readiness and remaining gaps are documented in PROJECT_REVIEW.md. Preserve all uncommitted changes.
+
+### Accuracy follow-up (2026-10-23)
+
+The latest PROJECT_REVIEW.md section supersedes earlier scoring/tailoring notes: V18 stores explicit experience years; V19 snapshots original resume content for new versions. Descriptions are decoded to safe plain text; matching uses conservative evidence; India city filtering and the verified Razorpay feed are configured. Local resume tailoring reorders existing bullets without AI or invented claims. LinkedIn/Internshala are browsing links only. Backend package: 114 tests passed. Preserve these changes and all existing uncommitted work.
+
+### Resume studio handover (2026-10-23)
+
+ResumeStudio.tsx now owns the resume route; the old Workspace resume branch is removed. Imports save originals automatically. Pasted job descriptions replace catalog job selection; generated drafts save immediately and store original snapshots. V20 adds description storage and optimistic revisions; original PUT and resume-version edits/approval require revision values from the latest response. Groq resume-only AI is optional/default-off (`RESUME_AI_ENABLED`, `GROQ_API_KEY`, `RESUME_AI_MODEL`); it can reorder existing bullet IDs only, never write candidate claims. No live AI key was used. See RESUME_STUDIO.md and the latest PROJECT_REVIEW.md. Full backend: 124 tests passed. Preserve all prior work and migrations.
+
+### Resume wording and LaTeX update (2026-10-24)
+
+The user's later explicit request supersedes the rank-only snapshot above. Consult the newest PROJECT_REVIEW.md and RESUME_STUDIO.md: optional resume AI now returns evidence-linked wording edits; local mode makes conservative copy edits. Review remains mandatory. V21 stores LaTeX source/snapshots; optional isolated Docker compilation preserves supported single-file templates and validates saved-revision PDF exports. Relevance comparison is a deterministic internal estimate, never ATS/hiring prediction. Preserve all prior work and applied migrations. AI/compiler default off; the user has configured resume AI locally. Final verification details are in PROJECT_REVIEW.md.
+
+### Production hardening handover (2026-10-25)
+
+Consult the latest PROJECT_REVIEW.md and PRODUCTION_READINESS.md. V22 adds USER/ADMIN roles; shared catalog maintenance and diagnostics require ADMIN, registration remains USER. V23 enforces one application per user/job with idempotent creation and a per-user transaction lock. Production secret/origin guards, request bounds, safe errors, corrected relevance-v2 prominence, container builds and same-origin API routing are implemented. Live servlet checks exposed and fixed a forbidden-response redispatch from 403 to 401. Hosted PDF remains disabled until a separate isolated worker exists; local compiler configuration is preserved. Public release remains blocked by the documented operational/product/security gaps. Preserve all uncommitted work and applied migrations.
+
+Final hardening verification: 146 backend tests passed including real PDF compilation; frontend build/lint passed; the prior full browser run passed 15 with one live-AI skip, and the added live PostgreSQL concurrency/admin-denial regression passed separately. Fresh production container smoke passed. Surefire still reports a post-test fork shutdown timeout despite BUILD SUCCESS; retain this as an unresolved release-assurance concern.
+
+### Frontend visual redesign handover (2026-10-25)
+
+FRONTEND_REDESIGN.md and the latest PROJECT_REVIEW.md describe the Obsidian/Electric Blue redesign. Anonymous root visits show Landing.tsx; hash navigation and authenticated workflows remain. Shared tokens/overrides live in design-system.css; ResumeTour.tsx and ResumeChanges.tsx extend the existing ResumeStudio. Pages are lazy-loaded. Board/list application tracking still uses explicit server-validated transitions. Detected requirements are real saved analysis terms, not fabricated support ratings. Final full regression: 19 browser tests passed, one opt-in live-AI skip; 146 backend tests passed with the previously documented shutdown warning. Preserve all existing uncommitted work and applied migrations. This is not a public-release certification.
+
+### Cinematic motion handover (2026-10-26)
+
+See latest PROJECT_REVIEW.md and FRONTEND_REDESIGN.md. Motion for React drives masked hero choreography, scroll-linked SVG storytelling, illustrative demos and real Resume Studio progress/review/tour feedback. Dialog/nav/toast/application-card motion preserves existing APIs and approval rules. Fixed inherited overflow-hidden breaking sticky; fonts now bundled locally with licenses; catalog fetching deferred until discovery. Full browser run: 23 passed / 1 opt-in live-AI skip; final font/visual follow-up: 6 passed; backend 146 passed with existing Surefire shutdown warning. Build/lint passed. Frame timing remains below target in automated Chromium (50 ms median vs 16.7 ms blank control); do not claim 60 fps or production certification. No backend business changes, commits, pushes, DB resets or migration edits. Preserve all existing work.
+
+### Unified product handover (2026-10-26)
+
+Consult UNIFIED_PRODUCT_PLAN.md, JOB_SOURCES.md, APPLICATION_ASSISTANCE.md and the newest PROJECT_REVIEW.md. Home is permanent for visitors and authenticated accounts, with real activity and compatible private/hash navigation. ProductHeader and product.css unify existing specialized pages. Resume Studio now has four sliding state-preserving panels with forward validation and a tour that follows mounted controls. Existing resume revisions, review, relevance, local/optional AI and LaTeX exports remain protected.
+
+V24–V26 add persisted source health/metadata, reviewed application attempts/audit and job origins. Verified Meesho/CRED Lever and Notion Ashby feeds join Greenhouse in the native results feed; no LinkedIn/Internshala scraping or guessed boards. Provenance and exact ATS URL deduplication preserve authoritative availability. Source/arrangement/employment/known experience/capability filters operate before pagination. Employment aliases handle supplied provider formats. Complete/partition reconciliation has real PostgreSQL coverage; never edit these now-applied migrations.
+
+ApplicationPreparation and service/assistance implement exact snapshot review, revision/hash approval, durable claims, authorized API/static-form browser contracts, receipts and uncertain-outcome protection. Complete UI-to-owned-employer API/browser fixtures verify submission and persistence; real employer adapters remain unconfigured/default-off. Hosted browser/PDF workers and partner permissions remain release prerequisites. Source diagnostics, ten-minute admin refresh timeout, opt-in SQL logging, unchanged-skill preservation and bounded persistence-context batches are implemented. Older Spring tests now use isolated test profiles with AI disabled. Java Playwright is 1.64.0; CI installs matching Chromium before UI fixture tests.
+
+Final verification and operational/performance limitations are recorded in PROJECT_REVIEW.md. Preserve all existing work. No commits, pushes, database resets, volume deletes, applied migration edits, live AI calls or real employer submissions were made.
+
+Final unified verification: 176 backend tests passed (including real PDF, PostgreSQL and full owned API/browser UI fixtures); production build/lint passed; final production-build Playwright run 26 passed / 1 opt-in live-AI skip. Final native browser checks confirm 230 India roles and 57 Lever full-time India roles, with no console errors. Repeat source refresh healthy but took 266.21 seconds; motion cadence 50 ms median vs 16.7 ms blank control. No public-production or 60-fps certification. Historical Surefire shutdown timeout did not recur in final full runs; continue monitoring in CI. No temporary test ADMIN grants remain.
+
+### Discovery and guided-workflow handover (2026-10-26)
+
+Consult the newest PROJECT_REVIEW.md, WORKFLOW_SIMPLIFICATION.md and JOB_SOURCES.md. V27/V28 are now applied: recoverable private resume versions/dependency-safe original deletion, provider budgets and job country/snippet metadata. Applications defaults to List with an accessible drawer and optional compact Board. Interview Prep guides one question/answer/practice/save while preserving legacy content. Added verified Tide/Groww/Paytm/Sarvam boards; live 3,246 postings fetched and 514 India provider listings (manual test fixtures excluded). Jooble India is implemented but default-off pending a regional key/terms/finite allowance; official free quota is currently 500 lifetime requests. Corrected description-driven false internship labels. Final backend 196 passed including real PDF, PostgreSQL and owned application-UI fixtures; build/lint passed; 30 enabled browser cases passed across broad/focused runs, one opt-in live-AI skip (intermediate test-only capitalization assertion retained in logs). Source refresh can take minutes; motion/performance and public release gaps remain documented. No commits, pushes, resets, applied migration edits or real employer submissions. Preserve all existing work.
+
+### User-authorized Git delivery policy (2026-10-26)
+
+The user explicitly authorizes committing and pushing verified project changes after each completed update, including on days when work is performed. This supersedes historical handover instructions that prohibited commits/pushes without an explicit request. Use focused professional commit messages, record relevant verification, and push a normal review branch (prefer `codex/`); never force-push or merge without authorization. Inspect the diff and exclude secrets, local environment files, databases, generated outputs and unrelated work. Do not commit incomplete or failing changes merely to meet a daily cadence. No background schedule is implied: perform this delivery step during authorized work sessions.

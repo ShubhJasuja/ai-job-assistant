@@ -1,0 +1,15 @@
+.git
+**/.env
+**/.env.*
+**/*.dump
+**/*.sql.gz
+**/*.backup
+**/*.zip
+**/node_modules
+**/target
+**/dist
+**/test-results
+**/playwright-report
+**/*.log
+**/.idea
+**/.vscode

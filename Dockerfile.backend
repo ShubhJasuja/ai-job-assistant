@@ -2,21 +2,19 @@
 # Multi-stage build: compile with Maven, then run on a minimal JRE image.
 
 # ---------- build stage ----------
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
 # Copy pom.xml first to leverage Docker layer caching for dependencies.
 COPY pom.xml .
-COPY mvnw .
-COPY .mvn .mvn
 
 # Download dependencies in a separate layer (requires network at build time).
-RUN ./mvnw -B -q dependency:go-offline -DskipTests
+RUN mvn -B -q dependency:go-offline -DskipTests
 
 # Copy source and compile.
 COPY src src
-RUN ./mvnw -B -DskipTests package -Dmaven.test.skip=true
+RUN mvn -B package -Dmaven.test.skip=true
 
 # ---------- runtime stage ----------
 FROM eclipse-temurin:21-jre-alpine AS runtime
@@ -24,7 +22,7 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
 # Non-root user: never run the container as root.
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN apk add --no-cache curl && addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=build /app/target/*.jar /app/app.jar
 
