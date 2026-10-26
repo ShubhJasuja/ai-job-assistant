@@ -31,11 +31,11 @@ class ApplicationPreparationServiceTest {
         user=users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.test").passwordHash("test").name("Candidate").build());
         job=jobs.saveAndFlush(Job.builder().title("Operations analyst").company("Fixture Employer").location("India").source("partner-fixture").sourceJobId(UUID.randomUUID().toString()).applicationUrl("https://employer.example.test/apply/1").build());
         resume=resumes.saveAndFlush(Resume.builder().user(user).title("Original").content("Candidate\n- Managed invoices.").format("TEXT").build());
-        when(current.getCurrentUserId()).thenReturn(user.getId());when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("DIRECT_APPLY","fixture","Authorized fixture"));
+        when(executionProperties.isEnabled()).thenReturn(true);when(current.getCurrentUserId()).thenReturn(user.getId());when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("DIRECT_APPLY","fixture","Authorized fixture"));
         lenient().when(adapters.available(eq("fixture"),anyString())).thenReturn(true);
     }
     ReviewedApplication.Input input(Long revision,String phone){return new ReviewedApplication.Input(job.getId(),resume.getId(),null,null,"Candidate","candidate@example.test",phone,Map.of("work_authorization","User-supplied answer"),"TEXT",revision);}
-    ReviewedApplication.Approval approval(ApplicationPreparationService.View d){return new ReviewedApplication.Approval(d.revision(),d.hash(),true);}
+    ReviewedApplication.Approval approval(ApplicationPreparationService.View d){return new ReviewedApplication.Approval(d.revision(),d.hash(),true,d.formHash());}
     void enableFill(){when(executionProperties.isEnabled()).thenReturn(true);when(executionProperties.isBrowserWorkerEnabled()).thenReturn(true);when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("ASSISTED_APPLY","fixture","Authorized fixture"));var config=new ApplicationAssistanceProperties.Target();config.setId("fixture");config.setOrigin("https://employer.example.test");config.setPathPrefix("/apply/");when(adapters.workerTarget(any())).thenReturn(new ApplicationAdapterRegistry.Target(config,new SafeEmployerHttp(config.getOrigin(),config.getPathPrefix(),false)));}
     @Test void fillIsQueuedOwnedReviewedAndNeverCallsSubmission(){
         enableFill();var saved=service.save(input(null,"123"));
@@ -54,6 +54,23 @@ class ApplicationPreparationServiceTest {
     }
     @Test void expiredFillSessionIsNotResumedOrSubmittedAutomatically(){enableFill();var saved=service.save(input(null,""));var queued=service.fill(saved.id(),approval(saved));var task=tasks.findById(queued.taskId()).orElseThrow();task.setLeaseUntil(java.time.LocalDateTime.now().minusSeconds(1));tasks.saveAndFlush(task);service.processNextTask();assertThat(service.forJob(job.getId()).status()).isEqualTo("FAILED");verifyNoInteractions(worker);}
     @Test void candidateLinksAndUnknownDetailsAreValidated(){var request=new ReviewedApplication.Input(job.getId(),resume.getId(),null,null,"Candidate","candidate@example.test","",Map.of(),"TEXT",null,Map.of("portfolio","file:///private"));assertThatThrownBy(()->service.save(request)).isInstanceOf(ResponseStatusException.class);}
+    @Test void submissionRequiresSeparateUnexpiredApproval(){
+        var saved=service.save(input(null,""));assertThatThrownBy(()->service.submit(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);
+        var approved=service.approve(saved.id(),approval(saved));var persisted=drafts.findById(approved.id()).orElseThrow();persisted.setApprovalExpiresAt(java.time.LocalDateTime.now().minusSeconds(1));drafts.saveAndFlush(persisted);
+        var expired=service.forJob(job.getId());assertThatThrownBy(()->service.submit(expired.id(),approval(expired))).isInstanceOf(ResponseStatusException.class);verify(adapters,never()).submit(any(),any());
+    }
+    @Test void browserApprovalRequiresActualCurrentFormHash(){
+        enableFill();var saved=service.save(input(null,""));assertThatThrownBy(()->service.approve(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);
+        when(worker.prepare(any(),any(),any(),any())).thenReturn(new FormPreparation("READY_FOR_REVIEW","Checked",List.of(),List.of(),"a".repeat(64),job.getApplicationUrl(),1));service.fill(saved.id(),approval(saved));service.processNextTask();var ready=service.forJob(job.getId());
+        assertThatThrownBy(()->service.approve(ready.id(),new ReviewedApplication.Approval(ready.revision(),ready.hash(),true,"b".repeat(64)))).isInstanceOf(ResponseStatusException.class);
+        var d=drafts.findById(ready.id()).orElseThrow();d.setPreparedAt(java.time.LocalDateTime.now().minusMinutes(11));drafts.saveAndFlush(d);var expired=service.forJob(job.getId());assertThatThrownBy(()->service.approve(expired.id(),approval(expired))).isInstanceOf(ResponseStatusException.class);verify(worker,never()).submit(any(),any(),any(),any(),any(),any());
+    }
+    @Test void interruptedClaimedSubmissionBecomesUncertainWithoutRetry(){
+        var saved=service.save(input(null,""));var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));var task=tasks.findById(queued.taskId()).orElseThrow();task.setStatus("RUNNING");task.setLeaseUntil(java.time.LocalDateTime.now().minusSeconds(1));tasks.saveAndFlush(task);
+        service.processNextTask();var result=service.forJob(job.getId());assertThat(result.status()).isEqualTo("UNCERTAIN");assertThatThrownBy(()->service.submit(result.id(),approval(result))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.save(input(result.revision(),"new"))).isInstanceOf(ResponseStatusException.class);verify(adapters,never()).submit(any(),any());
+    }
+    @Test void queuedApprovalExpiryDoesNotSendARequest(){var saved=service.save(input(null,""));var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));var d=drafts.findById(queued.id()).orElseThrow();d.setApprovalExpiresAt(java.time.LocalDateTime.now().minusSeconds(1));drafts.saveAndFlush(d);service.processNextTask();assertThat(service.forJob(job.getId()).status()).isEqualTo("FAILED");verify(adapters,never()).submit(any(),any());}
+    ApplicationPreparationService.View submitAndRun(ApplicationPreparationService.View saved){var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));assertThat(queued.status()).isEqualTo("SUBMIT_QUEUED");assertThat(queued.approved()).isFalse();service.processNextTask();return service.forJob(job.getId());}
     @Test void snapshotsAreImmutableAndEditsInvalidateExactPayloadApproval(){
         var saved=service.save(input(null,"123"));assertThat(saved.status()).isEqualTo("AWAITING_REVIEW");assertThat(saved.review().resume().preview()).contains("Managed invoices");
         resume.setContent("Later library edit");resumes.saveAndFlush(resume);assertThat(service.forJob(job.getId()).review().resume().preview()).contains("Managed invoices");
@@ -72,12 +89,12 @@ class ApplicationPreparationServiceTest {
     @Test void confirmedReceiptUpdatesOneTrackerAndCannotBeSubmittedAgain(){
         when(adapters.submit(any(),any())).thenReturn(new ReviewedApplication.Result("SUBMITTED","receipt-123","Confirmed"));var saved=service.save(input(null,""));
         assertThatThrownBy(()->service.submit(saved.id(),new ReviewedApplication.Approval(saved.revision(),saved.hash(),false))).isInstanceOf(ResponseStatusException.class);
-        var result=service.submit(saved.id(),approval(saved));assertThat(result.status()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("receipt-123");
+        var result=submitAndRun(saved);assertThat(result.status()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("receipt-123");
         assertThat(applications.findByUserId(user.getId())).hasSize(1).allSatisfy(a->{assertThat(a.getStatus().name()).isEqualTo("APPLIED");assertThat(a.getSubmissionReceipt()).isEqualTo("receipt-123");});
         assertThatThrownBy(()->service.submit(result.id(),approval(result))).isInstanceOf(ResponseStatusException.class);verify(adapters,times(1)).submit(any(),any());
     }
     @Test void uncertainAttemptsCannotBeRetriedOrEditedAndExternalHandoffIsNeverApplied(){
-        when(adapters.submit(any(),any())).thenReturn(new ReviewedApplication.Result("UNCERTAIN",null,"Check with employer"));var saved=service.save(input(null,""));var result=service.submit(saved.id(),approval(saved));
+        when(adapters.submit(any(),any())).thenReturn(new ReviewedApplication.Result("UNCERTAIN",null,"Check with employer"));var saved=service.save(input(null,""));var result=submitAndRun(saved);
         assertThat(result.status()).isEqualTo("UNCERTAIN");assertThatThrownBy(()->service.submit(result.id(),approval(result))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.save(input(result.revision(),"new"))).isInstanceOf(ResponseStatusException.class);
         assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isEqualTo("DISCOVERED");
     }
@@ -90,10 +107,10 @@ class ApplicationPreparationServiceTest {
     @Test void concurrentAttemptsClaimOnceBeforeExternalRequest()throws Exception{
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
         when(adapters.submit(any(),any())).thenAnswer(invocation->{entered.countDown();if(!release.await(15,TimeUnit.SECONDS))throw new IllegalStateException("Fixture timeout");return new ReviewedApplication.Result("SUBMITTED","concurrent-receipt","Confirmed");});
-        var saved=service.save(input(null,""));try(var pool=Executors.newFixedThreadPool(2)){
-            var first=pool.submit(()->service.submit(saved.id(),approval(saved)));assertThat(entered.await(15,TimeUnit.SECONDS)).isTrue();
+        var saved=service.save(input(null,""));var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));try(var pool=Executors.newFixedThreadPool(2)){
+            var first=pool.submit(()->service.processNextTask());assertThat(entered.await(15,TimeUnit.SECONDS)).isTrue();
             try{assertThatThrownBy(()->service.submit(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);}finally{release.countDown();}
-            assertThat(first.get(15,TimeUnit.SECONDS).status()).isEqualTo("SUBMITTED");
+            first.get(15,TimeUnit.SECONDS);assertThat(service.forJob(job.getId()).status()).isEqualTo("SUBMITTED");
         }verify(adapters,times(1)).submit(any(),any());assertThat(applications.findByUserId(user.getId())).hasSize(1);
     }
 }

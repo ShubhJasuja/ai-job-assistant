@@ -42,7 +42,7 @@ public class ApplicationAdapterRegistry {
     public ReviewedApplication.Result submit(ReviewedApplication application,String attemptId){
         var target=targets.get(application.adapterId());if(target==null)return new ReviewedApplication.Result("UNSUPPORTED",null,"This employer has no authorized submission adapter.");
         if(!target.config().getMode().equals(application.capability())||!available(application.adapterId(),application.destination()))return new ReviewedApplication.Result("UNSUPPORTED",null,"The approved integration no longer matches this destination.");
-        if(application.capability().equals("ASSISTED_APPLY"))return new ReviewedBrowserAdapter().submit(target,application,attemptId);
+        if(application.capability().equals("ASSISTED_APPLY"))throw new IllegalStateException("Browser submissions require a queued, reviewed form and an isolated worker");
         try{
             Map<String,String> headers=new HashMap<>();headers.put("Idempotency-Key",attemptId);
             if(target.config().getBearerToken()!=null&&!target.config().getBearerToken().isBlank())headers.put("Authorization","Bearer "+target.config().getBearerToken());

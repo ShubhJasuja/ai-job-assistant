@@ -33,6 +33,7 @@ class ReviewedAdaptersTest {
         var properties=new ApplicationAssistanceProperties();properties.setEnabled(true);var target=new ApplicationAssistanceProperties.Target();target.setId("fixture");target.setSource("fixture");target.setOrigin(origin);target.setPathPrefix("/apply/");target.setMode(mode);target.setAuthorizationReference("Owned local integration fixture");properties.setTargets(List.of(target));var env=new MockEnvironment();env.setActiveProfiles("test");return new ApplicationAdapterRegistry(properties,env,new ObjectMapper());
     }
     ReviewedApplication payload(String mode){byte[] bytes="Candidate\n- Managed invoices.".getBytes(StandardCharsets.UTF_8);return new ReviewedApplication(1L,"Fixture Employer","Operations analyst","fixture",origin+"/apply/application","fixture",mode,"Candidate","candidate@example.test","123",new ReviewedApplication.Attachment("resume.txt","text/plain",Base64.getEncoder().encodeToString(bytes),com.jobassistant.service.assistance.ApplicationPreparationService.hash(bytes),new String(bytes,StandardCharsets.UTF_8)),"Cover letter",Map.of("work_authorization","Answer supplied by user"),1L,null,null);}
+    ReviewedApplication.Result browserSubmit(ApplicationAdapterRegistry registry,ReviewedApplication application,String attempt){try(var browser=new PermittedFormBrowser(registry.workerTarget(application),application)){var prepared=browser.prepare(s->{},p->{});if(!prepared.ready())return new ReviewedApplication.Result("USER_ACTION_REQUIRED",null,"Additional input required");return browser.submit(prepared.schemaHash(),attempt,s->{},p->{});}catch(Exception e){return new ReviewedApplication.Result("FAILED",null,"Fixture preparation failed");}}
     @Test void authorizedApiPostsExactSnapshotAndRequiresDefinitiveReceipt(){
         postBody="{\"status\":\"submitted\",\"receipt\":\"api-001\"}";var registry=registry("DIRECT_APPLY");
         var result=registry.submit(payload("DIRECT_APPLY"),"attempt-api-1");assertThat(result.status()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("api-001");assertThat(posts.get()).isEqualTo(1);assertThat(key.get()).isEqualTo("attempt-api-1");assertThat(received.get()).contains("candidate@example.test","work_authorization","sha256");
@@ -43,16 +44,16 @@ class ReviewedAdaptersTest {
         redirect=true;assertThat(registry.submit(payload("DIRECT_APPLY"),"redirect").status()).isEqualTo("UNCERTAIN");assertThat(unexpected.get()).isZero();
     }
     @Test void permittedBrowserFillsUploadsSubmitsOnceAndChecksReceipt(){
-        var registry=registry("ASSISTED_APPLY");var result=registry.submit(payload("ASSISTED_APPLY"),"browser-attempt");
+        var registry=registry("ASSISTED_APPLY");var result=browserSubmit(registry,payload("ASSISTED_APPLY"),"browser-attempt");
         assertThat(result.status()).as(result.message()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("fixture-001");assertThat(posts.get()).isEqualTo(1);assertThat(key.get()).isEqualTo("browser-attempt");assertThat(received.get()).contains("Candidate","Managed invoices.","Answer supplied by user","resume.txt");
     }
     @Test void unknownRequiredAnswersAndProtectedStepsPauseWithoutSubmitting(){
         html=html.replace("<button type=\"submit\">","<input name=\"salary_expectation\" required><button type=\"submit\">");var registry=registry("ASSISTED_APPLY");
-        assertThat(registry.submit(payload("ASSISTED_APPLY"),"missing-answer").status()).isEqualTo("USER_ACTION_REQUIRED");assertThat(posts.get()).isZero();
-        html="<input type=password name=password>";assertThat(registry.submit(payload("ASSISTED_APPLY"),"protected").status()).isEqualTo("USER_ACTION_REQUIRED");assertThat(posts.get()).isZero();
+        assertThat(browserSubmit(registry,payload("ASSISTED_APPLY"),"missing-answer").status()).isEqualTo("USER_ACTION_REQUIRED");assertThat(posts.get()).isZero();
+        html="<input type=password name=password>";assertThat(browserSubmit(registry,payload("ASSISTED_APPLY"),"protected").status()).isEqualTo("USER_ACTION_REQUIRED");assertThat(posts.get()).isZero();
     }
     @Test void missingBrowserReceiptIsUncertainAndDoesNotRetry(){
-        postBody="<main>Processing</main>";var result=registry("ASSISTED_APPLY").submit(payload("ASSISTED_APPLY"),"no-receipt");assertThat(result.status()).isEqualTo("UNCERTAIN");assertThat(posts.get()).isEqualTo(1);
+        postBody="<main>Processing</main>";var result=browserSubmit(registry("ASSISTED_APPLY"),payload("ASSISTED_APPLY"),"no-receipt");assertThat(result.status()).isEqualTo("UNCERTAIN");assertThat(posts.get()).isEqualTo(1);
     }
     @Test void productionPolicyDeniesPrivateNetworksEncodedPathsAndUnapprovedOrigins()throws Exception{
         assertThatThrownBy(()->new SafeEmployerHttp(origin,"/apply/",false)).isInstanceOf(SecurityException.class);

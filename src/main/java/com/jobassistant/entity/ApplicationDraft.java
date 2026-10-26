@@ -41,6 +41,10 @@ public class ApplicationDraft {
     private String versionHash; // content-based version identifier for approval binding
 
     private LocalDateTime approvalTimestamp;
+    private LocalDateTime preparedAt;
+    private LocalDateTime approvalExpiresAt;
+    private LocalDateTime approvalUsedAt;
+    @Column(length=64) private String approvalFormHash;
 
     @Builder.Default private String status = "PENDING";
     @Version @Builder.Default private Long revision=0L;

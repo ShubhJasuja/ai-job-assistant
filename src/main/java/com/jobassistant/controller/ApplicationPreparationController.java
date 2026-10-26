@@ -19,6 +19,6 @@ public class ApplicationPreparationController {
     @PostMapping("/drafts/{id}/cancel") public ApplicationPreparationService.View cancel(@PathVariable Long id,@Valid @RequestBody ReviewedApplication.Approval input){return service.cancel(id,input);}
     @PostMapping("/drafts/{id}/manual") public ApplicationPreparationService.View manual(@PathVariable Long id,@Valid @RequestBody ReviewedApplication.Approval input){return service.manual(id,input);}
     @PostMapping("/drafts/{id}/handoff") public ApplicationPreparationService.View handoff(@PathVariable Long id,@Valid @RequestBody ReviewedApplication.Approval input){return service.handoff(id,input);}
-    @PostMapping("/drafts/{id}/submit") public ApplicationPreparationService.View submit(@PathVariable Long id,@Valid @RequestBody ReviewedApplication.Approval input){return service.submit(id,input);}
+    @PostMapping("/drafts/{id}/submit") @ResponseStatus(HttpStatus.ACCEPTED) public ApplicationPreparationService.View submit(@PathVariable Long id,@Valid @RequestBody ReviewedApplication.Approval input){return service.submit(id,input);}
     @GetMapping("/drafts/{id}/attachment") public ResponseEntity<byte[]> attachment(@PathVariable Long id){var attachment=service.attachment(id);return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+attachment.name()+"\"").contentType(MediaType.parseMediaType(attachment.contentType())).body(attachment.bytes());}
 }

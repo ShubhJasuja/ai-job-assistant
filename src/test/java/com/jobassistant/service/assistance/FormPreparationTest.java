@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.*;
 
 class FormPreparationTest {
     HttpServer server;String origin;AtomicInteger posts=new AtomicInteger(),escaped=new AtomicInteger();
-    String body;boolean redirect;
+    String body;boolean redirect;String postBody="<main data-pathwise-receipt='owned-confirmation-001'>Application received</main>";int postStatus=200;
+    final java.util.concurrent.atomic.AtomicReference<byte[]> received=new java.util.concurrent.atomic.AtomicReference<>();
     final String controls="""
         <label>Full name<input name="full_name" required></label><label>Email address<input name="email" type=email required></label>
         <label>Resume<input name=resume type=file accept=".pdf" required></label>
@@ -23,7 +24,7 @@ class FormPreparationTest {
         """;
     @BeforeEach void start()throws Exception{
         server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);origin="http://127.0.0.1:"+server.getAddress().getPort();body=form(controls);
-        server.createContext("/apply/application",e->{if(e.getRequestMethod().equals("POST"))posts.incrementAndGet();if(redirect)e.getResponseHeaders().set("Location",origin+"/private");String html=e.getRequestURI().getQuery()==null?body:form(controls);byte[] data=html.getBytes(StandardCharsets.UTF_8);e.getResponseHeaders().set("Content-Type","text/html");e.sendResponseHeaders(redirect?302:200,data.length);e.getResponseBody().write(data);e.close();});
+        server.createContext("/apply/application",e->{boolean post=e.getRequestMethod().equals("POST");if(post){posts.incrementAndGet();received.set(e.getRequestBody().readAllBytes());}if(redirect)e.getResponseHeaders().set("Location",origin+"/private");String html=post?postBody:e.getRequestURI().getQuery()==null?body:form(controls);byte[] data=html.getBytes(StandardCharsets.UTF_8);e.getResponseHeaders().set("Content-Type","text/html");e.sendResponseHeaders(redirect?302:post?postStatus:200,data.length);e.getResponseBody().write(data);e.close();});
         server.createContext("/private",e->{escaped.incrementAndGet();e.sendResponseHeaders(200,-1);e.close();});server.start();
     }
     @AfterEach void stop(){server.stop(0);}
@@ -43,4 +44,10 @@ class FormPreparationTest {
     @Test void invalidValuesAndUnacceptedAttachmentsPause(){body=form(controls.replace("accept=\".pdf\"","accept=\".docx\"").replace("type=email required","type=email pattern='.+@company.test' required"));try(var browser=new PermittedFormBrowser(target(),app(answers()))){var r=browser.prepare(s->{},p->{});assertThat(r.ready()).isFalse();assertThat(r.missing()).anyMatch(s->s.contains("Email")).anyMatch(s->s.contains("Resume"));}assertThat(posts).hasValue(0);}
     @Test void redirectsAndProtectedFormsDoNotEscapeOrSubmit(){redirect=true;try(var browser=new PermittedFormBrowser(target(),app(answers()))){assertThatThrownBy(()->browser.prepare(s->{},p->{})).isInstanceOf(RuntimeException.class);}assertThat(escaped).hasValue(0);redirect=false;body=form("<input type=password>");try(var browser=new PermittedFormBrowser(target(),app(answers()))){assertThat(browser.prepare(s->{},p->{}).ready()).isFalse();}assertThat(posts).hasValue(0);}
     @Test void mappingNeverGuessesLegalAnswersFromOrdinaryLabels(){assertThat(ApplicationFieldMapping.identity("question_1","Do you require sponsorship?")).isNull();assertThat(ApplicationFieldMapping.answerKey("answer_sponsorship")).isEqualTo("sponsorship");assertThat(ApplicationFieldMapping.identity("field_2","Email address")).isEqualTo("email");}
+    @Test void reviewedSubmissionReusesActualFillChecksExactPdfBytesAndVerifiesFinalReceipt()throws Exception{
+        var application=app(answers());try(var browser=new PermittedFormBrowser(target(),application)){var prepared=browser.prepare(s->{},p->{});assertThat(posts).hasValue(0);var result=browser.submit(prepared.schemaHash(),"owned-once",s->{},page->{try{Files.createDirectories(Path.of("target/application-stage2"));page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-stage2/employer-confirmation.png")));}catch(Exception e){throw new IllegalStateException(e);}});assertThat(result.status()).as(result.message()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("owned-confirmation-001");assertThat(new String(received.get(),StandardCharsets.ISO_8859_1)).contains(new String(application.resume().bytes(),StandardCharsets.ISO_8859_1));assertThat(browser.submit(prepared.schemaHash(),"owned-again",s->{},p->{}).status()).isEqualTo("UNCERTAIN");}assertThat(posts).hasValue(1);
+    }
+    @Test void changedFormInvalidatesReviewWithoutSubmitting(){try(var browser=new PermittedFormBrowser(target(),app(answers()))){var prepared=browser.prepare(s->{},p->{});body=body.replace("Full name","Applicant name");var result=browser.submit(prepared.schemaHash(),"changed-form",s->{},p->{});assertThat(result.status()).isEqualTo("USER_ACTION_REQUIRED");}assertThat(posts).hasValue(0);}
+    @Test void missingPostReceiptCannotReuseAReceiptAlreadyPresentOnTheOriginalPage(){body=body+"<main data-pathwise-receipt='old-receipt'>Earlier application</main>";postBody="<main>Processing</main>";try(var browser=new PermittedFormBrowser(target(),app(answers()))){var prepared=browser.prepare(s->{},p->{});assertThat(browser.submit(prepared.schemaHash(),"uncertain",s->{},p->{}).status()).isEqualTo("UNCERTAIN");}assertThat(posts).hasValue(1);}
+    @Test void explicitEmployerValidationFailureIsNotAConfirmedApplication(){postStatus=422;postBody="<main data-pathwise-validation>Check the supplied field.</main>";try(var browser=new PermittedFormBrowser(target(),app(answers()))){var prepared=browser.prepare(s->{},p->{});assertThat(browser.submit(prepared.schemaHash(),"rejected",s->{},p->{}).status()).isEqualTo("FAILED");}assertThat(posts).hasValue(1);}
 }

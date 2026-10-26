@@ -36,7 +36,7 @@ public class ApplicationPreparationService {
     public record EventView(String status,String payloadHash,String attemptId,LocalDateTime createdAt){}
     public record Summary(Long id,Long jobId,String status,String capability,LocalDateTime updatedAt){}
     public record View(Long id,Long jobId,Long revision,String hash,String status,boolean approved,String capability,String adapterId,
-                       String destination,String receipt,String message,List<String> unresolved,Review review,List<EventView> events,FormPreparation preparation,String taskId){}
+                       String destination,String receipt,String message,List<String> unresolved,Review review,List<EventView> events,FormPreparation preparation,String taskId,String formHash,LocalDateTime preparationExpiresAt,LocalDateTime approvalExpiresAt,String taskAction){}
     private <T>T tx(Supplier<T> work){return new TransactionTemplate(transactionManager).execute(status->work.get());}
     private void lockUser(Long user){users.findForApplicationCreation(user).orElseThrow(()->error(404,"Account not found"));}
     private ApplicationDraft owned(Long id,Long user){return drafts.findOwnedForUpdate(id,user).orElseThrow(()->error(404,"Application preparation not found"));}
@@ -57,44 +57,35 @@ public class ApplicationPreparationService {
         draft.setResume(input.resumeId()!=null?resumes.findById(input.resumeId()).orElseThrow():input.versionId()!=null?documents.findByIdAndUserId(input.versionId(),user).orElseThrow().getResume():null);
         draft.setSnapshotJson(json);draft.setVersionHash(hash(json.getBytes(StandardCharsets.UTF_8)));
         draft.setDestinationUrl(snapshot.destination());draft.setCapability(snapshot.capability());draft.setAdapterId(snapshot.adapterId());
-        draft.setApproved(false);draft.setApprovalTimestamp(null);draft.setAttemptId(null);draft.setReceipt(null);
+        draft.setApproved(false);draft.setApprovalTimestamp(null);draft.setApprovalExpiresAt(null);draft.setApprovalUsedAt(null);draft.setApprovalFormHash(null);draft.setPreparedAt(null);draft.setAttemptId(null);draft.setReceipt(null);
         List<String> unresolved=unresolved(snapshot);draft.setUnresolvedFields(serialize(unresolved));draft.setProposedFields("{}");
         draft.setStatus(unresolved.isEmpty()?"AWAITING_REVIEW":"PREPARING");draft.setResultMessage("Saved privately. Review the exact details and attachment before proceeding.");
         draft=drafts.saveAndFlush(draft);applications.create(job.getId(),user);event(draft);return view(draft);
     });}
     public View approve(Long id,ReviewedApplication.Approval approval){Long user=current.getCurrentUserId();return tx(()->{
-        lockUser(user);var d=owned(id,user);checkApproval(d,approval);d.setApproved(true);d.setApprovalTimestamp(LocalDateTime.now());d.setStatus("APPROVED");drafts.saveAndFlush(d);event(d);return view(d);
+        lockUser(user);var d=owned(id,user);checkApproval(d,approval);readyForSubmission(d,approval.formHash());d.setApproved(true);d.setApprovalTimestamp(LocalDateTime.now());d.setApprovalExpiresAt(LocalDateTime.now().plusMinutes(5));d.setApprovalUsedAt(null);d.setApprovalFormHash(approval.formHash());d.setStatus("APPROVED");drafts.saveAndFlush(d);event(d);return view(d);
     });}
     public View handoff(Long id,ReviewedApplication.Approval approval){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);var d=owned(id,user);checkApproval(d,approval);
         if(!"EXTERNAL_APPLY".equals(d.getCapability()))throw error(409,"Use the supported reviewed submission action for this method");
         d.setApproved(true);d.setApprovalTimestamp(LocalDateTime.now());d.setStatus("USER_ACTION_REQUIRED");d.setResultMessage("Materials reviewed. Complete the employer form yourself. Submission has not been confirmed.");drafts.saveAndFlush(d);event(d);return view(d);
     });}
-    public View submit(Long id,ReviewedApplication.Approval approval){Long user=current.getCurrentUserId();
-        // Commit the claim before making any external request. No automatic retries.
-        ReviewedApplication snapshot=tx(()->{
-            lockUser(user);var d=owned(id,user);checkApproval(d,approval);
-            if(!List.of("DIRECT_APPLY","ASSISTED_APPLY").contains(d.getCapability())||!adapters.available(d.getAdapterId(),d.getDestinationUrl()))throw error(409,"This destination has no authorized submission integration");
-            var payload=read(d);var capability=adapters.capability(d.getJob());
-            if(!Objects.equals(capability.adapterId(),payload.adapterId())||!capability.method().equals(payload.capability()))throw error(409,"Application support changed. Prepare and review again");
-            d.setApproved(true);d.setApprovalTimestamp(LocalDateTime.now());d.setAttemptId(UUID.randomUUID().toString());d.setStatus("SUBMITTING");d.setResultMessage("Submission claimed. A receipt is required before marking it submitted.");drafts.saveAndFlush(d);event(d);return payload;
-        });
-        String attempt=tx(()->owned(id,user).getAttemptId());
-        ReviewedApplication.Result outcome;
-        try{outcome=adapters.submit(snapshot,attempt);}catch(RuntimeException e){outcome=new ReviewedApplication.Result("UNCERTAIN",null,"Submission could not be confirmed. Automatic retry is disabled.");}
-        ReviewedApplication.Result result=outcome;
-        return tx(()->{
-            lockUser(user);var d=owned(id,user);if(!Objects.equals(attempt,d.getAttemptId())||!"SUBMITTING".equals(d.getStatus()))return view(d);
-            d.setStatus(result.status());d.setReceipt(result.receipt());d.setResultMessage(result.message());drafts.saveAndFlush(d);event(d);
-            if("SUBMITTED".equals(result.status())&&result.receipt()!=null){
-                var app=applications.create(d.getJob().getId(),user);ApplicationStatus before=app.getStatus();
-                if(List.of(ApplicationStatus.DISCOVERED,ApplicationStatus.SHORTLISTED,ApplicationStatus.REVIEWING,ApplicationStatus.READY_TO_APPLY).contains(before))app.setStatus(ApplicationStatus.APPLIED);
-                app.setSubmissionMethod(d.getCapability());app.setSubmissionReceipt(result.receipt());applicationRepository.save(app);
-                applicationEvents.save(ApplicationEvent.builder().application(app).fromStatus(before).toStatus(app.getStatus()).notes("Employer submission receipt confirmed via "+d.getCapability()).build());
-            }
-            return view(d);
-        });
+    public View submit(Long id,ReviewedApplication.Approval approval){Long user=current.getCurrentUserId();return tx(()->{
+        lockUser(user);var d=owned(id,user);checkApproval(d,approval);readyForSubmission(d,approval.formHash());
+        if(!Boolean.TRUE.equals(d.getApproved())||d.getApprovalUsedAt()!=null||d.getApprovalExpiresAt()==null||!d.getApprovalExpiresAt().isAfter(LocalDateTime.now()))throw error(409,"Approval is missing, used or expired. Review and explicitly approve this application again");
+        if(!Objects.equals(d.getApprovalFormHash(),approval.formHash()))throw error(409,"Approve the exact observed employer form");
+        var snapshot=read(d);var capability=adapters.capability(d.getJob());
+        if(!List.of("DIRECT_APPLY","ASSISTED_APPLY").contains(d.getCapability())||!adapters.available(d.getAdapterId(),d.getDestinationUrl())||!Objects.equals(capability.adapterId(),snapshot.adapterId())||!capability.method().equals(snapshot.capability()))throw error(409,"This destination has no matching authorized submission integration");
+        d.setApprovalUsedAt(LocalDateTime.now());d.setApproved(false);queue(d,"SUBMIT");return view(d);
+    });}
+    private void readyForSubmission(ApplicationDraft d,String reviewedFormHash){
+        var snapshot=read(d);if(!hash(serialize(snapshot).getBytes(StandardCharsets.UTF_8)).equals(d.getVersionHash()))throw error(409,"The saved payload changed after review");if(snapshot.resume()==null||!hash(snapshot.resume().bytes()).equals(snapshot.resume().sha256()))throw error(409,"The exact saved resume failed its integrity check");
+        if("ASSISTED_APPLY".equals(d.getCapability())){
+            var report=report(d);if(report==null||!report.ready()||d.getPreparedAt()==null||!d.getPreparedAt().plusMinutes(10).isAfter(LocalDateTime.now()))throw error(409,"Fill and review a current employer form before approving submission");
+            if(!Objects.equals(reportHash(d),reviewedFormHash))throw error(409,"Approve the exact observed fields and attachment");
+        }
     }
+    private String reportHash(ApplicationDraft d){var report=report(d);return report==null?null:hash(serialize(report).getBytes(StandardCharsets.UTF_8));}
     public ReviewedApplication.Attachment attachment(Long id){Long user=current.getCurrentUserId();return tx(()->{var a=read(owned(id,user)).resume();if(a==null)throw error(404,"No resume attachment selected");return a;});}
     private void checkRevision(ApplicationDraft d,Long revision){if(revision==null||!revision.equals(d.getRevision()))throw error(409,"Preparation changed. Reload the latest revision before editing or approving");}
     private void checkApproval(ApplicationDraft d,ReviewedApplication.Approval approval){
@@ -139,31 +130,31 @@ public class ApplicationPreparationService {
     private View view(ApplicationDraft d){var s=read(d);var a=s.resume();AttachmentView attachment=a==null?null:new AttachmentView(a.name(),a.contentType(),a.sha256(),a.bytes().length,a.preview());
         var review=new Review(s.employer(),s.jobTitle(),s.source(),s.destination(),s.name(),s.email(),s.phone(),attachment,s.coverLetter(),s.answers(),s.resumeId(),s.versionId(),s.coverLetterId(),s.details());
         var report=report(d);List<String> missing=new ArrayList<>(unresolved(s));if(report!=null)missing.addAll(report.missing());
-        return new View(d.getId(),d.getJob().getId(),d.getRevision(),d.getVersionHash(),d.getStatus(),Boolean.TRUE.equals(d.getApproved()),d.getCapability(),d.getAdapterId(),d.getDestinationUrl(),d.getReceipt(),d.getResultMessage(),missing,review,events.findByDraftIdOrderByIdAsc(d.getId()).stream().map(e->new EventView(e.getStatus(),e.getPayloadHash(),e.getAttemptId(),e.getCreatedAt())).toList(),report,d.getActiveTaskId());
+        return new View(d.getId(),d.getJob().getId(),d.getRevision(),d.getVersionHash(),d.getStatus(),Boolean.TRUE.equals(d.getApproved()),d.getCapability(),d.getAdapterId(),d.getDestinationUrl(),d.getReceipt(),d.getResultMessage(),missing,review,events.findByDraftIdOrderByIdAsc(d.getId()).stream().map(e->new EventView(e.getStatus(),e.getPayloadHash(),e.getAttemptId(),e.getCreatedAt())).toList(),report,d.getActiveTaskId(),reportHash(d),d.getPreparedAt()==null?null:d.getPreparedAt().plusMinutes(10),d.getApprovalExpiresAt(),d.getActiveTaskId()==null?null:tasks.findById(d.getActiveTaskId()).map(ApplicationExecutionTask::getAction).orElse(null));
     }
     private FormPreparation report(ApplicationDraft d){try{return d.getProposedFields()!=null&&d.getProposedFields().contains("schemaHash")?mapper.readValue(d.getProposedFields(),FormPreparation.class):null;}catch(Exception e){throw error(409,"The prepared form report could not be read. Prepare the form again");}}
 
     public View fill(Long id,ReviewedApplication.Approval consent){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);var d=owned(id,user);checkApproval(d,consent);
         if(!"ASSISTED_APPLY".equals(d.getCapability())||!executionProperties.isBrowserWorkerEnabled())throw error(409,"Browser filling is not enabled for this authorized workflow. Continue manually");
-        adapters.workerTarget(read(d));d.setApproved(false);d.setApprovalTimestamp(null);d.setProposedFields("{}");
+        adapters.workerTarget(read(d));d.setApproved(false);d.setApprovalTimestamp(null);d.setApprovalExpiresAt(null);d.setApprovalUsedAt(null);d.setApprovalFormHash(null);d.setPreparedAt(null);d.setAttemptId(null);d.setProposedFields("{}");
         queue(d,"FILL");return view(d);
     });}
     public View cancel(Long id,ReviewedApplication.Approval request){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);var d=owned(id,user);checkRevision(d,request.revision());if(!Objects.equals(request.hash(),d.getVersionHash()))throw error(409,"The preparation changed");
-        if(d.getActiveTaskId()==null||"SUBMITTING".equals(d.getStatus()))throw error(409,"This operation cannot be cancelled safely");
-        var task=tasks.findById(d.getActiveTaskId()).orElseThrow();task.setCancelled(true);task.setStatus("CANCELLED");tasks.saveAndFlush(task);
-        d.setActiveTaskId(null);d.setApproved(false);d.setStatus("CANCELLED");d.setResultMessage("Preparation cancelled. No final submission was requested.");drafts.saveAndFlush(d);event(d);return view(d);
+        if(d.getActiveTaskId()==null)throw error(409,"There is no active operation to cancel");
+        var task=tasks.findById(d.getActiveTaskId()).orElseThrow();if("SUBMIT".equals(task.getAction())&&"RUNNING".equals(task.getStatus()))throw error(409,"The submission worker already claimed this request. Check its result rather than cancelling or retrying");task.setCancelled(true);task.setStatus("CANCELLED");tasks.saveAndFlush(task);
+        d.setActiveTaskId(null);d.setApproved(false);d.setApprovalExpiresAt(null);d.setStatus("CANCELLED");d.setResultMessage("Preparation cancelled. No final submission was requested.");drafts.saveAndFlush(d);event(d);return view(d);
     });}
     public View manual(Long id,ReviewedApplication.Approval consent){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);var d=owned(id,user);checkApproval(d,consent);if(report(d)==null)throw error(409,"Prepare the permitted form before reviewing its manual continuation");
-        d.setApproved(false);d.setStatus("USER_ACTION_REQUIRED");d.setResultMessage("The isolated browser is closed. Its filled state is not shared with your browser. Open the employer form, re-enter the reviewed values and attach the downloaded saved resume yourself. Submission remains unconfirmed.");drafts.saveAndFlush(d);event(d);return view(d);
+        d.setApproved(false);d.setApprovalExpiresAt(null);d.setApprovalFormHash(null);d.setStatus("USER_ACTION_REQUIRED");d.setResultMessage("The isolated browser is closed. Its filled state is not shared with your browser. Open the employer form, re-enter the reviewed values and attach the downloaded saved resume yourself. Submission remains unconfirmed.");drafts.saveAndFlush(d);event(d);return view(d);
     });}
     private void queue(ApplicationDraft d,String action){
         var task=new ApplicationExecutionTask();task.setId(UUID.randomUUID().toString());task.setDraft(d);task.setPayloadHash(d.getVersionHash());task.setAction(action);task.setStatus("QUEUED");task.setCreatedAt(LocalDateTime.now());task.setLeaseUntil(LocalDateTime.now().plusMinutes(3));tasks.saveAndFlush(task);
-        d.setActiveTaskId(task.getId());d.setStatus("FILL_QUEUED");d.setResultMessage("Waiting for an isolated browser worker. No final submission is authorized.");drafts.saveAndFlush(d);event(d);
+        d.setActiveTaskId(task.getId());d.setStatus(action.equals("FILL")?"FILL_QUEUED":"SUBMIT_QUEUED");if(action.equals("SUBMIT"))d.setAttemptId(task.getId());d.setResultMessage(action.equals("FILL")?"Waiting for an isolated browser worker. No final submission is authorized.":"Your exact approval was consumed once. Waiting for the authorized submission worker.");drafts.saveAndFlush(d);event(d);
     }
-    private record Work(String id,Long draft,Long user,String hash,ReviewedApplication application){}
+    private record Work(String id,Long draft,Long user,String hash,String action,String schema,ReviewedApplication application){}
     public void processNextTask(){
         recoverExpiredTasks();
         if(!executionProperties.isEnabled())return;
@@ -171,23 +162,44 @@ public class ApplicationPreparationService {
             var candidate=tasks.findFirstByStatusOrderByCreatedAtAsc("QUEUED").orElse(null);if(candidate==null)return null;lockUser(candidate.getDraft().getUser().getId());if(tasks.claim(candidate.getId())!=1)return null;
             var task=tasks.findById(candidate.getId()).orElseThrow();var d=task.getDraft();Long user=d.getUser().getId();lockUser(user);d=owned(d.getId(),user);
             if(!Objects.equals(d.getActiveTaskId(),task.getId())||!Objects.equals(d.getVersionHash(),task.getPayloadHash())){task.setStatus("CANCELLED");tasks.save(task);return null;}
-            d.setStatus("OPENING_FORM");drafts.saveAndFlush(d);event(d);return new Work(task.getId(),d.getId(),user,task.getPayloadHash(),read(d));
+            if("SUBMIT".equals(task.getAction())){
+                try{readyForSubmission(d,d.getApprovalFormHash());if(d.getApprovalUsedAt()==null||d.getApprovalExpiresAt()==null||!d.getApprovalExpiresAt().isAfter(LocalDateTime.now())||!Boolean.TRUE.equals(d.getJob().getIsActive())||!Objects.equals(d.getJob().getApplicationUrl(),d.getDestinationUrl()))throw error(409,"Approval or destination changed");var supported=adapters.capability(d.getJob());if(!Objects.equals(supported.adapterId(),d.getAdapterId())||!supported.method().equals(d.getCapability()))throw error(409,"Authorized support changed");}
+                catch(RuntimeException invalid){task.setStatus("FAILED");tasks.saveAndFlush(task);d.setActiveTaskId(null);d.setStatus("FAILED");d.setResultMessage("Approval expired or the destination/form changed before execution. No submission was started. Prepare and approve again.");drafts.saveAndFlush(d);event(d);return null;}
+            }
+            d.setStatus(task.getAction().equals("FILL")?"OPENING_FORM":"SUBMITTING");drafts.saveAndFlush(d);event(d);var observed=report(d);return new Work(task.getId(),d.getId(),user,task.getPayloadHash(),task.getAction(),observed==null?null:observed.schemaHash(),read(d));
         });
         if(work==null)return;
-        FormPreparation report;
-        try{report=worker.prepare(adapters.workerTarget(work.application()),work.application(),status->taskProgress(work,status),()->tasks.findById(work.id()).map(ApplicationExecutionTask::isCancelled).orElse(true));}
-        catch(RuntimeException failure){report=new FormPreparation("FAILED","The permitted browser worker could not prepare this form. No application was submitted.",List.of(),List.of("Worker failed"),null,null,0);}
-        FormPreparation result=report;tx(()->{
+        FormPreparation prepared=null;ReviewedApplication.Result submitted=null;
+        try{
+            if(work.action().equals("FILL"))prepared=worker.prepare(adapters.workerTarget(work.application()),work.application(),status->taskProgress(work,status),()->cancelled(work));
+            else if(work.application().capability().equals("ASSISTED_APPLY"))submitted=worker.submit(adapters.workerTarget(work.application()),work.application(),work.schema(),work.id(),status->taskProgress(work,status),()->cancelled(work));
+            else submitted=adapters.submit(work.application(),work.id());
+        }catch(RuntimeException failure){if(work.action().equals("FILL"))prepared=new FormPreparation("FAILED","The permitted form could not be prepared. No final submission occurred.",List.of(),List.of("Worker failed"),null,null,0);else submitted=new ReviewedApplication.Result("UNCERTAIN",null,"The attempt ended without a definitive receipt. Automatic retry is disabled.");}
+        FormPreparation result=prepared;ReviewedApplication.Result outcome=submitted;
+        tx(()->{
             lockUser(work.user());var d=owned(work.draft(),work.user());var task=tasks.findById(work.id()).orElseThrow();
             if(!Objects.equals(d.getActiveTaskId(),work.id())||task.isCancelled()||!Objects.equals(d.getVersionHash(),work.hash()))return null;
-            d.setProposedFields(serialize(result));d.setUnresolvedFields(serialize(result.missing()));d.setStatus(result.status());d.setResultMessage(result.message());d.setActiveTaskId(null);drafts.saveAndFlush(d);event(d);task.setStatus("DONE");tasks.saveAndFlush(task);return null;
+            if(work.action().equals("FILL")){
+                d.setProposedFields(serialize(result));d.setPreparedAt(LocalDateTime.now());d.setUnresolvedFields(serialize(result.missing()));d.setStatus(result.status());d.setResultMessage(result.message());
+            }else{
+                var checked=outcome;
+                if(checked==null||!Set.of("SUBMITTED","FAILED","UNCERTAIN","USER_ACTION_REQUIRED","UNSUPPORTED").contains(checked.status())||checked.status().equals("SUBMITTED")&&(checked.receipt()==null||!checked.receipt().matches("[A-Za-z0-9._:/-]{1,500}")))checked=new ReviewedApplication.Result("UNCERTAIN",null,"The adapter returned no valid confirmation. Automatic retry is disabled.");
+                d.setStatus(checked.status());d.setReceipt(checked.receipt());d.setResultMessage(checked.message());
+                if(checked.status().equals("SUBMITTED")){
+                    var app=applications.create(d.getJob().getId(),work.user());ApplicationStatus before=app.getStatus();
+                    if(List.of(ApplicationStatus.DISCOVERED,ApplicationStatus.SHORTLISTED,ApplicationStatus.REVIEWING,ApplicationStatus.READY_TO_APPLY).contains(before))app.setStatus(ApplicationStatus.APPLIED);
+                    app.setSubmissionMethod(d.getCapability());app.setSubmissionReceipt(checked.receipt());applicationRepository.save(app);applicationEvents.save(ApplicationEvent.builder().application(app).fromStatus(before).toStatus(app.getStatus()).notes("Employer submission receipt confirmed via "+d.getCapability()).build());
+                }
+            }
+            d.setActiveTaskId(null);drafts.saveAndFlush(d);event(d);task.setStatus("DONE");tasks.saveAndFlush(task);return null;
         });
     }
-    private void taskProgress(Work work,String status){tx(()->{lockUser(work.user());var d=owned(work.draft(),work.user());if(Objects.equals(d.getActiveTaskId(),work.id())){d.setStatus(status);drafts.saveAndFlush(d);event(d);}return null;});}
+    private boolean cancelled(Work work){return tasks.findById(work.id()).map(ApplicationExecutionTask::isCancelled).orElse(true);}
+    private void taskProgress(Work work,String status){tx(()->{lockUser(work.user());var d=owned(work.draft(),work.user());if(Objects.equals(d.getActiveTaskId(),work.id())){if(work.action().equals("FILL"))d.setStatus(status);d.setResultMessage("Worker: "+status.toLowerCase(java.util.Locale.ROOT).replace('_',' '));drafts.saveAndFlush(d);var e=new ApplicationPreparationEvent();e.setDraft(d);e.setStatus(status);e.setPayloadHash(d.getVersionHash());e.setAttemptId(d.getAttemptId());events.save(e);}return null;});}
     private void recoverExpiredTasks(){
         for(var expired:tasks.findByStatusInAndLeaseUntilBefore(List.of("QUEUED","RUNNING"),LocalDateTime.now()))tx(()->{
             var task=tasks.findById(expired.getId()).orElseThrow();Long user=task.getDraft().getUser().getId();lockUser(user);var d=owned(task.getDraft().getId(),user);
-            if(Objects.equals(d.getActiveTaskId(),task.getId())&&List.of("QUEUED","RUNNING").contains(task.getStatus())){task.setCancelled(true);task.setStatus("EXPIRED");tasks.saveAndFlush(task);d.setActiveTaskId(null);d.setStatus("FAILED");d.setResultMessage("The preparation session expired. No final submission was requested. You can prepare it again.");drafts.saveAndFlush(d);event(d);}return null;
+            if(Objects.equals(d.getActiveTaskId(),task.getId())&&List.of("QUEUED","RUNNING").contains(task.getStatus())){boolean uncertain="SUBMIT".equals(task.getAction())&&"RUNNING".equals(task.getStatus());task.setCancelled(true);task.setStatus("EXPIRED");tasks.saveAndFlush(task);d.setActiveTaskId(null);d.setStatus(uncertain?"UNCERTAIN":"FAILED");d.setResultMessage(uncertain?"The submission worker was interrupted. Confirm the external outcome. Automatic retry is disabled.":"The queued operation expired before execution. No final submission was started. Review before trying again.");drafts.saveAndFlush(d);event(d);}return null;
         });
     }
     private static ResponseStatusException error(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}

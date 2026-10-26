@@ -75,7 +75,7 @@ class ApplicationUiIntegrationTest {
         String tex=fillOnly?Files.readString(Path.of("src/test/resources/resume-template.tex")):null;
         Resume resume=resumes.saveAndFlush(Resume.builder().user(user).title("Invoice resume").content(fillOnly?com.jobassistant.service.LatexTemplate.extract(tex):"Candidate\n- Reconciled invoices.").format(fillOnly?"LATEX":"TEXT").latexSource(tex).build());
         Job job=jobs.saveAndFlush(Job.builder().title("Owned "+mode+" analyst").company("Owned employer "+mode).location("Hyderabad, India").description("Invoice reconciliation.").source("fixture-"+source).sourceJobId(UUID.randomUUID().toString()).applicationUrl(origin+"/apply/"+source).build());
-        try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext()){
+        try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext(new Browser.NewContextOptions().setReducedMotion(ReducedMotion.REDUCE))){
             context.addInitScript("localStorage.setItem('jwt_token','"+token+"')");
             context.route("**/api/v1/**",route->{
                 Request request=route.request();String url="http://127.0.0.1:"+port+URI.create(request.url()).getRawPath();String query=URI.create(request.url()).getRawQuery();if(query!=null)url+="?"+query;
@@ -114,7 +114,7 @@ class ApplicationUiIntegrationTest {
             }
             Locator submit=page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Approve and Submit").setExact(true));assertThat(submit).isDisabled();
             page.getByLabel("I reviewed the destination, candidate details, screening answers and exact resume attachment.").check();submit.click();
-            assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible();
+            assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(60000));
             org.assertj.core.api.Assertions.assertThat(posts.get()).isEqualTo(1);
             }catch(RuntimeException|AssertionError failure){Files.createDirectories(Path.of("target/application-ui"));page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/"+mode+"-failure.png")).setFullPage(true));Files.writeString(Path.of("target/application-ui/"+mode+"-failure.html"),page.content());throw failure;}
             var app=applications.findByUserId(user.getId()).getFirst();org.assertj.core.api.Assertions.assertThat(app.getSubmissionReceipt()).isEqualTo("owned-"+mode+"-001");

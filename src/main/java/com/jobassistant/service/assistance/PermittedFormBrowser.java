@@ -19,6 +19,8 @@ public final class PermittedFormBrowser implements AutoCloseable {
     private Locator finalForm;
     private boolean permitSubmission;
     private String attemptId;
+    private boolean postDispatched;
+    private SafeEmployerHttp.Response submissionResponse;
     private final List<String> networkFailures=new ArrayList<>();
 
     public PermittedFormBrowser(ApplicationAdapterRegistry.Target target,ReviewedApplication application){
@@ -37,10 +39,13 @@ public final class PermittedFormBrowser implements AutoCloseable {
             Request request=route.request();URI uri=target.http().validate(URI.create(request.url()));
             boolean post=request.method().equals("POST");
             if(!request.method().equals("GET")&&!(post&&permitSubmission&&uri.equals(URI.create(application.destination())))){networkFailures.add("Blocked unexpected form request");route.abort();return;}
+            if(post&&postDispatched){networkFailures.add("Duplicate submission blocked");route.abort();return;}
+            if(post)postDispatched=true;
             Map<String,String> headers=new HashMap<>();
             if(post)headers.put("Idempotency-Key",attemptId);
             String token=target.config().getBearerToken();if(token!=null&&!token.isBlank())headers.put("Authorization","Bearer "+token);
             var response=target.http().execute(request.method(),uri,request.postDataBuffer(),request.headers().getOrDefault("content-type","application/octet-stream"),headers);
+            if(post)submissionResponse=response;else if(response.status()<200||response.status()>=300)networkFailures.add("The employer form is unavailable");
             route.fulfill(new Route.FulfillOptions().setStatus(response.status()).setBodyBytes(response.body()).setHeaders(Map.of("Content-Type",response.contentType(),"Cache-Control","no-store","Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-src 'none'; connect-src 'none'")));
         }catch(Exception e){networkFailures.add("Authorized destination could not be loaded");route.abort();}
     }
@@ -132,6 +137,28 @@ public final class PermittedFormBrowser implements AutoCloseable {
         String accept=Objects.toString(upload.getAttribute("accept"),"").toLowerCase(Locale.ROOT);if(accept.isBlank())return true;
         String extension=attachment.name().substring(attachment.name().lastIndexOf('.')).toLowerCase(Locale.ROOT);
         return Arrays.stream(accept.split(",")).map(String::trim).anyMatch(s->s.equals(extension)||s.equals(attachment.contentType())||s.equals("*/*")||s.equals(attachment.contentType().split("/")[0]+"/*"));
+    }
+    public ReviewedApplication.Result submit(String expectedSchema,String attempt,Consumer<String> progress,Consumer<Page> inspection){
+        if(postDispatched)return new ReviewedApplication.Result("UNCERTAIN",null,"This browser already attempted a final request. Automatic retry is disabled.");
+        if(attempt==null||!attempt.matches("[A-Za-z0-9-]{1,64}"))return new ReviewedApplication.Result("FAILED",null,"A valid single-use submission attempt is required.");
+        try{
+            var prepared=prepare(progress,page->{});
+            if(!prepared.ready())return new ReviewedApplication.Result("USER_ACTION_REQUIRED",null,"The current employer form needs more input. Nothing was submitted. Prepare and review it again.");
+            if(expectedSchema==null||!expectedSchema.equals(prepared.schemaHash()))return new ReviewedApplication.Result("USER_ACTION_REQUIRED",null,"The employer form changed after review. Nothing was submitted. Prepare and review its actual fields again.");
+            if(!Boolean.TRUE.equals(finalForm.evaluate("el=>el.checkValidity()")))return new ReviewedApplication.Result("USER_ACTION_REQUIRED",null,"The employer form rejected a required value. Nothing was submitted.");
+            target.http().validate(URI.create(application.destination()));
+            attemptId=attempt;progress.accept("SUBMITTING");permitSubmission=true;
+            finalForm.locator("button[type=submit],input[type=submit]").click();
+            if(submissionResponse==null)return new ReviewedApplication.Result(postDispatched?"UNCERTAIN":"USER_ACTION_REQUIRED",null,postDispatched?"The employer response was not confirmed. Do not retry automatically.":"No final request was sent. Check the form validation and prepare again.");
+            if(submissionResponse.status()==422&&page.locator("[data-pathwise-validation]").isVisible())return new ReviewedApplication.Result("FAILED",null,"The employer explicitly rejected a field. Review its requirements before a new approved attempt.");
+            if(submissionResponse.status()<200||submissionResponse.status()>=300)return new ReviewedApplication.Result("UNCERTAIN",null,"The employer did not return a definitive confirmation. Automatic retry is disabled.");
+            Locator receipt=page.locator("[data-pathwise-receipt]");receipt.waitFor(new Locator.WaitForOptions().setTimeout(10000));
+            if(receipt.count()!=1||!receipt.isVisible())return new ReviewedApplication.Result("UNCERTAIN",null,"No unique visible employer receipt was found. Do not retry automatically.");
+            String reference=receipt.getAttribute("data-pathwise-receipt");
+            var returned=org.jsoup.Jsoup.parse(new String(submissionResponse.body(),java.nio.charset.StandardCharsets.UTF_8)).select("[data-pathwise-receipt]");
+            if(reference==null||!reference.matches("[A-Za-z0-9._:/-]{1,500}")||returned.size()!=1||!reference.equals(returned.first().attr("data-pathwise-receipt")))return new ReviewedApplication.Result("UNCERTAIN",null,"The returned receipt could not be verified. Do not retry automatically.");
+            inspection.accept(page);return new ReviewedApplication.Result("SUBMITTED",reference,"The employer's final POST response and visible receipt were verified.");
+        }catch(Exception failure){return new ReviewedApplication.Result(postDispatched?"UNCERTAIN":"FAILED",null,postDispatched?"Submission outcome is uncertain. Confirm with the employer before any further action.":"The permitted form could not be prepared. No final request was sent.");}
     }
     @Override public void close(){try{context.close();}finally{try{browser.close();}finally{playwright.close();}}}
 }

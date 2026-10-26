@@ -16,6 +16,8 @@ public record ReviewedApplication(Long jobId,String employer,String jobTitle,Str
                         @Size(max=8) Map<@NotBlank @Size(max=30) String,@Size(max=5000) String> details){
         public Input(Long jobId,Long resumeId,Long versionId,Long coverLetterId,String name,String email,String phone,Map<String,String> answers,String format,Long revision){this(jobId,resumeId,versionId,coverLetterId,name,email,phone,answers,format,revision,Map.of());}
     }
-    public record Approval(@NotNull Long revision,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String hash,boolean approve){}
+    public record Approval(@NotNull Long revision,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String hash,boolean approve,@Pattern(regexp="[a-f0-9]{64}") String formHash){
+        public Approval(Long revision,String hash,boolean approve){this(revision,hash,approve,null);}
+    }
     public record Result(String status,String receipt,String message){}
 }
