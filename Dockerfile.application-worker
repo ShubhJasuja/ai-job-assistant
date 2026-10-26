@@ -11,5 +11,6 @@ RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https:
     && useradd --uid 10001 --gid 10001 --create-home application \
     && chmod -R a+rX /opt/application-browsers \
     && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 USER 10001:10001
 ENTRYPOINT ["java", "-Xmx384m", "-jar", "/app/app.jar", "--application-execution-worker"]
