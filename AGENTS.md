@@ -1,4 +1,4 @@
-# Pathwise / AI Job Assistant — Claude Code Handover
+# Pathwise — Engineering Handover
 
 ## Product and engineering role
 
@@ -124,7 +124,7 @@ Evidence-based audit completed. Findings register and prioritized roadmap below.
 - Add or update tests for every behavior change; run focused tests while iterating, then the full backend suite and frontend build.
 - Do not label the product production-ready until acceptance criteria are evidenced.
 
-## Claude Code working agreement
+## Engineering working agreement
 
 First inspect the full repository (including Git status/history, manifests, controllers/services/entities/migrations, tests and frontend) without exposing secrets. Produce an evidence-based architecture/feature inventory, prioritized findings, and a gap-to-production roadmap. Then implement in small reviewable batches, beginning with correctness/security blockers and the user-facing frontend; add tests, run relevant builds/tests, and summarize residual risks. Preserve unrelated worktree changes, existing data and human-approval safeguards. Do not reset/clean the database, rewrite applied migrations, enable paid AI, commit, or push unless explicitly asked.
 
@@ -176,4 +176,8 @@ Consult the newest PROJECT_REVIEW.md, WORKFLOW_SIMPLIFICATION.md and JOB_SOURCES
 
 ### User-authorized Git delivery policy (2026-10-26)
 
-The user explicitly authorizes committing and pushing verified project changes after each completed update, including on days when work is performed. This supersedes historical handover instructions that prohibited commits/pushes without an explicit request. Use focused professional commit messages, record relevant verification, and push a normal review branch (prefer `codex/`); never force-push or merge without authorization. Inspect the diff and exclude secrets, local environment files, databases, generated outputs and unrelated work. Do not commit incomplete or failing changes merely to meet a daily cadence. No background schedule is implied: perform this delivery step during authorized work sessions.
+The user explicitly authorizes committing and pushing verified project changes after each completed update, including on days when work is performed. This supersedes historical handover instructions that prohibited commits/pushes without an explicit request. Use focused professional commit messages, record relevant verification, and commit/push verified updates directly to `main`, as explicitly requested by the user. Do not create review branches unless the user requests one. Never rewrite published history without explicit authorization. Inspect the diff and exclude secrets, local environment files, databases, generated outputs and unrelated work. Do not commit incomplete or failing changes merely to meet a daily cadence. No background schedule is implied: perform this delivery step during authorized work sessions.
+
+### Repository identity and attribution policy (2026-10-26)
+
+Use `main` for verified deliveries. Use the repository owner's configured Git author and committer identity. Do not add automated assistant names, co-author trailers, generated-by credits or assistant-branded branch names to project documentation, contributions or commit metadata. Preserve technical integration identifiers and required third-party licence notices. The user explicitly requested removal of existing assistant attribution as part of this change.
