@@ -47,6 +47,7 @@ public class ApplicationDraft {
     private String capability;
     private String adapterId;
     private String attemptId;
+    @Column(length=64) private String activeTaskId;
     private String receipt;
     @Column(length=1000) private String resultMessage;
     @Column(columnDefinition="TEXT") private String snapshotJson;

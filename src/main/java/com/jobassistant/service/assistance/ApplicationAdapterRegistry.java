@@ -38,6 +38,7 @@ public class ApplicationAdapterRegistry {
         return b.or(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
     };}
     public boolean available(String id,String destination){var target=targets.get(id);if(target==null)return false;try{target.http().validate(URI.create(destination));return true;}catch(RuntimeException e){return false;}}
+    public Target workerTarget(ReviewedApplication application){var target=targets.get(application.adapterId());if(target==null||!target.config().getMode().equals(application.capability())||!available(application.adapterId(),application.destination()))throw new SecurityException("The authorized application workflow is unavailable");return target;}
     public ReviewedApplication.Result submit(ReviewedApplication application,String attemptId){
         var target=targets.get(application.adapterId());if(target==null)return new ReviewedApplication.Result("UNSUPPORTED",null,"This employer has no authorized submission adapter.");
         if(!target.config().getMode().equals(application.capability())||!available(application.adapterId(),application.destination()))return new ReviewedApplication.Result("UNSUPPORTED",null,"The approved integration no longer matches this destination.");

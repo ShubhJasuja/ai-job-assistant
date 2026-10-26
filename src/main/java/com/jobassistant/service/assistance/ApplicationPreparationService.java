@@ -26,14 +26,17 @@ public class ApplicationPreparationService {
     private final ApplicationRepository applicationRepository;private final ApplicationEventRepository applicationEvents;
     private final ApplicationAdapterRegistry adapters;private final ResumePdfService pdf;private final ObjectMapper mapper;
     private final PlatformTransactionManager transactionManager;
+    private final ApplicationExecutionTaskRepository tasks;
+    private final ApplicationAssistanceProperties executionProperties;
+    private final ApplicationBrowserWorkerClient worker;
 
     public record AttachmentView(String name,String contentType,String sha256,int bytes,String preview){}
     public record Review(String employer,String jobTitle,String source,String destination,String name,String email,String phone,
-                         AttachmentView resume,String coverLetter,Map<String,String> answers,Long resumeId,Long versionId,Long coverLetterId){}
+                         AttachmentView resume,String coverLetter,Map<String,String> answers,Long resumeId,Long versionId,Long coverLetterId,Map<String,String> details){}
     public record EventView(String status,String payloadHash,String attemptId,LocalDateTime createdAt){}
     public record Summary(Long id,Long jobId,String status,String capability,LocalDateTime updatedAt){}
     public record View(Long id,Long jobId,Long revision,String hash,String status,boolean approved,String capability,String adapterId,
-                       String destination,String receipt,String message,List<String> unresolved,Review review,List<EventView> events){}
+                       String destination,String receipt,String message,List<String> unresolved,Review review,List<EventView> events,FormPreparation preparation,String taskId){}
     private <T>T tx(Supplier<T> work){return new TransactionTemplate(transactionManager).execute(status->work.get());}
     private void lockUser(Long user){users.findForApplicationCreation(user).orElseThrow(()->error(404,"Account not found"));}
     private ApplicationDraft owned(Long id,Long user){return drafts.findOwnedForUpdate(id,user).orElseThrow(()->error(404,"Application preparation not found"));}
@@ -48,7 +51,7 @@ public class ApplicationPreparationService {
         lockUser(user);Job job=jobs.findById(input.jobId()).orElseThrow(()->error(404,"Job not found"));
         if(!Boolean.TRUE.equals(job.getIsActive()))throw error(409,"This posting is no longer available");
         var draft=drafts.findByUserIdAndJobId(user,job.getId()).orElse(null);
-        if(draft!=null){draft=owned(draft.getId(),user);checkRevision(draft,input.revision());if(List.of("SUBMITTING","SUBMITTED","UNCERTAIN").contains(draft.getStatus()))throw error(409,"This attempt cannot be edited or retried while its outcome is submitted or uncertain");}
+        if(draft!=null){draft=owned(draft.getId(),user);checkRevision(draft,input.revision());if(draft.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN").contains(draft.getStatus()))throw error(409,"Cancel preparation first, or wait for the submitted/uncertain outcome to be resolved");}
         else{if(input.revision()!=null)throw error(409,"Preparation changed; reload it");draft=new ApplicationDraft();draft.setUser(users.findById(user).orElseThrow());draft.setJob(job);}
         ReviewedApplication snapshot=build(job,user,input);String json=serialize(snapshot);
         draft.setResume(input.resumeId()!=null?resumes.findById(input.resumeId()).orElseThrow():input.versionId()!=null?documents.findByIdAndUserId(input.versionId(),user).orElseThrow().getResume():null);
@@ -97,7 +100,7 @@ public class ApplicationPreparationService {
     private void checkApproval(ApplicationDraft d,ReviewedApplication.Approval approval){
         checkRevision(d,approval.revision());
         if(!approval.approve()||!Objects.equals(approval.hash(),d.getVersionHash()))throw error(409,"Approve the exact reviewed application payload");
-        if(!List.of("AWAITING_REVIEW","APPROVED","FAILED","USER_ACTION_REQUIRED","UNSUPPORTED").contains(d.getStatus()))throw error(409,"This application is not available for another submission attempt");
+        if(d.getActiveTaskId()!=null||!List.of("AWAITING_REVIEW","READY_FOR_REVIEW","APPROVED","FAILED","USER_ACTION_REQUIRED","UNSUPPORTED","CANCELLED").contains(d.getStatus()))throw error(409,"This application is not available for another submission attempt");
         var snapshot=read(d);if(!unresolved(snapshot).isEmpty())throw error(422,"Complete all required candidate details and select a resume");
         if(!Boolean.TRUE.equals(d.getJob().getIsActive())||!Objects.equals(d.getJob().getApplicationUrl(),snapshot.destination()))throw error(409,"The job or its destination changed. Prepare and review again");
         if(!hash(serialize(snapshot).getBytes(StandardCharsets.UTF_8)).equals(d.getVersionHash()))throw error(409,"The stored payload does not match its approval hash");
@@ -120,7 +123,13 @@ public class ApplicationPreparationService {
         }
         String letter=null;if(input.coverLetterId()!=null)letter=documents.findByIdAndUserId(input.coverLetterId(),user).filter(d->d.getKind()==WorkspaceItem.Kind.COVER_LETTER).orElseThrow(()->error(404,"Cover letter not found")).getContent();
         Map<String,String> answers=new TreeMap<>();if(input.answers()!=null)input.answers().forEach((key,value)->answers.put(key,Objects.toString(value,"")));
-        return new ReviewedApplication(job.getId(),job.getCompany(),job.getTitle(),job.getSource(),destination,capability.adapterId(),capability.method(),input.name().trim(),input.email().trim(),Objects.toString(input.phone(),"").trim(),attachment,letter,answers,input.resumeId(),input.versionId(),input.coverLetterId());
+        Map<String,String> details=new TreeMap<>();if(input.details()!=null)input.details().forEach((key,value)->{
+            if(!Set.of("location","linkedin","github","portfolio","education","experience","skills").contains(key))throw error(400,"Unsupported candidate detail");
+            String detail=Objects.toString(value,"").trim();
+            if(Set.of("linkedin","github","portfolio").contains(key)&&!detail.isBlank())try{var uri=java.net.URI.create(detail);if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null)throw new IllegalArgumentException();}catch(RuntimeException invalid){throw error(422,"Candidate profile links must be valid HTTPS URLs");}
+            details.put(key,detail);
+        });
+        return new ReviewedApplication(job.getId(),job.getCompany(),job.getTitle(),job.getSource(),destination,capability.adapterId(),capability.method(),input.name().trim(),input.email().trim(),Objects.toString(input.phone(),"").trim(),attachment,letter,answers,input.resumeId(),input.versionId(),input.coverLetterId(),details);
     }
     private List<String> unresolved(ReviewedApplication s){List<String> fields=new ArrayList<>();if(s.name().isBlank())fields.add("Full name");if(!s.email().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))fields.add("Valid email address");if(s.resume()==null)fields.add("Resume attachment");return fields;}
     private ReviewedApplication read(ApplicationDraft d){try{return mapper.readValue(d.getSnapshotJson(),ReviewedApplication.class);}catch(Exception e){throw error(409,"This older preparation needs to be created again through the reviewed workflow");}}
@@ -128,8 +137,58 @@ public class ApplicationPreparationService {
     public static String hash(byte[] bytes){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(Exception e){throw new IllegalStateException("SHA-256 unavailable");}}
     private void event(ApplicationDraft d){var e=new ApplicationPreparationEvent();e.setDraft(d);e.setStatus(d.getStatus());e.setPayloadHash(d.getVersionHash());e.setAttemptId(d.getAttemptId());events.save(e);}
     private View view(ApplicationDraft d){var s=read(d);var a=s.resume();AttachmentView attachment=a==null?null:new AttachmentView(a.name(),a.contentType(),a.sha256(),a.bytes().length,a.preview());
-        var review=new Review(s.employer(),s.jobTitle(),s.source(),s.destination(),s.name(),s.email(),s.phone(),attachment,s.coverLetter(),s.answers(),s.resumeId(),s.versionId(),s.coverLetterId());
-        return new View(d.getId(),d.getJob().getId(),d.getRevision(),d.getVersionHash(),d.getStatus(),Boolean.TRUE.equals(d.getApproved()),d.getCapability(),d.getAdapterId(),d.getDestinationUrl(),d.getReceipt(),d.getResultMessage(),unresolved(s),review,events.findByDraftIdOrderByIdAsc(d.getId()).stream().map(e->new EventView(e.getStatus(),e.getPayloadHash(),e.getAttemptId(),e.getCreatedAt())).toList());
+        var review=new Review(s.employer(),s.jobTitle(),s.source(),s.destination(),s.name(),s.email(),s.phone(),attachment,s.coverLetter(),s.answers(),s.resumeId(),s.versionId(),s.coverLetterId(),s.details());
+        var report=report(d);List<String> missing=new ArrayList<>(unresolved(s));if(report!=null)missing.addAll(report.missing());
+        return new View(d.getId(),d.getJob().getId(),d.getRevision(),d.getVersionHash(),d.getStatus(),Boolean.TRUE.equals(d.getApproved()),d.getCapability(),d.getAdapterId(),d.getDestinationUrl(),d.getReceipt(),d.getResultMessage(),missing,review,events.findByDraftIdOrderByIdAsc(d.getId()).stream().map(e->new EventView(e.getStatus(),e.getPayloadHash(),e.getAttemptId(),e.getCreatedAt())).toList(),report,d.getActiveTaskId());
+    }
+    private FormPreparation report(ApplicationDraft d){try{return d.getProposedFields()!=null&&d.getProposedFields().contains("schemaHash")?mapper.readValue(d.getProposedFields(),FormPreparation.class):null;}catch(Exception e){throw error(409,"The prepared form report could not be read. Prepare the form again");}}
+
+    public View fill(Long id,ReviewedApplication.Approval consent){Long user=current.getCurrentUserId();return tx(()->{
+        lockUser(user);var d=owned(id,user);checkApproval(d,consent);
+        if(!"ASSISTED_APPLY".equals(d.getCapability())||!executionProperties.isBrowserWorkerEnabled())throw error(409,"Browser filling is not enabled for this authorized workflow. Continue manually");
+        adapters.workerTarget(read(d));d.setApproved(false);d.setApprovalTimestamp(null);d.setProposedFields("{}");
+        queue(d,"FILL");return view(d);
+    });}
+    public View cancel(Long id,ReviewedApplication.Approval request){Long user=current.getCurrentUserId();return tx(()->{
+        lockUser(user);var d=owned(id,user);checkRevision(d,request.revision());if(!Objects.equals(request.hash(),d.getVersionHash()))throw error(409,"The preparation changed");
+        if(d.getActiveTaskId()==null||"SUBMITTING".equals(d.getStatus()))throw error(409,"This operation cannot be cancelled safely");
+        var task=tasks.findById(d.getActiveTaskId()).orElseThrow();task.setCancelled(true);task.setStatus("CANCELLED");tasks.saveAndFlush(task);
+        d.setActiveTaskId(null);d.setApproved(false);d.setStatus("CANCELLED");d.setResultMessage("Preparation cancelled. No final submission was requested.");drafts.saveAndFlush(d);event(d);return view(d);
+    });}
+    public View manual(Long id,ReviewedApplication.Approval consent){Long user=current.getCurrentUserId();return tx(()->{
+        lockUser(user);var d=owned(id,user);checkApproval(d,consent);if(report(d)==null)throw error(409,"Prepare the permitted form before reviewing its manual continuation");
+        d.setApproved(false);d.setStatus("USER_ACTION_REQUIRED");d.setResultMessage("The isolated browser is closed. Its filled state is not shared with your browser. Open the employer form, re-enter the reviewed values and attach the downloaded saved resume yourself. Submission remains unconfirmed.");drafts.saveAndFlush(d);event(d);return view(d);
+    });}
+    private void queue(ApplicationDraft d,String action){
+        var task=new ApplicationExecutionTask();task.setId(UUID.randomUUID().toString());task.setDraft(d);task.setPayloadHash(d.getVersionHash());task.setAction(action);task.setStatus("QUEUED");task.setCreatedAt(LocalDateTime.now());task.setLeaseUntil(LocalDateTime.now().plusMinutes(3));tasks.saveAndFlush(task);
+        d.setActiveTaskId(task.getId());d.setStatus("FILL_QUEUED");d.setResultMessage("Waiting for an isolated browser worker. No final submission is authorized.");drafts.saveAndFlush(d);event(d);
+    }
+    private record Work(String id,Long draft,Long user,String hash,ReviewedApplication application){}
+    public void processNextTask(){
+        recoverExpiredTasks();
+        if(!executionProperties.isEnabled())return;
+        Work work=tx(()->{
+            var candidate=tasks.findFirstByStatusOrderByCreatedAtAsc("QUEUED").orElse(null);if(candidate==null)return null;lockUser(candidate.getDraft().getUser().getId());if(tasks.claim(candidate.getId())!=1)return null;
+            var task=tasks.findById(candidate.getId()).orElseThrow();var d=task.getDraft();Long user=d.getUser().getId();lockUser(user);d=owned(d.getId(),user);
+            if(!Objects.equals(d.getActiveTaskId(),task.getId())||!Objects.equals(d.getVersionHash(),task.getPayloadHash())){task.setStatus("CANCELLED");tasks.save(task);return null;}
+            d.setStatus("OPENING_FORM");drafts.saveAndFlush(d);event(d);return new Work(task.getId(),d.getId(),user,task.getPayloadHash(),read(d));
+        });
+        if(work==null)return;
+        FormPreparation report;
+        try{report=worker.prepare(adapters.workerTarget(work.application()),work.application(),status->taskProgress(work,status),()->tasks.findById(work.id()).map(ApplicationExecutionTask::isCancelled).orElse(true));}
+        catch(RuntimeException failure){report=new FormPreparation("FAILED","The permitted browser worker could not prepare this form. No application was submitted.",List.of(),List.of("Worker failed"),null,null,0);}
+        FormPreparation result=report;tx(()->{
+            lockUser(work.user());var d=owned(work.draft(),work.user());var task=tasks.findById(work.id()).orElseThrow();
+            if(!Objects.equals(d.getActiveTaskId(),work.id())||task.isCancelled()||!Objects.equals(d.getVersionHash(),work.hash()))return null;
+            d.setProposedFields(serialize(result));d.setUnresolvedFields(serialize(result.missing()));d.setStatus(result.status());d.setResultMessage(result.message());d.setActiveTaskId(null);drafts.saveAndFlush(d);event(d);task.setStatus("DONE");tasks.saveAndFlush(task);return null;
+        });
+    }
+    private void taskProgress(Work work,String status){tx(()->{lockUser(work.user());var d=owned(work.draft(),work.user());if(Objects.equals(d.getActiveTaskId(),work.id())){d.setStatus(status);drafts.saveAndFlush(d);event(d);}return null;});}
+    private void recoverExpiredTasks(){
+        for(var expired:tasks.findByStatusInAndLeaseUntilBefore(List.of("QUEUED","RUNNING"),LocalDateTime.now()))tx(()->{
+            var task=tasks.findById(expired.getId()).orElseThrow();Long user=task.getDraft().getUser().getId();lockUser(user);var d=owned(task.getDraft().getId(),user);
+            if(Objects.equals(d.getActiveTaskId(),task.getId())&&List.of("QUEUED","RUNNING").contains(task.getStatus())){task.setCancelled(true);task.setStatus("EXPIRED");tasks.saveAndFlush(task);d.setActiveTaskId(null);d.setStatus("FAILED");d.setResultMessage("The preparation session expired. No final submission was requested. You can prepare it again.");drafts.saveAndFlush(d);event(d);}return null;
+        });
     }
     private static ResponseStatusException error(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
 }

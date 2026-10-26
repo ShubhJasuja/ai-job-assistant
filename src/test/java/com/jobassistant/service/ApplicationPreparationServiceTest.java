@@ -23,6 +23,8 @@ class ApplicationPreparationServiceTest {
     @org.springframework.boot.test.context.TestConfiguration static class Json {@Bean ObjectMapper mapper(){return new ObjectMapper().findAndRegisterModules();}}
     @Autowired ApplicationPreparationService service;@Autowired UserRepository users;@Autowired JobRepository jobs;
     @Autowired ResumeRepository resumes;@Autowired ApplicationRepository applications;@Autowired ApplicationDraftRepository drafts;
+    @Autowired ApplicationExecutionTaskRepository tasks;
+    @MockitoBean ApplicationAssistanceProperties executionProperties;@MockitoBean ApplicationBrowserWorkerClient worker;
     @MockitoBean CurrentUserService current;@MockitoBean ApplicationAdapterRegistry adapters;@MockitoBean ResumePdfService pdf;
     User user;Job job;Resume resume;
     @BeforeEach void setup(){
@@ -34,6 +36,24 @@ class ApplicationPreparationServiceTest {
     }
     ReviewedApplication.Input input(Long revision,String phone){return new ReviewedApplication.Input(job.getId(),resume.getId(),null,null,"Candidate","candidate@example.test",phone,Map.of("work_authorization","User-supplied answer"),"TEXT",revision);}
     ReviewedApplication.Approval approval(ApplicationPreparationService.View d){return new ReviewedApplication.Approval(d.revision(),d.hash(),true);}
+    void enableFill(){when(executionProperties.isEnabled()).thenReturn(true);when(executionProperties.isBrowserWorkerEnabled()).thenReturn(true);when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("ASSISTED_APPLY","fixture","Authorized fixture"));var config=new ApplicationAssistanceProperties.Target();config.setId("fixture");config.setOrigin("https://employer.example.test");config.setPathPrefix("/apply/");when(adapters.workerTarget(any())).thenReturn(new ApplicationAdapterRegistry.Target(config,new SafeEmployerHttp(config.getOrigin(),config.getPathPrefix(),false)));}
+    @Test void fillIsQueuedOwnedReviewedAndNeverCallsSubmission(){
+        enableFill();var saved=service.save(input(null,"123"));
+        assertThatThrownBy(()->service.fill(saved.id(),new ReviewedApplication.Approval(saved.revision(),saved.hash(),false))).isInstanceOf(ResponseStatusException.class);
+        var queued=service.fill(saved.id(),approval(saved));assertThat(queued.taskId()).isNotNull();assertThat(queued.status()).isEqualTo("FILL_QUEUED");assertThat(queued.approved()).isFalse();
+        assertThatThrownBy(()->service.save(input(queued.revision(),"456"))).isInstanceOf(ResponseStatusException.class);
+        when(worker.prepare(any(),any(),any(),any())).thenAnswer(call->{java.util.function.Consumer<String> progress=call.getArgument(2);progress.accept("DETECTING_FIELDS");progress.accept("FILLING_DETAILS");return new FormPreparation("READY_FOR_REVIEW","Actual fields checked",List.of(),List.of(),"a".repeat(64),job.getApplicationUrl(),1);});
+        service.processNextTask();var ready=service.forJob(job.getId());assertThat(ready.taskId()).isNull();assertThat(ready.preparation().ready()).isTrue();assertThat(ready.review().resume().sha256()).isEqualTo(saved.review().resume().sha256());
+        var manual=service.manual(saved.id(),approval(ready));assertThat(manual.message()).contains("not shared","unconfirmed");assertThat(manual.receipt()).isNull();assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isNotEqualTo("APPLIED");verify(adapters,never()).submit(any(),any());
+    }
+    @Test void queuedFillCanBeCancelledWithoutOpeningABrowserAndOtherUsersCannotControlIt(){
+        enableFill();var queued=service.fill(service.save(input(null,"")).id(),approval(service.forJob(job.getId())));
+        var other=users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.test").passwordHash("fixture").build());when(current.getCurrentUserId()).thenReturn(other.getId());
+        assertThatThrownBy(()->service.cancel(queued.id(),approval(queued))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.fill(queued.id(),approval(queued))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.manual(queued.id(),approval(queued))).isInstanceOf(ResponseStatusException.class);
+        when(current.getCurrentUserId()).thenReturn(user.getId());assertThat(service.cancel(queued.id(),approval(queued)).status()).isEqualTo("CANCELLED");service.processNextTask();verifyNoInteractions(worker);
+    }
+    @Test void expiredFillSessionIsNotResumedOrSubmittedAutomatically(){enableFill();var saved=service.save(input(null,""));var queued=service.fill(saved.id(),approval(saved));var task=tasks.findById(queued.taskId()).orElseThrow();task.setLeaseUntil(java.time.LocalDateTime.now().minusSeconds(1));tasks.saveAndFlush(task);service.processNextTask();assertThat(service.forJob(job.getId()).status()).isEqualTo("FAILED");verifyNoInteractions(worker);}
+    @Test void candidateLinksAndUnknownDetailsAreValidated(){var request=new ReviewedApplication.Input(job.getId(),resume.getId(),null,null,"Candidate","candidate@example.test","",Map.of(),"TEXT",null,Map.of("portfolio","file:///private"));assertThatThrownBy(()->service.save(request)).isInstanceOf(ResponseStatusException.class);}
     @Test void snapshotsAreImmutableAndEditsInvalidateExactPayloadApproval(){
         var saved=service.save(input(null,"123"));assertThat(saved.status()).isEqualTo("AWAITING_REVIEW");assertThat(saved.review().resume().preview()).contains("Managed invoices");
         resume.setContent("Later library edit");resumes.saveAndFlush(resume);assertThat(service.forJob(job.getId()).review().resume().preview()).contains("Managed invoices");

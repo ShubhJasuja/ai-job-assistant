@@ -1,0 +1,51 @@
+package com.jobassistant.service.assistance;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobassistant.JobAssistantApplication;
+import org.springframework.stereotype.Component;
+import org.springframework.core.env.Environment;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+
+@Component
+public class ApplicationBrowserWorkerClient {
+    private final ApplicationAssistanceProperties properties;private final Environment environment;private final ObjectMapper json;
+    public ApplicationBrowserWorkerClient(ApplicationAssistanceProperties properties,Environment environment,ObjectMapper json){this.properties=properties;this.environment=environment;this.json=json;}
+    public FormPreparation prepare(ApplicationAdapterRegistry.Target target,ReviewedApplication application,Consumer<String> progress,BooleanSupplier cancelled){
+        if(!properties.isBrowserWorkerEnabled())return FormPreparation.stopped("The isolated browser worker is disabled. Complete this application manually.");
+        Process process=null;Path arguments=null;ExecutorService reader=Executors.newVirtualThreadPerTaskExecutor();
+        try{
+            String java=Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"java.exe":"java").toString();
+            var source=new org.springframework.boot.system.ApplicationHome(JobAssistantApplication.class).getSource();
+            String command="-Xmx256m\n";
+            if(source!=null&&source.isFile()&&source.getName().endsWith(".jar"))command+="-jar\n"+quote(source.getAbsolutePath())+"\n";
+            else command+="-cp\n"+quote(System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")))+"\ncom.jobassistant.JobAssistantApplication\n";
+            command+="--application-browser-worker\n";arguments=Files.createTempFile("pathwise-worker-",".args");Files.writeString(arguments,command,StandardCharsets.UTF_8);
+            ProcessBuilder builder=new ProcessBuilder(java,"@"+arguments).redirectError(ProcessBuilder.Redirect.DISCARD);
+            builder.environment().keySet().removeIf(key->!Set.of("PATH","SYSTEMROOT","WINDIR","TEMP","TMP","HOME","USERPROFILE","LOCALAPPDATA","PLAYWRIGHT_BROWSERS_PATH").contains(key.toUpperCase(Locale.ROOT)));
+            process=builder.start();final Process child=process;
+            Future<FormPreparation> result=reader.submit(()->{
+                FormPreparation report=null;int total=0;var line=new java.io.ByteArrayOutputStream();
+                try(var input=child.getInputStream()){
+                    for(int next;(next=input.read())!=-1;){if(++total>2_000_000)throw new IllegalStateException("Worker response exceeds limit");if(next!='\n'){line.write(next);continue;}
+                        byte[] data=line.toByteArray();line.reset();byte[] prefix="PATHWISE-WORKER ".getBytes(StandardCharsets.US_ASCII);if(data.length<prefix.length||!Arrays.equals(prefix,Arrays.copyOf(data,prefix.length)))continue;
+                        var node=json.readTree(Arrays.copyOfRange(data,prefix.length,data.length));if(node.has("event")){String event=node.path("event").asText();if(Set.of("OPENING_FORM","DETECTING_FIELDS","FILLING_DETAILS").contains(event))progress.accept(event);}if(node.has("report"))report=json.treeToValue(node.get("report"),FormPreparation.class);
+                    }
+                }
+                if(report==null)throw new IllegalStateException("Worker ended without a report");return report;
+            });
+            boolean fixture=environment.matchesProfiles("test")&&!environment.matchesProfiles("prod");
+            try(var output=process.getOutputStream()){json.writeValue(output,new ApplicationBrowserWorker.Request(target.config(),application,fixture));}
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(Math.max(5,Math.min(120,properties.getWorkerTimeoutSeconds())));
+            while(!process.waitFor(250,TimeUnit.MILLISECONDS)){if(cancelled.getAsBoolean())throw new CancellationException();if(System.nanoTime()>deadline)throw new TimeoutException();}
+            if(cancelled.getAsBoolean())throw new CancellationException();
+            return result.get(3,TimeUnit.SECONDS);
+        }catch(CancellationException e){return new FormPreparation("CANCELLED","Browser preparation cancelled. No final submission occurred.",List.of(),List.of(),null,null,0);}
+        catch(Exception e){Throwable reason=e;while(reason.getCause()!=null)reason=reason.getCause();org.slf4j.LoggerFactory.getLogger(getClass()).warn("Application browser worker failed ({})",reason.getClass().getSimpleName());return new FormPreparation("FAILED","Browser preparation failed or exceeded its time limit. No final submit control was activated.",List.of(),List.of("Browser worker unavailable or timed out"),null,null,0);}
+        finally{if(process!=null){process.descendants().forEach(p->{try{p.destroyForcibly();}catch(Exception ignored){}});process.destroyForcibly();}reader.shutdownNow();try{if(arguments!=null)Files.deleteIfExists(arguments);}catch(Exception ignored){}}
+    }
+    private String quote(String value){return "\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\"";}
+}

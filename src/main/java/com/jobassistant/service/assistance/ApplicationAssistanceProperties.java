@@ -7,6 +7,8 @@ import java.util.*;
 @Component @ConfigurationProperties(prefix="application-assistance") @Data
 public class ApplicationAssistanceProperties {
     private boolean enabled;
+    private boolean browserWorkerEnabled;
+    private int workerTimeoutSeconds=90;
     private List<Target> targets=new ArrayList<>();
     @Data public static class Target {
         private String id;
@@ -16,6 +18,6 @@ public class ApplicationAssistanceProperties {
         private String pathPrefix;
         private String mode="DIRECT_APPLY";
         private String authorizationReference;
-        private String bearerToken;
+        @lombok.ToString.Exclude private String bearerToken;
     }
 }

@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 /** Opt-in real frontend + servlet + database + owned employer fixture. Never uses real employer sites. */
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"resume-ai.enabled=false","resume-pdf.enabled=false","ai.enabled=false"})
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"resume-ai.enabled=false","resume-pdf.enabled=true","ai.enabled=false"})
 @ActiveProfiles("test")
 @EnabledIfSystemProperty(named="application.ui.integration",matches="true")
 class ApplicationUiIntegrationTest {
@@ -40,7 +40,7 @@ class ApplicationUiIntegrationTest {
                 String body=new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8);
                 if(!body.contains("Candidate")||(!body.contains("Reconciled invoices")&&!api)){exchange.sendResponseHeaders(422,-1);exchange.close();return;}
                 posts.incrementAndGet();response=api?"{\"status\":\"submitted\",\"receipt\":\"owned-api-001\"}":"<main data-pathwise-receipt=\"owned-browser-001\">Application received</main>";
-            }else response="<html><form data-pathwise-application method=post action='/apply/browser' enctype='multipart/form-data'><input name=full_name required><input name=email required type=email><input name=resume required type=file accept='.txt'><button type=submit>Submit application</button></form></html>";
+            }else response="<html><form data-pathwise-application method=post action='/apply/browser' enctype='multipart/form-data'><input name=full_name required><input name=email required type=email><input name=resume required type=file accept='.txt,.pdf'><button type=submit>Submit application</button></form></html>";
             byte[] bytes=response.getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type",api?"application/json":"text/html; charset=utf-8");exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);exchange.close();
         });
         Path root=Path.of("frontend/dist").toAbsolutePath().normalize();
@@ -52,6 +52,7 @@ class ApplicationUiIntegrationTest {
             byte[] bytes=Files.readAllBytes(path);exchange.getResponseHeaders().set("Content-Type",type);exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);exchange.close();
         });fixture.start();
         registry.add("application-assistance.enabled",()->true);
+        registry.add("application-assistance.browser-worker-enabled",()->true);
         for(int i=0;i<2;i++){int n=i;String prefix="application-assistance.targets["+n+"].";
             registry.add(prefix+"id",()->n==0?"owned-api":"owned-browser");registry.add(prefix+"source",()->n==0?"fixture-api":"fixture-browser");
             registry.add(prefix+"mode",()->n==0?"DIRECT_APPLY":"ASSISTED_APPLY");registry.add(prefix+"origin",()->origin);registry.add(prefix+"path-prefix",()->"/apply/");registry.add(prefix+"authorization-reference",()->"Owned integration fixture only");
@@ -60,12 +61,20 @@ class ApplicationUiIntegrationTest {
     @AfterAll static void stop(){if(fixture!=null)fixture.stop(0);}
     @ParameterizedTest @ValueSource(strings={"api","browser"})
     void exactReviewedApplicationIsSubmittedOnceAndReceiptPersists(String mode)throws Exception{
+        runWorkflow(mode);
+    }
+    @Test void fillOnlyWorkerReportsActualPdfFieldsAndManualContinuationNeverSubmits()throws Exception{
+        runWorkflow("fill");
+    }
+    void runWorkflow(String mode)throws Exception{
         posts.set(0);String email="ui-"+UUID.randomUUID()+"@example.test";
         var registration=rest.postForEntity("/api/v1/auth/register",Map.of("email",email,"password","Fixture-Password123","name","Candidate"),Map.class);
         org.assertj.core.api.Assertions.assertThat(registration.getStatusCode().is2xxSuccessful()).isTrue();
         String token=(String)registration.getBody().get("accessToken");User user=users.findByEmail(email).orElseThrow();
-        Resume resume=resumes.saveAndFlush(Resume.builder().user(user).title("Invoice resume").content("Candidate\n- Reconciled invoices.").format("TEXT").build());
-        Job job=jobs.saveAndFlush(Job.builder().title("Owned "+mode+" analyst").company("Owned employer "+mode).location("Hyderabad, India").description("Invoice reconciliation.").source("fixture-"+mode).sourceJobId(UUID.randomUUID().toString()).applicationUrl(origin+"/apply/"+mode).build());
+        boolean fillOnly=mode.equals("fill");String source=fillOnly?"browser":mode;
+        String tex=fillOnly?Files.readString(Path.of("src/test/resources/resume-template.tex")):null;
+        Resume resume=resumes.saveAndFlush(Resume.builder().user(user).title("Invoice resume").content(fillOnly?com.jobassistant.service.LatexTemplate.extract(tex):"Candidate\n- Reconciled invoices.").format(fillOnly?"LATEX":"TEXT").latexSource(tex).build());
+        Job job=jobs.saveAndFlush(Job.builder().title("Owned "+mode+" analyst").company("Owned employer "+mode).location("Hyderabad, India").description("Invoice reconciliation.").source("fixture-"+source).sourceJobId(UUID.randomUUID().toString()).applicationUrl(origin+"/apply/"+source).build());
         try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext()){
             context.addInitScript("localStorage.setItem('jwt_token','"+token+"')");
             context.route("**/api/v1/**",route->{
@@ -80,8 +89,29 @@ class ApplicationUiIntegrationTest {
             page.getByRole(AriaRole.COMBOBOX,new Page.GetByRoleOptions().setName("Filter by company")).press("Escape");
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(job.getTitle()).setExact(true)).click();
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Prepare application").setExact(true)).click();
+            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Continue to details →")).click();
+            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Continue to documents →")).click();
             page.getByLabel("Resume attachment",new Page.GetByLabelOptions().setExact(true)).selectOption("r:"+resume.getId());
+            if(fillOnly)page.getByLabel("Attachment format",new Page.GetByLabelOptions().setExact(true)).selectOption("PDF");
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Save and review application →")).click();
+            if(!mode.equals("api")){
+                page.getByLabel("I authorize filling this permitted form with the reviewed details and attachment. This does not submit an application.").check();
+                page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Automatically fill permitted form")).click();
+                assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Actual form results"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(60000));
+                org.assertj.core.api.Assertions.assertThat(posts.get()).isZero();
+            }
+            if(fillOnly){
+                assertThat(page.locator(".actual-form-report")).containsText("resume.pdf");
+                Files.createDirectories(Path.of("target/application-ui"));page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/stage1-review.png")).setFullPage(true));
+                page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Continue manually · no automatic submission")).click();
+                assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Your next step needs you"))).isVisible();
+                assertThat(page.locator(".preparation-outcome")).containsText("filled state is not shared");
+                org.assertj.core.api.Assertions.assertThat(posts.get()).isZero();
+                org.assertj.core.api.Assertions.assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isNotEqualTo("APPLIED");
+                page.setViewportSize(390,844);org.assertj.core.api.Assertions.assertThat((Boolean)page.evaluate("document.documentElement.scrollWidth<=innerWidth")).isTrue();
+                page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/stage1-manual-mobile.png")).setFullPage(true));
+                return;
+            }
             Locator submit=page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Approve and Submit").setExact(true));assertThat(submit).isDisabled();
             page.getByLabel("I reviewed the destination, candidate details, screening answers and exact resume attachment.").check();submit.click();
             assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible();
