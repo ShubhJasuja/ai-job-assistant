@@ -1,0 +1,18 @@
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+application-assistance:
+  execute-tasks: true
+  chromium-sandbox: true
+job-sources:
+  schedule-enabled: false
+ai:
+  enabled: false
+resume-ai:
+  enabled: false
+resume-pdf:
+  enabled: false

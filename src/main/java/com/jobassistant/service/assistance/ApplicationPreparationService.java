@@ -151,13 +151,14 @@ public class ApplicationPreparationService {
         d.setApproved(false);d.setApprovalExpiresAt(null);d.setApprovalFormHash(null);d.setStatus("USER_ACTION_REQUIRED");d.setResultMessage("The isolated browser is closed. Its filled state is not shared with your browser. Open the employer form, re-enter the reviewed values and attach the downloaded saved resume yourself. Submission remains unconfirmed.");drafts.saveAndFlush(d);event(d);return view(d);
     });}
     private void queue(ApplicationDraft d,String action){
+        var active=List.of("QUEUED","RUNNING");if(tasks.countByDraftUserIdAndStatusIn(d.getUser().getId(),active)>=2||tasks.countByStatusIn(active)>=100)throw error(429,"Application worker capacity is busy. Wait for your current preparations before starting another");
         var task=new ApplicationExecutionTask();task.setId(UUID.randomUUID().toString());task.setDraft(d);task.setPayloadHash(d.getVersionHash());task.setAction(action);task.setStatus("QUEUED");task.setCreatedAt(LocalDateTime.now());task.setLeaseUntil(LocalDateTime.now().plusMinutes(3));tasks.saveAndFlush(task);
         d.setActiveTaskId(task.getId());d.setStatus(action.equals("FILL")?"FILL_QUEUED":"SUBMIT_QUEUED");if(action.equals("SUBMIT"))d.setAttemptId(task.getId());d.setResultMessage(action.equals("FILL")?"Waiting for an isolated browser worker. No final submission is authorized.":"Your exact approval was consumed once. Waiting for the authorized submission worker.");drafts.saveAndFlush(d);event(d);
     }
     private record Work(String id,Long draft,Long user,String hash,String action,String schema,ReviewedApplication application){}
     public void processNextTask(){
-        recoverExpiredTasks();
         if(!executionProperties.isEnabled())return;
+        recoverExpiredTasks();
         Work work=tx(()->{
             var candidate=tasks.findFirstByStatusOrderByCreatedAtAsc("QUEUED").orElse(null);if(candidate==null)return null;lockUser(candidate.getDraft().getUser().getId());if(tasks.claim(candidate.getId())!=1)return null;
             var task=tasks.findById(candidate.getId()).orElseThrow();var d=task.getDraft();Long user=d.getUser().getId();lockUser(user);d=owned(d.getId(),user);
@@ -175,6 +176,7 @@ public class ApplicationPreparationService {
             else if(work.application().capability().equals("ASSISTED_APPLY"))submitted=worker.submit(adapters.workerTarget(work.application()),work.application(),work.schema(),work.id(),status->taskProgress(work,status),()->cancelled(work));
             else submitted=adapters.submit(work.application(),work.id());
         }catch(RuntimeException failure){if(work.action().equals("FILL"))prepared=new FormPreparation("FAILED","The permitted form could not be prepared. No final submission occurred.",List.of(),List.of("Worker failed"),null,null,0);else submitted=new ReviewedApplication.Result("UNCERTAIN",null,"The attempt ended without a definitive receipt. Automatic retry is disabled.");}
+        if(work.action().equals("FILL")&&prepared==null)prepared=new FormPreparation("FAILED","The worker returned no actual field evidence. No final submission occurred.",List.of(),List.of("No browser report was returned"),null,null,0);
         FormPreparation result=prepared;ReviewedApplication.Result outcome=submitted;
         tx(()->{
             lockUser(work.user());var d=owned(work.draft(),work.user());var task=tasks.findById(work.id()).orElseThrow();
@@ -185,6 +187,7 @@ public class ApplicationPreparationService {
                 var checked=outcome;
                 if(checked==null||!Set.of("SUBMITTED","FAILED","UNCERTAIN","USER_ACTION_REQUIRED","UNSUPPORTED").contains(checked.status())||checked.status().equals("SUBMITTED")&&(checked.receipt()==null||!checked.receipt().matches("[A-Za-z0-9._:/-]{1,500}")))checked=new ReviewedApplication.Result("UNCERTAIN",null,"The adapter returned no valid confirmation. Automatic retry is disabled.");
                 d.setStatus(checked.status());d.setReceipt(checked.receipt());d.setResultMessage(checked.message());
+                if(List.of("FAILED","USER_ACTION_REQUIRED","UNSUPPORTED").contains(checked.status())&&report(d)!=null){var previous=report(d);d.setProposedFields(serialize(new FormPreparation("USER_ACTION_REQUIRED",checked.message(),previous.fields(),List.of(checked.message()),previous.schemaHash(),previous.destination(),previous.steps())));d.setPreparedAt(null);}
                 if(checked.status().equals("SUBMITTED")){
                     var app=applications.create(d.getJob().getId(),work.user());ApplicationStatus before=app.getStatus();
                     if(List.of(ApplicationStatus.DISCOVERED,ApplicationStatus.SHORTLISTED,ApplicationStatus.REVIEWING,ApplicationStatus.READY_TO_APPLY).contains(before))app.setStatus(ApplicationStatus.APPLIED);
@@ -203,4 +206,9 @@ public class ApplicationPreparationService {
         });
     }
     private static ResponseStatusException error(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
+    public void discard(Long id,ReviewedApplication.Approval request){Long user=current.getCurrentUserId();tx(()->{
+        lockUser(user);var d=owned(id,user);checkRevision(d,request.revision());if(!request.approve()||!Objects.equals(request.hash(),d.getVersionHash()))throw error(409,"Confirm the exact saved preparation before deleting it");
+        if(d.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN").contains(d.getStatus()))throw error(409,"Active, confirmed or uncertain application evidence cannot be discarded through draft deletion");
+        tasks.deleteByDraftId(id);events.deleteByDraftId(id);drafts.delete(d);drafts.flush();return null;
+    });}
 }

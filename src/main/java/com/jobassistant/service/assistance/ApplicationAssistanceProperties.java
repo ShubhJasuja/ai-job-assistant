@@ -8,6 +8,8 @@ import java.util.*;
 public class ApplicationAssistanceProperties {
     private boolean enabled;
     private boolean browserWorkerEnabled;
+    private boolean executeTasks=true;
+    private boolean chromiumSandbox;
     private int workerTimeoutSeconds=90;
     private List<Target> targets=new ArrayList<>();
     @Data public static class Target {

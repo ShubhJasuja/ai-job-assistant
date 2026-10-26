@@ -115,4 +115,8 @@ resume-pdf:
 # Empty/default-off until an employer integration and its permissions are configured.
 application-assistance:
   enabled: ${APPLICATION_ASSISTANCE_ENABLED:false}
+  browser-worker-enabled: ${APPLICATION_BROWSER_WORKER_ENABLED:false}
+  execute-tasks: ${APPLICATION_EXECUTION_ENABLED:true}
+  worker-timeout-seconds: ${APPLICATION_WORKER_TIMEOUT_SECONDS:90}
+  chromium-sandbox: ${APPLICATION_CHROMIUM_SANDBOX:false}
   targets: []

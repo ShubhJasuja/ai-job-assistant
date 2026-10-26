@@ -1,0 +1,47 @@
+# Explicit opt-in overlay; configure authorized targets before enabling.
+# docker compose -f docker-compose.prod.yml -f docker-compose.application-worker.yml --profile application-automation up -d
+services:
+  backend:
+    environment:
+      APPLICATION_ASSISTANCE_ENABLED: "true"
+      APPLICATION_BROWSER_WORKER_ENABLED: "true"
+      APPLICATION_EXECUTION_ENABLED: "false"
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/pathwise/application-targets.yml
+    volumes:
+      - ${APPLICATION_TARGETS_FILE:?Provide a private authorized target configuration}:/run/pathwise/application-targets.yml:ro
+  application-worker:
+    profiles: [application-automation]
+    build:
+      context: .
+      dockerfile: Dockerfile.application-worker
+      additional_contexts:
+        application_artifact: ./target
+    init: true
+    user: "10001:10001"
+    read_only: true
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 256
+    shm_size: 256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./deployment/browser-seccomp.json
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:?Set DB_NAME}
+      DB_USER: ${DB_USER:?Set DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      APPLICATION_ASSISTANCE_ENABLED: "true"
+      APPLICATION_BROWSER_WORKER_ENABLED: "true"
+      SPRING_CONFIG_ADDITIONAL_LOCATION: file:/run/pathwise/application-targets.yml
+      TZ: UTC
+    volumes:
+      - ${APPLICATION_TARGETS_FILE:?Provide a private authorized target configuration}:/run/pathwise/application-targets.yml:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

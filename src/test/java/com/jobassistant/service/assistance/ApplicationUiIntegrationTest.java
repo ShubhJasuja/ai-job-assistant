@@ -25,6 +25,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 /** Opt-in real frontend + servlet + database + owned employer fixture. Never uses real employer sites. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"resume-ai.enabled=false","resume-pdf.enabled=true","ai.enabled=false"})
 @ActiveProfiles("test")
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfSystemProperty(named="application.ui.integration",matches="true")
 class ApplicationUiIntegrationTest {
     static HttpServer fixture;static String origin;static final AtomicInteger posts=new AtomicInteger();
@@ -33,6 +34,7 @@ class ApplicationUiIntegrationTest {
     @Autowired UserRepository users;@Autowired JobRepository jobs;@Autowired ResumeRepository resumes;
     @Autowired ApplicationRepository applications;
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry)throws Exception{
+        String database="application_ui_"+UUID.randomUUID().toString().replace("-","");registry.add("spring.datasource.url",()->"jdbc:h2:mem:"+database+";DB_CLOSE_DELAY=-1;MODE=PostgreSQL");
         fixture=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);origin="http://127.0.0.1:"+fixture.getAddress().getPort();
         fixture.createContext("/apply/",exchange->{
             boolean api=exchange.getRequestURI().getPath().endsWith("api");String response;
@@ -75,7 +77,7 @@ class ApplicationUiIntegrationTest {
         String tex=fillOnly?Files.readString(Path.of("src/test/resources/resume-template.tex")):null;
         Resume resume=resumes.saveAndFlush(Resume.builder().user(user).title("Invoice resume").content(fillOnly?com.jobassistant.service.LatexTemplate.extract(tex):"Candidate\n- Reconciled invoices.").format(fillOnly?"LATEX":"TEXT").latexSource(tex).build());
         Job job=jobs.saveAndFlush(Job.builder().title("Owned "+mode+" analyst").company("Owned employer "+mode).location("Hyderabad, India").description("Invoice reconciliation.").source("fixture-"+source).sourceJobId(UUID.randomUUID().toString()).applicationUrl(origin+"/apply/"+source).build());
-        try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext(new Browser.NewContextOptions().setReducedMotion(ReducedMotion.REDUCE))){
+        try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext(new Browser.NewContextOptions().setReducedMotion(ReducedMotion.REDUCE).setRecordVideoDir(Path.of("target/application-ui/video")).setRecordVideoSize(1280,720))){
             context.addInitScript("localStorage.setItem('jwt_token','"+token+"')");
             context.route("**/api/v1/**",route->{
                 Request request=route.request();String url="http://127.0.0.1:"+port+URI.create(request.url()).getRawPath();String query=URI.create(request.url()).getRawQuery();if(query!=null)url+="?"+query;
@@ -109,6 +111,7 @@ class ApplicationUiIntegrationTest {
                 org.assertj.core.api.Assertions.assertThat(posts.get()).isZero();
                 org.assertj.core.api.Assertions.assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isNotEqualTo("APPLIED");
                 page.setViewportSize(390,844);org.assertj.core.api.Assertions.assertThat((Boolean)page.evaluate("document.documentElement.scrollWidth<=innerWidth")).isTrue();
+                org.assertj.core.api.Assertions.assertThat((Boolean)page.locator(".preparation-steps>span").evaluateAll("els=>els.length===6&&els.every(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})")).isTrue();
                 page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/stage1-manual-mobile.png")).setFullPage(true));
                 return;
             }

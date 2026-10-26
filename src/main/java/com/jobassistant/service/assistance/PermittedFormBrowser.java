@@ -24,15 +24,18 @@ public final class PermittedFormBrowser implements AutoCloseable {
     private final List<String> networkFailures=new ArrayList<>();
 
     public PermittedFormBrowser(ApplicationAdapterRegistry.Target target,ReviewedApplication application){
+        this(target,application,false);
+    }
+    public PermittedFormBrowser(ApplicationAdapterRegistry.Target target,ReviewedApplication application,boolean sandbox){
         this.target=target;this.application=application;
         playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));
         Browser launched=null;BrowserContext opened=null;
         try {
-            launched=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true).setTimeout(15000));
+            launched=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true).setChromiumSandbox(sandbox).setTimeout(15000));
             opened=launched.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false).setAcceptDownloads(false).setServiceWorkers(ServiceWorkerPolicy.BLOCK));
             opened.setDefaultTimeout(5000);opened.route("**/*",this::route);
             browser=launched;context=opened;
-        } catch(RuntimeException e){if(opened!=null)opened.close();if(launched!=null)launched.close();playwright.close();throw e;}
+        } catch(RuntimeException e){try{if(opened!=null)opened.close();}catch(Exception ignored){}try{if(launched!=null)launched.close();}catch(Exception ignored){}playwright.close();throw e;}
     }
     private void route(Route route){
         try {
@@ -71,10 +74,10 @@ public final class PermittedFormBrowser implements AutoCloseable {
                 if(List.of("submit","button","reset").contains(type))continue;
                 if("hidden".equals(type)&&"_csrf".equals(name))continue;
                 if(name==null||!name.matches("[A-Za-z0-9_.:-]{1,120}")||field.isDisabled()){missing.add("An unsupported or disabled form field needs review");continue;}
-                String label=(String)field.evaluate("el=>Array.from(el.labels||[]).map(l=>l.textContent.trim()).join(' ')||el.getAttribute('aria-label')||el.name");
+                String label=(String)field.evaluate("el=>{const own=Array.from(el.labels||[]).map(l=>l.textContent.trim()).join(' ')||el.getAttribute('aria-label')||el.name;const legend=el.closest('fieldset')?.querySelector('legend')?.textContent.trim();return legend?legend+' — '+own:own;}");
                 label=label.substring(0,Math.min(300,label.length()));
                 String identity=ApplicationFieldMapping.identity(name,label),answer=ApplicationFieldMapping.answerKey(name);
-                String value=ApplicationFieldMapping.value(application,identity,answer);boolean required=field.getAttribute("required")!=null;
+                String value=ApplicationFieldMapping.value(application,identity,answer);boolean required=field.getAttribute("required")!=null||"true".equals(field.getAttribute("aria-required"));
                 final String reviewedValue=value;List<FormPreparation.Choice> choices=new ArrayList<>();boolean filled=false;String observed="";
                 try {
                     if("file".equals(type)){
@@ -88,6 +91,7 @@ public final class PermittedFormBrowser implements AutoCloseable {
                         Locator group=form.locator("input[type="+type+"][name=\""+name+"\"]");
                         for(Locator option:group.all()){choices.add(new FormPreparation.Choice(Objects.toString(option.getAttribute("value"),"on"),(String)option.evaluate("el=>Array.from(el.labels||[]).map(l=>l.textContent.trim()).join(' ')||el.value")));required|=option.getAttribute("required")!=null;}
                         if(value==null)throw new IllegalArgumentException();
+                        if(choices.size()>100)throw new IllegalArgumentException();
                         if(type.equals("radio")){
                             if(choices.stream().noneMatch(c->c.value().equals(reviewedValue)))throw new IllegalArgumentException();
                             for(Locator option:group.all())if(value.equals(Objects.toString(option.getAttribute("value"),"on")))option.check();
@@ -102,8 +106,9 @@ public final class PermittedFormBrowser implements AutoCloseable {
                         }
                     }else if(field.evaluate("el=>el.tagName").equals("SELECT")){
                         type="select";if(field.getAttribute("multiple")!=null)throw new IllegalArgumentException();
+                        if(field.locator("option").count()>100)throw new IllegalArgumentException();
                         for(Locator option:field.locator("option").all())choices.add(new FormPreparation.Choice(Objects.toString(option.getAttribute("value"),option.textContent()),option.textContent()));
-                        if(value==null||choices.stream().noneMatch(c->c.value().equals(reviewedValue)))throw new IllegalArgumentException();field.selectOption(value);observed=field.inputValue();filled=observed.equals(value)&&Boolean.TRUE.equals(field.evaluate("el=>el.validity.valid"));
+                        if(value==null||choices.stream().noneMatch(c->c.value().equals(reviewedValue)))throw new IllegalArgumentException();field.selectOption(value);observed=field.inputValue();filled=observed.equals(value)&&Boolean.TRUE.equals(field.evaluate("el=>el.validity.valid"))&&(!required||!value.isBlank());
                     }else{
                         if(identity==null&&answer==null)throw new IllegalArgumentException();
                         if(value==null)value="";
@@ -126,7 +131,15 @@ public final class PermittedFormBrowser implements AutoCloseable {
             if(application.coverLetter()!=null&&!application.coverLetter().isBlank()&&!material.contains("cover_letter"))missing.add("Final form cannot accept the selected cover letter");
             final int finalStep=step;
             for(String key:application.answers().keySet())if(fields.stream().noneMatch(f->f.step()==finalStep&&key.equals(f.answerKey())&&f.filled()))missing.add("Final form cannot accept reviewed answer: "+key);
-            if(form.locator("button[type=submit],input[type=submit]").count()!=1)missing.add("Final submit control is ambiguous");
+            Locator submitControl=form.locator("button[type=submit],input[type=submit]");
+            if(submitControl.count()!=1)missing.add("Final submit control is ambiguous");
+            else {
+                for(String override:List.of("formaction","formmethod","formenctype","formtarget","formnovalidate"))if(submitControl.getAttribute(override)!=null)missing.add("Submit-control overrides are outside the reviewed static form contract. Continue manually");
+                String caption=Objects.toString(submitControl.textContent(),"").trim();if(caption.isBlank())caption=Objects.toString(submitControl.getAttribute("value"),"");
+                String submitName=Objects.toString(submitControl.getAttribute("name"),"submit"),submitValue=Objects.toString(submitControl.getAttribute("value"),"");
+                if(!caption.toLowerCase(Locale.ROOT).replaceAll("[^a-z ]","").trim().matches("submit( application)?|send( application)?|apply( now)?")||submitName.length()>120||submitValue.length()>1000)missing.add("The final action is not an unambiguous application submission. Continue manually");
+                schema.add(List.of("POST",caption,submitName,submitValue));fields.add(new FormPreparation.Field(step,submitName,caption,"submit",false,submitValue,List.of(),true,null));
+            }
             schema.add(action.toString());finalForm=form;
             String hash;try{hash=ApplicationPreparationService.hash(json.writeValueAsBytes(schema));}catch(Exception e){throw new IllegalStateException("Form schema could not be verified");}
             return new FormPreparation(missing.isEmpty()?"READY_FOR_REVIEW":"USER_ACTION_REQUIRED",missing.isEmpty()?"Actual fields were filled and checked. No application was submitted.":"Some actual fields need your input. No application was submitted.",List.copyOf(fields),List.copyOf(new LinkedHashSet<>(missing)),hash,action.toString(),step);

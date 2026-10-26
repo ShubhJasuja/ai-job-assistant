@@ -64,3 +64,7 @@ logging:
 
 jwt:
   secret: ${JWT_SECRET}
+
+# Hosted API processes enqueue only. Run execution in the separate bounded worker role.
+application-assistance:
+  execute-tasks: false

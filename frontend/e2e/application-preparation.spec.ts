@@ -18,9 +18,11 @@ test('reviewed employer handoff preserves exact materials and never claims submi
     await page.getByRole('button',{name:job.title,exact:true}).click();
     await page.getByRole('button',{name:'Prepare application',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Your application, reviewed.'})).toBeVisible();
-    await page.getByLabel('Resume attachment',{exact:true}).selectOption(`r:${resume.id}`);
+    await page.getByRole('button',{name:'Continue to details →'}).click();
     await page.getByRole('button',{name:'Add screening answer'}).click();
     await page.getByLabel('Question or topic').fill('Work authorization');await page.getByLabel('Your answer',{exact:true}).fill('I will confirm directly with the employer.');
+    await page.getByRole('button',{name:'Continue to documents →'}).click();
+    await page.getByLabel('Resume attachment',{exact:true}).selectOption(`r:${resume.id}`);
     await page.getByRole('button',{name:'Save and review application →'}).click();
     await expect(page.getByRole('heading',{name:'Review the exact application'})).toBeVisible();await expect(page.locator('.preparation-document').first()).toHaveText(original);
     const proceed=page.getByRole('button',{name:'Review and continue on employer site →'});await expect(proceed).toBeDisabled();

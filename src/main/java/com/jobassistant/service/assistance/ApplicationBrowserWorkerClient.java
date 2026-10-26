@@ -45,7 +45,7 @@ public class ApplicationBrowserWorkerClient {
                 if(action.equals("FILL")&&report==null||action.equals("SUBMIT")&&submission==null)throw new IllegalStateException("Worker ended without a verified result");return new Output(report,submission);
             });
             boolean fixture=environment.matchesProfiles("test")&&!environment.matchesProfiles("prod");
-            Future<?> input=reader.submit(()->{try(var output=child.getOutputStream()){json.writeValue(output,new ApplicationBrowserWorker.Request(target.config(),application,fixture,action,schemaHash,attempt));}catch(Exception e){throw new IllegalStateException("Worker input unavailable");}});
+            Future<?> input=reader.submit(()->{try(var output=child.getOutputStream()){json.writeValue(output,new ApplicationBrowserWorker.Request(target.config(),application,fixture,action,schemaHash,attempt,properties.isChromiumSandbox()));}catch(Exception e){throw new IllegalStateException("Worker input unavailable");}});
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(Math.max(5,Math.min(120,properties.getWorkerTimeoutSeconds())));
             while(!process.waitFor(250,TimeUnit.MILLISECONDS)){if(cancelled.getAsBoolean())throw new CancellationException();if(System.nanoTime()>deadline)throw new TimeoutException();}
             if(cancelled.getAsBoolean())throw new CancellationException();

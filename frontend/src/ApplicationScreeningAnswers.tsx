@@ -1,0 +1,10 @@
+import type {PreparedForm} from './ApplicationFormReport';
+type Answer={question:string;answer:string};
+export default function ApplicationScreeningAnswers({answers,report,update,changed}:{answers:Answer[];report:PreparedForm|null|undefined;update:(rows:Answer[])=>void;changed:()=>void}){
+  function value(index:number,answer:string){update(answers.map((row,n)=>n===index?{...row,answer}:row));changed();}
+  return <div className="preparation-screening"><h3>Screening answers</h3><p>Supply your own authorization, sponsorship, notice period and salary answers. No answer is inferred.</p>{answers.map((answer,i)=>{
+    const field=report?.fields.find(f=>f.answerKey===answer.question);
+    const choice=field&&(field.type==='select'||field.type==='radio'||field.type==='checkbox'&&field.choices.length===1);
+    return <div className="screening-row" key={i}><label>Question or topic<input required readOnly={!!field} maxLength={160} value={answer.question} onChange={e=>{update(answers.map((row,n)=>n===i?{...row,question:e.target.value}:row));changed();}}/></label><label>{field?.label||'Your answer'}{choice?<select aria-label={`Answer ${answer.question}`} value={answer.answer} onChange={e=>value(i,e.target.value)}><option value="">Choose your answer</option>{field.type==='checkbox'?<><option value="true">Checked — yes</option><option value="false">Unchecked — no</option></>:field.choices.filter(c=>c.value).map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select>:<textarea maxLength={3000} value={answer.answer} onChange={e=>value(i,e.target.value)}/>}</label>{field?.type==='checkbox'&&field.choices.length>1&&<p>Enter a JSON array using only your selected values: {field.choices.map(c=>`${c.label} (${c.value})`).join(' · ')}</p>}<button type="button" className="text-link" onClick={()=>{update(answers.filter((_,n)=>i!==n));changed();}}>Remove answer</button></div>;
+  })}<button type="button" className="secondary-button" disabled={answers.length>=30} onClick={()=>{update([...answers,{question:'',answer:''}]);changed();}}>Add screening answer</button></div>;
+}

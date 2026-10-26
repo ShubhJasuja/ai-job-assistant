@@ -26,3 +26,6 @@ jobs:
       - run: mvn --batch-mode clean verify -Dspring.profiles.active=test -Dapplication.ui.integration=true
       - run: docker build -f Dockerfile.backend -t pathwise-backend:ci .
       - run: docker build -f Dockerfile.frontend -t pathwise-frontend:ci .
+      - run: docker build --build-context application_artifact=./target -f Dockerfile.application-worker -t pathwise-application-worker:ci .
+      - run: ./scripts/Test-ApplicationWorker.ps1 -Image pathwise-application-worker:ci
+        shell: pwsh

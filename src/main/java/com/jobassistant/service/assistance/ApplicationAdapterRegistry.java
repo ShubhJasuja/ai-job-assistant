@@ -10,9 +10,10 @@ import java.util.*;
 public class ApplicationAdapterRegistry {
     public record Target(ApplicationAssistanceProperties.Target config,SafeEmployerHttp http){}
     public record Capability(String method,String adapterId,String explanation){}
-    private final Map<String,Target> targets=new LinkedHashMap<>();private final ObjectMapper mapper;
+    private final Map<String,Target> targets=new LinkedHashMap<>();private final ObjectMapper mapper;private final boolean browserEnabled;
     public ApplicationAdapterRegistry(ApplicationAssistanceProperties properties,Environment environment,ObjectMapper mapper){
         this.mapper=mapper;
+        browserEnabled=properties.isBrowserWorkerEnabled();
         if(!properties.isEnabled())return;
         boolean fixture=environment.matchesProfiles("test")&&!environment.matchesProfiles("prod");
         for(var config:properties.getTargets()){
@@ -23,7 +24,7 @@ public class ApplicationAdapterRegistry {
     public Capability capability(Job job){
         if(!Boolean.TRUE.equals(job.getIsActive())||job.getApplicationUrl()==null||job.getApplicationUrl().isBlank())return new Capability("UNAVAILABLE",null,"The posting is unavailable in the current catalog or has no supported destination. Check the original source for its current status.");
         for(var target:targets.values())try{
-            var c=target.config();if(c.getSource().equals(job.getSource())&&job.getSourceJobId().startsWith(c.getSourceJobPrefix())){target.http().validate(URI.create(job.getApplicationUrl()));return new Capability(c.getMode(),c.getId(),"Authorized employer integration. The exact application requires your review and approval.");}
+            var c=target.config();if(c.getSource().equals(job.getSource())&&job.getSourceJobId().startsWith(c.getSourceJobPrefix())){target.http().validate(URI.create(job.getApplicationUrl()));if(c.getMode().equals("ASSISTED_APPLY")&&!browserEnabled)return new Capability("EXTERNAL_APPLY",null,"The permitted browser worker is disabled. Prepare your materials and complete the employer form manually.");return new Capability(c.getMode(),c.getId(),"Authorized employer integration. The exact application requires your review and approval.");}
         }catch(RuntimeException ignored){}
         try{var uri=URI.create(job.getApplicationUrl());if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getFragment()!=null)return new Capability("UNAVAILABLE",null,"This posting does not have a supported secure application destination.");}catch(RuntimeException e){return new Capability("UNAVAILABLE",null,"The application destination is invalid.");}
         return new Capability("EXTERNAL_APPLY",null,"jooble".equals(job.getSource())?"Prepare and review your materials here, then open the original Jooble listing and follow its application instructions.":"Prepare and review your materials here; complete submission on the employer's website.");
@@ -31,6 +32,7 @@ public class ApplicationAdapterRegistry {
     public org.springframework.data.jpa.domain.Specification<Job> supported(java.util.Set<String> methods){return (root,query,b)->{
         var predicates=new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
         for(var target:targets.values())if(methods.contains(target.config().getMode())){
+            if(target.config().getMode().equals("ASSISTED_APPLY")&&!browserEnabled)continue;
             var c=target.config();String prefix=c.getSourceJobPrefix().replace("\\","\\\\").replace("%","\\%").replace("_","\\_");
             String url=c.getOrigin().replaceAll("/$","")+c.getPathPrefix();
             predicates.add(b.and(b.isTrue(root.get("isActive")),b.equal(root.get("source"),c.getSource()),b.like(root.get("sourceJobId"),prefix+"%",'\\'),b.like(root.get("applicationUrl"),url+"%")));

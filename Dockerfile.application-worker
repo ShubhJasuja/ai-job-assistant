@@ -1,0 +1,15 @@
+# Build the verified JAR first, then pass --build-context application_artifact=./target.
+# Only that JAR is copied from the artifact context; no logs or local configuration.
+FROM eclipse-temurin:21-jre-noble@sha256:35501d3f93173b420ac9001658eb68157e813316b865087e345c187fca422c4c
+WORKDIR /app
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/application-browsers
+COPY --from=application_artifact /ai-job-assistant-0.0.1-SNAPSHOT.jar /app/app.jar
+RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-build-retries \
+    && sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g;s|http://security.ubuntu.com|https://security.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && java -jar /app/app.jar --install-application-browser \
+    && groupadd --gid 10001 application \
+    && useradd --uid 10001 --gid 10001 --create-home application \
+    && chmod -R a+rX /opt/application-browsers \
+    && rm -rf /var/lib/apt/lists/*
+USER 10001:10001
+ENTRYPOINT ["java", "-Xmx384m", "-jar", "/app/app.jar", "--application-execution-worker"]
