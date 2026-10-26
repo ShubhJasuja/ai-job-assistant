@@ -5,12 +5,20 @@ export interface Job {
   location: string;
   remoteStatus?: string | null;
   employmentType?: string | null;
+  countryCode?:string|null;
+  descriptionSnippet?:boolean;
   description: string;
   source?: string | null;
   postedDate?: string | null;
   sourceUpdatedAt?: string | null;
+  lastSeenAt?: string | null;
   ingestedAt?: string | null;
   isActive?: boolean;
+  lastCheckedAt?:string|null;
+  salaryDisplay?:string|null;
+  experienceLevel?:string|null;
+  applicationCapability?:string;
+  provenance?:{source:string;sourceJobId:string;applicationUrl?:string;available:boolean;authoritative:boolean;firstSeenAt:string;lastSeenAt?:string}[];
   applicationUrl?: string | null;
   skills?: string[];
   matchScore?: number | null;
@@ -28,10 +36,16 @@ export interface JobMatch {
 }
 
 export interface Application {
+  submissionMethod?:string;
+  submissionReceipt?:string;
+  submissionConfirmed?:boolean;
   id: number;
   jobId: number;
   status: string;
   notes?: string;
+  followUpDate?: string;
+  recruiter?: string;
+  tags?: string;
   createdAt: string;
   updatedAt?: string;
   jobTitle: string;

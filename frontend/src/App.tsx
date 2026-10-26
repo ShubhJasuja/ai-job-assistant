@@ -1,16 +1,39 @@
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { lazy, Suspense, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applicationsAPI } from './services/applications';
-import { JobSearchSuggestion, JobUserState, jobsAPI } from './services/jobs';
+import { JobSearchSuggestion, JobSuggestionField, JobUserState, jobsAPI } from './services/jobs';
 import { Application, Job } from './types';
 import './styles.css';
+import type { WorkspaceView } from './Workspace';
+const Workspace = lazy(() => import('./Workspace'));
+import { safeExternalUrl, workspaceAPI } from './services/workspace';
+import './workspace.css';
+import './resume-studio.css';
+const ResumeStudio = lazy(() => import('./ResumeStudio'));
+const ApplicationPreparation=lazy(()=>import('./ApplicationPreparation'));
+const Landing = lazy(() => import('./Landing'));
+import BrandIcon from './BrandIcon';
+import './design-system.css';
+import './motion.css';
+import ProductHeader from './ProductHeader';
+import './product.css';
+import './workflow.css';
+import SourceStatus from './SourceStatus';
 
-type View = 'Overview' | 'Discover jobs' | 'Saved jobs' | 'Applications';
+type View = WorkspaceView | 'Discover jobs' | 'Saved jobs';
+type SuggestionField = JobSuggestionField;
 
 const navigation: { label: View; icon: string }[] = [
   { label: 'Overview', icon: '◫' },
   { label: 'Discover jobs', icon: '⌕' },
   { label: 'Saved jobs', icon: '♡' },
   { label: 'Applications', icon: '▤' },
+  { label: 'Resumes', icon: '▧' },
+  { label: 'Cover letters', icon: '✎' },
+  { label: 'Interview prep', icon: '◈' },
+  { label: 'Saved searches', icon: '⌁' },
+  { label: 'Profile', icon: '◎' },
+  { label: 'Settings', icon: '⚙' },
 ];
 
 const JOBS_PAGE_SIZE = 24;
@@ -24,9 +47,9 @@ function getErrorMessage(error: unknown) {
 }
 
 function formatDate(date?: string | null) {
-  if (!date) return 'Recently posted';
+  if (!date) return 'Posting date unavailable';
   const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) return 'Recently posted';
+  if (Number.isNaN(parsed.getTime())) return 'Posting date unavailable';
   const days = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 86_400_000));
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
@@ -44,7 +67,42 @@ function initials(company?: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('Overview');
+  const [landing, setLanding] = useState(() => !window.location.hash || ['#home', '#overview', '#product', '#how-it-works'].includes(window.location.hash.toLowerCase()));
+  const [view, changeView] = useState<View>(() => { let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { /* Invalid URL falls back to discovery. */ } const next = navigation.find(n => n.label.toLowerCase() === route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs'; return localStorage.getItem('jwt_token') || ['Overview','Discover jobs','Saved jobs'].includes(next) ? next : 'Discover jobs'; });
+  const [requestedView, setRequestedView] = useState<View | null>(null);
+  function setView(next: View) {
+    if (!localStorage.getItem('jwt_token') && !['Overview', 'Discover jobs', 'Saved jobs'].includes(next)) { setRequestedView(next); setRegisterMode(false); setAuthOpen(true); return; }
+    const event = new Event('pathwise:navigate', { cancelable: true });
+    if (window.dispatchEvent(event)) { setPreparationJobId(null); setLanding(next === 'Overview'); changeView(next); const hash=next==='Overview'?'Home':encodeURIComponent(next); if(window.location.hash !== `#${hash}`) window.history.pushState(null, '', `#${hash}`); window.scrollTo({top:0,behavior:'instant'}); }
+  }
+  useEffect(() => {
+    const restoreRoute = () => {
+      let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
+      if (['overview','home','product','how-it-works'].includes(route.toLowerCase()) || !route) { if (window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) setLanding(true); else window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
+      const next = navigation.find(n=>n.label.toLowerCase()===route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs';
+      if (!window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) { window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
+      if (!localStorage.getItem('jwt_token') && !['Overview','Discover jobs','Saved jobs'].includes(next)) { setRequestedView(next);setAuthOpen(true);return; }
+      changeView(next);
+      setLanding(false);
+    };
+    window.addEventListener('popstate',restoreRoute);
+    return ()=>window.removeEventListener('popstate',restoreRoute);
+  },[view]);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [preparationJobId,setPreparationJobId]=useState<number|null>(null);
+  const [pendingPreparationJobId,setPendingPreparationJobId]=useState<number|null>(null);
+  const [targetJob, setTargetJob] = useState<Job | null>(null);
+  const [sourceFilter,setSourceFilter]=useState('');
+  const [arrangementFilter,setArrangementFilter]=useState('');
+  const [employmentFilter,setEmploymentFilter]=useState('');
+  const [experienceFilter,setExperienceFilter]=useState('');
+  const [capabilityFilter,setCapabilityFilter]=useState('');
+  const [sortMode,setSortMode]=useState<'RECENT'|'RELEVANCE'>('RECENT');
+  const [postedWithinDays, setPostedWithinDays] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [preferredRole, setPreferredRole] = useState('');
+  const [homeLocation, setHomeLocation] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
   const [totalJobCount, setTotalJobCount] = useState(0);
   const [hasMoreJobs, setHasMoreJobs] = useState(false);
@@ -56,15 +114,25 @@ export default function App() {
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [keywordSuggestions, setKeywordSuggestions] = useState<JobSearchSuggestion[]>([]);
+  const [companySuggestions, setCompanySuggestions] = useState<JobSearchSuggestion[]>([]);
+  const [skillSuggestions, setSkillSuggestions] = useState<JobSearchSuggestion[]>([]);
   const [locationSuggestions, setLocationSuggestions] = useState<JobSearchSuggestion[]>([]);
-  const [activeSuggestionField, setActiveSuggestionField] = useState<'keyword' | 'location' | null>(null);
+  const [activeSuggestionField, setActiveSuggestionField] = useState<SuggestionField | null>(null);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [companyQuery, setCompanyQuery] = useState('');
-  const [locationQuery, setLocationQuery] = useState('');
+  const [locationQuery, setLocationQuery] = useState('India');
   const [skillQuery, setSkillQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('jwt_token'));
+  const isAdmin = (() => { try { return authToken ? JSON.parse(atob(authToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'ADMIN' : false; } catch { return false; } })();
+  const [accountName, setAccountName] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (!authToken) { setAccountName(''); return; }
+    void workspaceAPI.profile().then(p => { if (active) setAccountName(p.name || 'My account'); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [authToken]);
   const [pendingState, setPendingState] = useState<JobUserState | null>(null);
   const [expandedJobIds, setExpandedJobIds] = useState<number[]>([]);
   const [manualJobOpen, setManualJobOpen] = useState(false);
@@ -91,6 +159,30 @@ export default function App() {
   });
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+
+  useEffect(() => {
+    if (localStorage.getItem('jwt_token')) return;
+    let route='';try{route=decodeURIComponent(window.location.hash.slice(1)).toLowerCase();}catch{return;}
+    const next=navigation.find(n=>n.label.toLowerCase()===route||route==='resume studio'&&n.label==='Resumes')?.label;
+    if(next&&!['Overview','Discover jobs','Saved jobs'].includes(next)){setRequestedView(next);setAuthOpen(true);}
+  },[]);
+
+  useEffect(() => {
+    if (!authOpen && !manualJobOpen && !selectedJob) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    const controls = () => Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') || []);
+    controls()[0]?.focus();
+    const keydown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') { setAuthOpen(false); setManualJobOpen(false); setSelectedJob(null); }
+      if (event.key !== 'Tab') return;
+      const nodes = controls(); const first = nodes[0]; const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => { document.removeEventListener('keydown', keydown); previous?.focus(); };
+  }, [authOpen, manualJobOpen, selectedJob]);
   const [registerMode, setRegisterMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -98,8 +190,11 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState('');
   const token = authToken;
+  useEffect(() => { const expired=()=>{setAuthToken(null);setAuthError('Your session expired. Sign in again to continue.');setAuthOpen(true);};window.addEventListener('pathwise:session-expired',expired);return()=>window.removeEventListener('pathwise:session-expired',expired);}, []);
+  const jobsRef = useRef(jobs);
+  const jobCountRef = useRef(jobs.length);
 
-  async function loadJobs(append = false) {
+  const loadJobs = useCallback(async (append = false) => {
     const requestSequence = ++jobRequestSequence.current;
     if (append) setLoadingMore(true);
     else {
@@ -110,19 +205,24 @@ export default function App() {
     try {
       const filters = {
         keyword: query.trim() || undefined,
+        source:sourceFilter||undefined,arrangement:arrangementFilter||undefined,employmentType:employmentFilter||undefined,experience:experienceFilter||undefined,capability:capabilityFilter||undefined,sort:sortMode,
+        postedWithinDays: postedWithinDays ? Number(postedWithinDays) : undefined,
         company: companyQuery.trim() || undefined,
         location: locationQuery.trim() || undefined,
         skill: skillQuery.trim() || undefined,
         remote: remoteOnly ? true : undefined,
         state: view === 'Saved jobs' && token ? 'SAVED' : stateFilter,
-        offset: append ? jobs.length : 0,
+        offset: append ? jobCountRef.current : 0,
         limit: JOBS_PAGE_SIZE,
       };
       const result = token
         ? await jobsAPI.discoverPage(filters)
         : await jobsAPI.searchPage({ ...filters, active: true });
       if (requestSequence !== jobRequestSequence.current) return;
-      setJobs((current) => append ? [...current, ...result.items] : result.items);
+      const updatedJobs = append ? [...jobsRef.current, ...result.items] : result.items;
+      jobsRef.current = updatedJobs;
+      jobCountRef.current = updatedJobs.length;
+      setJobs(updatedJobs);
       setTotalJobCount(result.totalElements);
       setHasMoreJobs(result.hasNext);
       if (token) {
@@ -139,7 +239,7 @@ export default function App() {
         else setLoading(false);
       }
     }
-  }
+  }, [token, companyQuery, locationQuery, query, remoteOnly, skillQuery, stateFilter, view, postedWithinDays,sourceFilter,arrangementFilter,employmentFilter,experienceFilter,capabilityFilter,sortMode]);
 
   async function loadApplications() {
     setApplicationsLoading(true);
@@ -174,9 +274,10 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (landing) return;
     const timeout = window.setTimeout(() => void loadJobs(), 250);
     return () => window.clearTimeout(timeout);
-  }, [authToken, companyQuery, locationQuery, query, remoteOnly, skillQuery, stateFilter, view]);
+  }, [loadJobs, landing]);
 
   useEffect(() => {
     const value = query.trim();
@@ -215,6 +316,42 @@ export default function App() {
   }, [locationQuery]);
 
   useEffect(() => {
+    const value = companyQuery.trim();
+    if (!value) {
+      setCompanySuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      void jobsAPI.suggestions(value, 'company')
+        .then((result) => { if (!cancelled) setCompanySuggestions(result); })
+        .catch((error) => { if (!cancelled) console.error('Could not load company suggestions:', error); });
+    }, 160);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [companyQuery]);
+
+  useEffect(() => {
+    const value = skillQuery.trim();
+    if (!value) {
+      setSkillSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      void jobsAPI.suggestions(value, 'skill')
+        .then((result) => { if (!cancelled) setSkillSuggestions(result); })
+        .catch((error) => { if (!cancelled) console.error('Could not load skill suggestions:', error); });
+    }, 160);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [skillQuery]);
+
+  useEffect(() => {
     if (token) void loadApplications();
     else setApplications([]);
   }, [token]);
@@ -230,26 +367,21 @@ export default function App() {
   }, [toast]);
 
   const filteredJobs = useMemo(() => {
-    const source = view === 'Saved jobs' ? jobs.filter((job) => savedIds.includes(job.id)) : jobs;
-    const normalizedQuery = query.trim().toLowerCase();
-    return source.filter((job) => {
-      const matchesQuery =
-        !normalizedQuery ||
-        [job.title, job.company, job.location, job.description, job.employmentType, ...(job.skills || [])]
-          .filter(Boolean)
-          .some((part) => part!.toLowerCase().includes(normalizedQuery));
-      const matchesRemote =
-        !remoteOnly || /remote|hybrid/i.test(`${job.remoteStatus || ''} ${job.location || ''}`);
-      const matchesLocalSaved = token || view !== 'Saved jobs' || savedIds.includes(job.id);
-      return matchesQuery && matchesRemote && matchesLocalSaved && job.isActive !== false;
-    });
-  }, [jobs, query, remoteOnly, savedIds, token, view]);
+    // The API owns keyword synonyms, multi-term matching, and remote filters.
+    // Only anonymous bookmarks need an additional local filter.
+    return jobs.filter((job) => job.isActive !== false &&
+      (token || view !== 'Saved jobs' || savedIds.includes(job.id)));
+  }, [jobs, savedIds, token, view]);
 
   const remoteCount = jobs.filter((job) => /remote/i.test(`${job.remoteStatus || ''} ${job.location || ''}`)).length;
   const companiesCount = new Set(jobs.map((job) => job.company).filter(Boolean)).size;
 
   function updateLocalJobState(job: Job, state: JobUserState) {
-    setJobs((current) => current.map((item) => item.id === job.id ? { ...item, userState: state } : item));
+    setJobs((current) => {
+      const updatedJobs = current.map((item) => item.id === job.id ? { ...item, userState: state } : item);
+      jobsRef.current = updatedJobs;
+      return updatedJobs;
+    });
     if (state === 'INTERESTED') setSavedIds((current) => current.includes(job.id) ? current : [...current, job.id]);
     else setSavedIds((current) => current.filter((id) => id !== job.id));
   }
@@ -284,8 +416,10 @@ export default function App() {
     void updateJobState(job, isSaved ? 'NONE' : 'INTERESTED');
   }
 
-  function chooseSuggestion(field: 'keyword' | 'location', value: string) {
+  function chooseSuggestion(field: SuggestionField, value: string) {
     if (field === 'keyword') setQuery(value);
+    else if (field === 'company') setCompanyQuery(value);
+    else if (field === 'skill') setSkillQuery(value);
     else setLocationQuery(value);
     setActiveSuggestionField(null);
     setActiveSuggestionIndex(-1);
@@ -293,7 +427,7 @@ export default function App() {
 
   function handleSuggestionKeyDown(
     event: KeyboardEvent<HTMLInputElement>,
-    field: 'keyword' | 'location',
+    field: SuggestionField,
     suggestions: JobSearchSuggestion[],
   ) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -320,13 +454,15 @@ export default function App() {
     setAuthError('');
     setAuthBusy(true);
     try {
-      const result = await jobsAPI.authenticate(email, password, registerMode);
+      if (registerMode && password !== confirmPassword) throw new Error('Passwords do not match.');
+      const result = await jobsAPI.authenticate(email, password, registerMode, { name: fullName, preferredRole, location: homeLocation });
       localStorage.setItem('jwt_token', result.accessToken);
       if (result.refreshToken) localStorage.setItem('refresh_token', result.refreshToken);
       setAuthToken(result.accessToken);
       setAuthOpen(false);
       setPassword('');
-      setToast(registerMode ? 'Your account is ready' : 'Welcome back');
+      setToast(registerMode ? 'Your workspace is ready. Complete your profile to improve matches.' : 'Welcome back');
+      if(pendingPreparationJobId!==null){setView('Applications');setPreparationJobId(pendingPreparationJobId);setPendingPreparationJobId(null);}else setView(requestedView || 'Overview'); setRequestedView(null);
       if (selectedJob && pendingState) {
         const job = selectedJob;
         const state = pendingState;
@@ -393,6 +529,11 @@ export default function App() {
     }
   }
 
+  function prepareApplication(jobId:number) {
+    setSelectedJob(null);
+    if(!token){setPendingPreparationJobId(jobId);setRequestedView('Applications');openAuth();return;}
+    setView('Applications');setPreparationJobId(jobId);
+  }
   function toggleExplanation(jobId: number) {
     setExpandedJobIds((current) => current.includes(jobId)
       ? current.filter((id) => id !== jobId)
@@ -400,14 +541,18 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${landing ? 'show-landing' : ''}`}>
+      <a className="skip-link" href={landing ? '#landing-content' : '#workspace-content'}>Skip to content</a>
+      {landing && <Suspense fallback={<div className="landing-loading" role="status">↗ Pathwise</div>}><Landing token={token} accountName={accountName} navigate={next=>setView(next as View)} signOut={()=>{localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');window.location.hash='Home';window.location.reload();}} enter={() => setView('Discover jobs')} signIn={() => { setRegisterMode(false); openAuth(); }} /></Suspense>}
+      {!landing && <div>
+      <ProductHeader authenticated={!!token} name={accountName} navigate={next=>setView(next as View)} signIn={openAuth} signOut={()=>{localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');window.location.hash='Home';window.location.reload();}} />
       <aside className="sidebar">
-        <a className="brand" href="#" onClick={() => setView('Overview')} aria-label="Pathwise home">
+        <a className="brand" href="#Overview" onClick={e => { e.preventDefault(); setView('Overview'); }} aria-label="Pathwise home">
           <span className="brand-mark"><span /></span>
           <span className="brand-name">pathwise<span>.</span></span>
         </a>
 
-        <div className="workspace-label">WORKSPACE</div>
+        <div className="workspace-label">YOUR JOB SEARCH</div>
         <nav className="sidebar-nav" aria-label="Main navigation">
           {navigation.map((item) => (
             <button
@@ -416,8 +561,9 @@ export default function App() {
               aria-current={view === item.label ? 'page' : undefined}
               onClick={() => setView(item.label)}
             >
-              <span className="nav-icon">{item.icon}</span>
-              <span>{item.label}</span>
+              {view === item.label && <motion.span className="nav-active-indicator" layoutId="active-navigation" transition={{duration:.28,ease:[.22,1,.36,1]}} />}
+              <span className="nav-icon" aria-hidden="true"><BrandIcon name={item.label} /></span>
+              <span>{item.label==='Overview'?'Home':item.label==='Resumes'?'Resume Studio':item.label}</span>
               {item.label === 'Saved jobs' && savedIds.length > 0 && <span className="nav-count">{savedIds.length}</span>}
             </button>
           ))}
@@ -426,37 +572,37 @@ export default function App() {
         <div className="sidebar-spacer" />
         <div className="sidebar-tip">
           <span className="tip-spark">✳</span>
-          <p className="tip-title">A little progress, every day.</p>
-          <p className="tip-copy">Your next opportunity is closer than you think.</p>
-          <div className="tip-progress"><span style={{ width: `${Math.min(100, jobs.length * 6)}%` }} /></div>
-          <span className="tip-caption">{jobs.length} opportunities in your feed</span>
+          <p className="tip-title">Your next step, on your terms.</p>
+          <p className="tip-copy">Compare the evidence. Review your materials. You decide when to apply.</p>
         </div>
         <div className="sidebar-footer">
-          <span className="avatar avatar-small">P</span>
-          <span className="profile-copy"><strong>{token ? 'Your workspace' : 'Guest workspace'}</strong><small>{token ? 'Account connected' : 'Personal job search'}</small></span>
+          <span className="avatar avatar-small">{token?initials(accountName):'P'}</span>
+          <span className="profile-copy"><strong>{token ? accountName || 'My account' : 'Explore Pathwise'}</strong><small>{token ? 'Account connected' : 'Personal job search'}</small></span>
           <button className="more-button" aria-label="Account options" onClick={token ? () => { localStorage.removeItem('jwt_token'); localStorage.removeItem('refresh_token'); window.location.reload(); } : openAuth}>
             {token ? '↪' : '···'}
           </button>
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className="main-area" id="workspace-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="breadcrumb"><span>Workspace</span><span className="crumb-divider">/</span><strong>{view}</strong></div>
+          <button aria-label="Search jobs" className="global-search" onClick={() => setView('Discover jobs')}><span aria-hidden="true">⌕</span><span>Find your next opportunity</span><kbd>Search jobs</kbd></button>
           <div className="topbar-actions">
             <span className="today-date">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
             <span className="topbar-divider" />
             {token ? (
-              <button className="user-chip" onClick={() => { localStorage.removeItem('jwt_token'); localStorage.removeItem('refresh_token'); window.location.reload(); }}>
-                <span className="avatar avatar-top">Y</span><span>My account</span><span className="chevron">⌄</span>
+              <button className="user-chip" onClick={() => setView('Settings')}>
+                <span className="avatar avatar-top">{initials(accountName)}</span><span>{accountName || 'My account'}</span><span className="chevron">⌄</span>
               </button>
             ) : (
-              <button className="sign-in-button" onClick={openAuth}>Sign in <span>↗</span></button>
+              <><button className="sign-in-button" onClick={() => { setRegisterMode(false); openAuth(); }}>Sign in</button><button className="primary-button" onClick={() => { openAuth(); setRegisterMode(true); }}>Create account →</button></>
             )}
           </div>
         </header>
 
-        <div className="page-content">
+        <div className="page-content"><Suspense fallback={<div className="workspace-loading" role="status">Loading your workspace…</div>}>
+          {view === 'Applications' && preparationJobId!==null && token ? <ApplicationPreparation key={`${token}-${preparationJobId}`} jobId={preparationJobId} done={()=>{setPreparationJobId(null);void loadApplications();}} tailor={job=>{setTargetJob(job);setView('Resumes');}} /> : view === 'Resumes' ? <ResumeStudio token={token} signIn={openAuth} initialDescription={targetJob?.description || ''} /> : !['Discover jobs', 'Saved jobs'].includes(view) ? <Workspace prepare={prepareApplication} key={view} view={view as WorkspaceView} token={token} signIn={openAuth} navigate={next => setView(next as View)} targetJob={targetJob} discover={filters => { setQuery(filters.keyword || ''); setLocationQuery(filters.location || ''); setCompanyQuery(filters.company || ''); setSkillQuery(filters.skill || ''); setRemoteOnly(Boolean(filters.remote)); setPostedWithinDays(filters.postedWithinDays || ''); setStateFilter('ALL'); setView('Discover jobs'); }} /> : <>
+          <SourceStatus />
           {view === 'Overview' && (
             <>
               <section className="welcome-row">
@@ -501,13 +647,15 @@ export default function App() {
           <section className="jobs-section">
             <div className="section-heading">
               <div>
-                <div className="section-kicker">{view === 'Saved jobs' ? 'KEEP YOUR FAVORITES CLOSE' : 'HANDPICKED FOR YOUR NEXT CHAPTER'}</div>
-                <h2>{view === 'Saved jobs' ? 'Your shortlist' : view === 'Discover jobs' ? 'Explore opportunities' : view === 'Applications' ? 'Your application journey' : 'A few places to start'}</h2>
-                <p>{view === 'Saved jobs' ? 'The roles you have saved for a closer look.' : view === 'Applications' ? 'Keep your applications moving, one thoughtful step at a time.' : 'Thoughtful opportunities for wherever you want to go next.'}</p>
+                <div className="section-kicker">{view === 'Saved jobs' ? 'KEEP YOUR FAVORITES CLOSE' : 'EMPLOYER JOB BOARDS'}</div>
+                <h2>{view === 'Saved jobs' ? 'Your shortlist' : view === 'Discover jobs' ? 'Discover jobs' : view === 'Applications' ? 'Your application journey' : 'A few places to start'}</h2>
+                <p>{view === 'Saved jobs' ? 'The roles you have saved for a closer look.' : view === 'Applications' ? 'Keep your applications moving, one thoughtful step at a time.' : 'Search active openings, compare requirements, and prepare your application.'}</p>
               </div>
               <div className="section-heading-actions">
-                {view !== 'Applications' && token && <button className="secondary-button" onClick={() => void refreshJobSources()} disabled={refreshBusy}>{refreshBusy ? 'Refreshing…' : '↻ Refresh jobs'}</button>}
-                {view !== 'Applications' && <button className="secondary-button add-job-button" onClick={() => setManualJobOpen(true)}>＋ Add a job</button>}
+                {view !== 'Applications' && <label className="freshness-control">Listing date<select aria-label="Posted within" value={postedWithinDays} onChange={e=>setPostedWithinDays(e.target.value)}><option value="">All dates · newest first</option><option value="1">Past 24 hours</option><option value="7">Past 7 days</option><option value="30">Past 30 days</option></select></label>}
+                {view !== 'Applications' && isAdmin && <button className="secondary-button" onClick={() => void refreshJobSources()} disabled={refreshBusy}>{refreshBusy ? 'Refreshing…' : '↻ Refresh jobs'}</button>}
+                {view !== 'Applications' && token && <button className="secondary-button" onClick={() => void workspaceAPI.save({ kind: 'SAVED_SEARCH', title: query || 'My job search', content: JSON.stringify({keyword:query,location:locationQuery,company:companyQuery,skill:skillQuery,remote:remoteOnly,postedWithinDays}) }).then(()=>setToast('Search saved to your workspace')).catch(error=>setToast(getErrorMessage(error)))}>Save search</button>}
+                {view !== 'Applications' && isAdmin && <button className="secondary-button add-job-button" onClick={() => setManualJobOpen(true)}>＋ Add a job</button>}
                 {view !== 'Discover jobs' && <button className="text-link" onClick={() => setView('Discover jobs')}>Browse all roles <span>↗</span></button>}
               </div>
             </div>
@@ -614,10 +762,51 @@ export default function App() {
                       ? `${filteredJobs.length} of ${totalJobCount} roles`
                       : `${totalJobCount} ${totalJobCount === 1 ? 'role' : 'roles'}`}
                   </div>
+                  <label className="sort-results">Sort by<select aria-label="Sort results" title="Relevance orders keyword matches and your saved profile terms; it is separate from the fit estimate." value={sortMode} onChange={e=>setSortMode(e.target.value as 'RECENT'|'RELEVANCE')}><option value="RECENT">Newest first</option><option value="RELEVANCE">Relevance</option></select></label>
                 </div>
-                <div className="discovery-filters">
-                  <input aria-label="Filter by company" value={companyQuery} onChange={(event) => setCompanyQuery(event.target.value)} placeholder="Company" />
-                  <div className="autocomplete-field location-autocomplete">
+                <button className="text-link filter-disclosure" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{filtersOpen ? "Hide filters" : "Show filters"} · Company, location & skills</button>
+                <div className="discovery-filters" id="discovery-filters" hidden={!filtersOpen}>
+<label>Job source<select aria-label="Job source" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="">All sources</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option><option value="jooble">Jooble</option><option value="rss">RSS</option><option value="manual">Manual</option></select></label>
+<label>Work arrangement<select aria-label="Work arrangement" value={arrangementFilter} onChange={e=>setArrangementFilter(e.target.value)}><option value="">Any arrangement</option><option value="ON_SITE">On-site</option><option value="HYBRID">Hybrid</option><option value="REMOTE">Remote</option></select></label>
+<label>Employment type<select aria-label="Employment type" value={employmentFilter} onChange={e=>setEmploymentFilter(e.target.value)}><option value="">All employment types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="INTERNSHIP">Internship</option><option value="CONTRACT">Contract</option></select></label>
+<label>Experience level · explicit seniority<select aria-label="Experience level" value={experienceFilter} onChange={e=>setExperienceFilter(e.target.value)}><option value="">Any experience</option><option value="ENTRY_LEVEL">Entry level</option><option value="MID_LEVEL">Mid level</option><option value="SENIOR">Senior</option><option value="UNKNOWN">Not supplied</option></select></label>
+<label>Application capability<select aria-label="Application capability" value={capabilityFilter} onChange={e=>setCapabilityFilter(e.target.value)}><option value="">All methods</option><option value="EXTERNAL_APPLY">Employer-site application</option><option value="DIRECT_APPLY">Authorized Direct Apply</option><option value="ASSISTED_APPLY">Authorized Assisted Apply</option><option value="UNAVAILABLE">Unavailable</option></select></label>
+
+                  <div className="autocomplete-field filter-autocomplete company-autocomplete">
+                    <input
+                      role="combobox"
+                      aria-label="Filter by company"
+                      aria-autocomplete="list"
+                      aria-expanded={activeSuggestionField === 'company' && companySuggestions.length > 0}
+                      aria-controls="company-suggestions"
+                      value={companyQuery}
+                      onFocus={() => { setActiveSuggestionField('company'); setActiveSuggestionIndex(-1); }}
+                      onBlur={() => { setActiveSuggestionField(null); setActiveSuggestionIndex(-1); }}
+                      onChange={(event) => { setCompanyQuery(event.target.value); setCompanySuggestions([]); setActiveSuggestionIndex(-1); }}
+                      onKeyDown={(event) => handleSuggestionKeyDown(event, 'company', companySuggestions)}
+                      placeholder="Company"
+                    />
+                    {activeSuggestionField === 'company' && companySuggestions.length > 0 && (
+                      <div className="suggestion-list" id="company-suggestions" role="listbox" aria-label="Company suggestions">
+                        {companySuggestions.map((suggestion, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            id={`company-suggestion-${index}`}
+                            aria-selected={index === activeSuggestionIndex}
+                            className="suggestion-option"
+                            key={suggestion.value}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => chooseSuggestion('company', suggestion.value)}
+                          >
+                            <span>{suggestion.value}</span>
+                            <small>{suggestion.matches} jobs</small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="autocomplete-field filter-autocomplete location-autocomplete">
                     <input
                       role="combobox"
                       aria-label="Filter by location"
@@ -653,9 +842,42 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                  <input aria-label="Filter by skill" value={skillQuery} onChange={(event) => setSkillQuery(event.target.value)} placeholder="Skill" />
-                  {(companyQuery || locationQuery || skillQuery || stateFilter !== 'ALL') &&
-                    <button className="clear-filters-button" onClick={() => { setCompanyQuery(''); setLocationQuery(''); setSkillQuery(''); setStateFilter('ALL'); }}>Clear filters</button>}
+                  <div className="autocomplete-field filter-autocomplete skill-autocomplete">
+                    <input
+                      role="combobox"
+                      aria-label="Filter by skill"
+                      aria-autocomplete="list"
+                      aria-expanded={activeSuggestionField === 'skill' && skillSuggestions.length > 0}
+                      aria-controls="skill-suggestions"
+                      value={skillQuery}
+                      onFocus={() => { setActiveSuggestionField('skill'); setActiveSuggestionIndex(-1); }}
+                      onBlur={() => { setActiveSuggestionField(null); setActiveSuggestionIndex(-1); }}
+                      onChange={(event) => { setSkillQuery(event.target.value); setSkillSuggestions([]); setActiveSuggestionIndex(-1); }}
+                      onKeyDown={(event) => handleSuggestionKeyDown(event, 'skill', skillSuggestions)}
+                      placeholder="Skill"
+                    />
+                    {activeSuggestionField === 'skill' && skillSuggestions.length > 0 && (
+                      <div className="suggestion-list" id="skill-suggestions" role="listbox" aria-label="Skill suggestions">
+                        {skillSuggestions.map((suggestion, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            id={`skill-suggestion-${index}`}
+                            aria-selected={index === activeSuggestionIndex}
+                            className="suggestion-option"
+                            key={suggestion.value}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => chooseSuggestion('skill', suggestion.value)}
+                          >
+                            <span>{suggestion.value}</span>
+                            <small>{suggestion.matches} jobs</small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {(companyQuery || locationQuery || skillQuery || sourceFilter || arrangementFilter || employmentFilter || experienceFilter || capabilityFilter || stateFilter !== 'ALL') &&
+                    <button className="clear-filters-button" onClick={() => { setCompanyQuery(''); setLocationQuery(''); setSkillQuery(''); setStateFilter('ALL');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter(''); }}>Clear filters</button>}
                 </div>
 
                 {loadError ? (
@@ -674,7 +896,7 @@ export default function App() {
                     <div className="empty-illustration">{view === 'Saved jobs' ? '♡' : '⌕'}</div>
                     <h3>{view === 'Saved jobs' ? 'Your shortlist is a blank canvas' : 'No roles found just yet'}</h3>
                     <p>{view === 'Saved jobs' ? 'Save interesting opportunities as you browse, and they’ll be waiting here.' : 'Try another search, or check back soon as new roles are added.'}</p>
-                    {view === 'Saved jobs' && <button className="secondary-button" onClick={() => setView('Discover jobs')}>Explore opportunities <span>→</span></button>}
+                    {view === 'Saved jobs' && <button className="secondary-button" onClick={() => setView('Discover jobs')}>Discover jobs <span>→</span></button>}
                   </div>
                 ) : (
                   <div className="job-list">
@@ -684,24 +906,27 @@ export default function App() {
                         <div className="job-main">
                           <div className="job-title-row">
                             <button className="job-title" onClick={() => setSelectedJob(job)}>{job.title || 'Opportunity'}</button>
-                            <span className="job-posted">{formatDate(job.postedDate || job.ingestedAt)}</span>
+                            <span className="job-posted">{formatDate(job.postedDate)}</span>
                           </div>
                           <div className="job-company">{job.company || 'Company'} <span>·</span> {job.location || job.remoteStatus || 'Location flexible'}</div>
                           <div className="job-tags">
                             {job.employmentType && <span className="job-tag">{job.employmentType}</span>}
                             {job.remoteStatus && <span className="job-tag tag-green">{job.remoteStatus.replace(/_/g, ' ')}</span>}
-                            {job.source && <span className="job-tag tag-muted">via {job.source}</span>}
+                            {job.source && <span className="job-tag tag-muted">via {[...new Set([job.source,...(job.provenance||[]).map(p=>p.source)])].join(' · ')}</span>}
+                            <span className="job-tag tag-muted">{({DIRECT_APPLY:'Authorized Direct Apply',ASSISTED_APPLY:'Authorized Assisted Apply',UNAVAILABLE:'Applications unavailable'} as Record<string,string>)[job.applicationCapability||'']||'Employer-site application'}</span>
+                            {job.salaryDisplay&&<span className="job-tag">{job.salaryDisplay}</span>}
+                            <small className="job-checked">Last checked: {(job.lastCheckedAt||job.lastSeenAt)?new Date((job.lastCheckedAt||job.lastSeenAt)!).toLocaleDateString():'Not recorded'}{job.lastSeenAt && Date.now()-new Date(job.lastSeenAt).getTime()>7*86400000?' · Availability needs a fresh check':''}</small>
                             {job.skills?.slice(0, 3).map((skill) => <span className="job-tag" key={skill}>{skill}</span>)}
                           </div>
                           <div className="job-card-meta">
-                            {job.matchScore !== undefined && job.matchScore !== null && <span className="match-score">{job.matchScore}% match</span>}
+                            {job.matchScore !== undefined && job.matchScore !== null && <span className="match-score">{job.matchScore}/100 evidence fit</span>}
                             {job.explanation && <button className="explanation-toggle" onClick={() => toggleExplanation(job.id)}>{expandedJobIds.includes(job.id) ? 'Hide match details' : 'Why this match?'}</button>}
                           </div>
                           {expandedJobIds.includes(job.id) && (
                             <div className="match-explanation">
                               <p>{job.explanation}</p>
                               {Boolean(job.matchedSkills?.length) && <div><strong>Matching skills</strong><div className="job-tags">{job.matchedSkills?.map((skill) => <span className="job-tag tag-green" key={skill}>{skill}</span>)}</div></div>}
-                              {Boolean(job.missingSkills?.length) && <div><strong>Skills to build</strong><div className="job-tags">{job.missingSkills?.map((skill) => <span className="job-tag tag-muted" key={skill}>{skill}</span>)}</div></div>}
+                              {Boolean(job.missingSkills?.length) && <div><strong>Not evidenced in your profile</strong><div className="job-tags">{job.missingSkills?.map((skill) => <span className="job-tag tag-muted" key={skill}>{skill}</span>)}</div></div>}
                               <div className="match-state-actions">
                                 <button onClick={() => void updateJobState(job, 'NOT_INTERESTED')}>Not interested</button>
                                 <button onClick={() => void updateJobState(job, 'APPLIED')}>Mark as applied</button>
@@ -733,15 +958,18 @@ export default function App() {
 
           <section className="bottom-banner">
             <div className="banner-icon">✦</div>
-            <div><strong>Better applications begin with a little preparation.</strong><p>Save the roles you love. We’ll help you keep your search organized.</p></div>
+            <div><strong>Keep your shortlist organized.</strong><p>Save roles to compare requirements and return when you are ready.</p></div>
             <button onClick={() => setView('Saved jobs')}>View shortlist <span>→</span></button>
           </section>
-          <footer className="page-footer"><span>Made for the work you want.</span><span>Pathwise <b>·</b> Your job search, with a little more clarity.</span></footer>
-        </div>
+          <details className="external-fallbacks"><summary>Other places to search</summary><p>These sites are external fallbacks. Their listings are not ingested into Pathwise.</p><a href="https://www.linkedin.com/jobs/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://internshala.com/" target="_blank" rel="noopener noreferrer">Internshala ↗</a></details>
+          <footer className="page-footer"><span>Employer-sourced listings. You decide the next step.</span><span>Pathwise</span></footer>
+          </>}
+        </Suspense></div>
       </main>
+      </div>}
 
-      {selectedJob && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedJob(null); }}>
+      <AnimatePresence>{selectedJob && (
+        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop job-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedJob(null); }}>
           <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
             <button className="modal-close" aria-label="Close job details" onClick={() => setSelectedJob(null)}>×</button>
             <div className="detail-company-mark">{initials(selectedJob.company)}</div>
@@ -751,29 +979,35 @@ export default function App() {
             <div className="job-tags detail-tags">
               {selectedJob.employmentType && <span className="job-tag">{selectedJob.employmentType}</span>}
               {selectedJob.remoteStatus && <span className="job-tag tag-green">{selectedJob.remoteStatus.replace(/_/g, ' ')}</span>}
-              <span className="job-tag tag-muted">{formatDate(selectedJob.postedDate || selectedJob.ingestedAt)}</span>
+              <span className="job-tag tag-muted">{formatDate(selectedJob.postedDate)}</span>
             </div>
             {selectedJob.matchScore !== undefined && selectedJob.matchScore !== null && (
               <section className="detail-match">
-                <strong>{selectedJob.matchScore}% match</strong>
+                <strong>{selectedJob.matchScore}/100 evidence fit</strong>
                 <p>{selectedJob.explanation || 'Your profile has not been matched against this role yet.'}</p>
                 {Boolean(selectedJob.matchedSkills?.length) && <div><b>Matched skills:</b> {selectedJob.matchedSkills?.join(', ')}</div>}
                 {Boolean(selectedJob.missingSkills?.length) && <div><b>Potential gaps:</b> {selectedJob.missingSkills?.join(', ')}</div>}
               </section>
             )}
+            {!!selectedJob.provenance?.length&&<details className="source-provenance"><summary>Source provenance and availability</summary>{selectedJob.provenance.map(origin=><p key={`${origin.source}:${origin.sourceJobId}`}>{origin.source} · {origin.available?'Present in source':'No longer present in source'}{origin.authoritative?' · employer feed':''}<br/><small>Last observed: {origin.lastSeenAt?new Date(origin.lastSeenAt).toLocaleString():'Not recorded'}</small></p>)}</details>}
+            <p className="field-help">Last checked by Pathwise: {(selectedJob.lastCheckedAt||selectedJob.lastSeenAt) ? new Date((selectedJob.lastCheckedAt||selectedJob.lastSeenAt)!).toLocaleString() : 'Not yet confirmed'} · An older posting can still be open.</p>
+            {selectedJob.descriptionSnippet&&<p className="source-warning">Search snippet from {selectedJob.source}. Open the original listing for complete requirements. Provider updates are not verified publication dates.</p>}
             <div className="detail-description">{selectedJob.description || 'No additional description was provided for this opportunity.'}</div>
             <div className="detail-actions">
-              <button className="primary-button" onClick={() => void updateJobState(selectedJob, 'APPLIED')}>Mark as applied <span>→</span></button>
+              {safeExternalUrl(selectedJob.applicationUrl) && <a className="primary-button" href={safeExternalUrl(selectedJob.applicationUrl)} target="_blank" rel="noopener noreferrer">{selectedJob.source==='jooble'?'Open original Jooble listing ↗':'Apply on employer site ↗'}</a>}
+              <button className="secondary-button" onClick={() => prepareApplication(selectedJob.id)}>Prepare application</button>
+              <button className="secondary-button" onClick={()=>{setTargetJob(selectedJob);setSelectedJob(null);setView('Resumes');}}>Tailor resume</button>
+              <button className="secondary-button" onClick={() => void updateJobState(selectedJob, 'APPLIED')}>Mark as applied <span>→</span></button>
               <button className={`secondary-button ${savedIds.includes(selectedJob.id) ? 'saved-secondary' : ''}`} onClick={() => toggleSaved(selectedJob)}>{savedIds.includes(selectedJob.id) ? '♥ Saved' : '♡ Save role'}</button>
-              {selectedJob.applicationUrl && <a className="external-apply" href={selectedJob.applicationUrl} target="_blank" rel="noreferrer">Visit application page ↗</a>}
+
             </div>
             <p className="detail-note">Marking this as applied updates your tracker only. It does not submit an application to the employer.</p>
           </section>
-        </div>
-      )}
+        </motion.div>
+      )}</AnimatePresence>
 
-      {manualJobOpen && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setManualJobOpen(false); }}>
+      <AnimatePresence>{manualJobOpen && (
+        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setManualJobOpen(false); }}>
           <section className="manual-job-modal" role="dialog" aria-modal="true" aria-labelledby="manual-job-title">
             <button className="modal-close" aria-label="Close add job form" onClick={() => setManualJobOpen(false)}>×</button>
             <div className="section-kicker">ADD AN OPPORTUNITY</div>
@@ -799,11 +1033,11 @@ export default function App() {
               </div>
             </form>
           </section>
-        </div>
-      )}
+        </motion.div>
+      )}</AnimatePresence>
 
-      {authOpen && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+      <AnimatePresence>{authOpen && (
+        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="modal-close" aria-label="Close sign in" onClick={() => setAuthOpen(false)}>×</button>
             <span className="brand-mark auth-mark"><span /></span>
@@ -811,17 +1045,19 @@ export default function App() {
             <h2 id="auth-title">{registerMode ? 'Create your space' : 'Welcome back'}</h2>
             <p>{selectedJob && pendingState ? `Sign in to update your status for ${selectedJob.title}.` : selectedJob ? `Sign in to add ${selectedJob.title} to your tracker.` : 'Sign in to keep your search and applications together.'}</p>
             <form className="auth-form" onSubmit={(event) => void submitApplication(event)}>
+              {registerMode && <><label>Full name<input required maxLength={120} autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} /></label><label>Target role<input required maxLength={255} placeholder="e.g. Backend engineer" value={preferredRole} onChange={e=>setPreferredRole(e.target.value)} /></label><label>Preferred location<input required maxLength={255} autoComplete="address-level2" placeholder="e.g. Bengaluru or Remote" value={homeLocation} onChange={e=>setHomeLocation(e.target.value)} /></label></>}
               <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
               <label>Password<input type="password" autoComplete={registerMode ? 'new-password' : 'current-password'} required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></label>
+              {registerMode && <label>Confirm password<input required type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>}
               {authError && <div className="form-error">{authError}</div>}
               <button className="primary-button auth-submit" disabled={authBusy}>{authBusy ? 'One moment...' : registerMode ? 'Create account' : 'Sign in'} <span>→</span></button>
             </form>
             <div className="auth-switch">{registerMode ? 'Already have an account?' : 'New to Pathwise?'} <button onClick={() => { setRegisterMode((mode) => !mode); setAuthError(''); }}>{registerMode ? 'Sign in' : 'Create an account'}</button></div>
           </section>
-        </div>
-      )}
+        </motion.div>
+      )}</AnimatePresence>
 
-      {toast && <div className="toast-message"><span>✦</span>{toast}</div>}
+      <AnimatePresence>{toast && <motion.div key={toast} role="status" className="toast-message" initial={{opacity:0,y:12,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:6}}><span>✦</span>{toast}</motion.div>}</AnimatePresence>
     </div>
   );
 }

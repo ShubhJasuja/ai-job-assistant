@@ -10,8 +10,14 @@ export interface JobSearchFilters {
   skill?: string;
   state?: string;
   active?: boolean;
+  postedWithinDays?: number;
   offset?: number;
   limit?: number;
+  source?:string;
+  arrangement?:string;
+  experience?:string;
+  capability?:string;
+  sort?:'RECENT'|'RELEVANCE';
 }
 
 export type JobUserState = 'INTERESTED' | 'NOT_INTERESTED' | 'APPLIED' | 'NONE';
@@ -30,6 +36,8 @@ export interface JobSearchSuggestion {
   matches: number;
 }
 
+export type JobSuggestionField = 'keyword' | 'company' | 'skill' | 'location';
+
 export interface JobSearchPage {
   items: Job[];
   totalElements: number;
@@ -41,7 +49,7 @@ export const jobsAPI = {
   discover: (filters?: JobSearchFilters) => api.get<Job[]>('/discovery', { params: filters }).then((r) => r.data),
   searchPage: (filters?: JobSearchFilters) => api.get<JobSearchPage>('/jobs/search', { params: filters }).then((r) => r.data),
   discoverPage: (filters?: JobSearchFilters) => api.get<JobSearchPage>('/discovery/page', { params: filters }).then((r) => r.data),
-  suggestions: (query: string, field: 'keyword' | 'location') =>
+  suggestions: (query: string, field: JobSuggestionField) =>
     api.get<JobSearchSuggestion[]>('/jobs/suggestions', { params: { query, field } }).then((r) => r.data),
   get: (id: number) => api.get<Job>(`/jobs/${id}`).then((r) => r.data),
   stats: () => api.get<JobStats>('/applications/stats').then((r) => r.data),
@@ -58,9 +66,9 @@ export const jobsAPI = {
   updateState: (id: number, state: JobUserState) =>
     api.put<Job>(`/discovery/${id}/state`, { state }).then((r) => r.data),
   refreshSources: () =>
-    api.post<JobRefreshSummary>('/job-sources/refresh', undefined, { timeout: 120000 }).then((r) => r.data),
-  authenticate: (email: string, password: string, register: boolean) =>
-    api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password }).then((r) => r.data),
+    api.post<JobRefreshSummary>('/job-sources/refresh', undefined, { timeout: 600000 }).then((r) => r.data),
+  authenticate: (email: string, password: string, register: boolean, profile?: {name: string; preferredRole: string; location: string}) =>
+    api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password, ...(register ? profile : {}) }).then((r) => r.data),
 };
 
 export const matchAPI = {
