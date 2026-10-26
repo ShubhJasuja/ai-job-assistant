@@ -18,6 +18,10 @@ import java.util.stream.Collectors;
 
 @Service
 public class JobDiscoveryService {
+    private com.jobassistant.service.assistance.ApplicationAdapterRegistry adapters;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureAdapters(com.jobassistant.service.assistance.ApplicationAdapterRegistry adapters){this.adapters=adapters;}
+    private JobDiscoveryResponse responseFor(Job job,JobMatch match,String state){var dto=JobDiscoveryResponse.from(job,match,state);if(adapters!=null)dto.setApplicationCapability(adapters.capability(job).method());return dto;}
     private final JobService jobService;
     private final JobRepository jobRepository;
     private final CandidateProfileRepository profileRepository;
@@ -65,7 +69,7 @@ public class JobDiscoveryService {
                             .orElseGet(() -> Optional.ofNullable(states.get(job.getId()))
                                     .map(Enum::name)
                                     .orElse("NONE"));
-                    return JobDiscoveryResponse.from(job, match, userState);
+                    return responseFor(job, match, userState);
                 })
                 .filter(item -> matchesState(item.getUserState(), state))
                 .toList();
@@ -86,12 +90,31 @@ public class JobDiscoveryService {
         if (offset < 0 || limit < 1 || limit > 100) {
             throw new IllegalArgumentException("Offset must be non-negative and limit must be between 1 and 100");
         }
-        List<JobDiscoveryResponse> results = discover(
-                keyword, company, location, remote, employmentType, skill, state);
-        int fromIndex = Math.min(offset, results.size());
-        int toIndex = (int) Math.min((long) fromIndex + limit, results.size());
-        return new JobSearchPage<>(
-                results.subList(fromIndex, toIndex), results.size(), toIndex < results.size());
+        return recentPage(keyword,company,location,remote,employmentType,skill,state,offset,limit,null);
+    }
+
+    @Transactional
+    public JobSearchPage<JobDiscoveryResponse> recentPage(String keyword,String company,String location,Boolean remote,
+            String employmentType,String skill,String state,int offset,int limit,Integer days) {
+        return recentPage(keyword,company,location,remote,employmentType,skill,state,offset,limit,days,JobFeedFilters.EMPTY);
+    }
+    @Transactional
+    public JobSearchPage<JobDiscoveryResponse> recentPage(String keyword,String company,String location,Boolean remote,
+            String employmentType,String skill,String state,int offset,int limit,Integer days,JobFeedFilters filters) {
+        User user=currentUserService.getCurrentUser();
+        CandidateProfile profile=profileRepository.findByUserId(user.getId()).orElse(null);
+        var page=jobService.pageEntities(keyword,company,location,remote,employmentType,true,skill,offset,limit,days,user.getId(),state,filters);
+        Map<Long,JobUserStateType> states=stateRepository.findByUserId(user.getId()).stream()
+            .collect(Collectors.toMap(item -> item.getJob().getId(),JobUserState::getState));
+        Map<Long,ApplicationStatus> statuses=applicationRepository.findByUserId(user.getId()).stream()
+            .collect(Collectors.toMap(item -> item.getJob().getId(),Application::getStatus));
+        var responses=page.getContent().stream().map(job -> {
+            JobMatch match=profile==null?null:matchingEngine.compute(user,profile,job);
+            String userState=statuses.containsKey(job.getId())?(isSubmittedStatus(statuses.get(job.getId()))?"APPLIED":"TRACKED"):
+                Optional.ofNullable(states.get(job.getId())).map(Enum::name).orElse("NONE");
+            return responseFor(job,match,userState);
+        }).toList();
+        return new JobSearchPage<>(responses,page.getTotalElements(),offset+(long)responses.size()<page.getTotalElements());
     }
 
     @Transactional

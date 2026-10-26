@@ -18,8 +18,13 @@ public class ResumeController {
         this.resumeService = resumeService;
     }
 
+    @PostMapping("/extract")
+    public java.util.Map<String,String> extract(@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return java.util.Map.of("content", new com.jobassistant.service.ResumeTextExtractor().extract(file));
+    }
+
     @PostMapping
-    public ResponseEntity<ResumeResponse> create(@RequestBody ResumeRequest req) {
+    public ResponseEntity<ResumeResponse> create(@jakarta.validation.Valid @RequestBody ResumeRequest req) {
         return ResponseEntity.ok(resumeService.create(req));
     }
 
@@ -34,7 +39,7 @@ public class ResumeController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ResumeResponse> update(@PathVariable Long id, @RequestBody ResumeRequest req) {
+    public ResponseEntity<ResumeResponse> update(@PathVariable Long id, @jakarta.validation.Valid @RequestBody ResumeRequest req) {
         return ResponseEntity.ok(resumeService.update(id, req));
     }
 

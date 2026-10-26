@@ -16,9 +16,21 @@ spring:
   flyway:
     enabled: false
 job-sources:
+  jooble:
+    enabled: false
+    api-key: ''
+    terms-accepted: false
+    request-budget: 0
   greenhouse-boards: []
   lever-sites: []
   rss-feeds: []
+  ashby-boards: []
   schedule-enabled: false
   initial-delay-ms: 2147483647
   refresh-interval-ms: 2147483647
+ai:
+  enabled: false
+resume-ai:
+  enabled: false
+resume-pdf:
+  enabled: false

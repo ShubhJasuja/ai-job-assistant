@@ -1,8 +1,22 @@
 package com.jobassistant.dto;
 
 public class ResumeRequest {
+    @jakarta.validation.constraints.NotBlank
+    @jakarta.validation.constraints.Size(max=255)
     private String title;
+    @jakarta.validation.constraints.NotBlank
+    @jakarta.validation.constraints.Size(max=100000)
     private String content;
+
+    @jakarta.validation.constraints.Pattern(regexp="TEXT|LATEX") private String format = "TEXT";
+    @jakarta.validation.constraints.Size(max=200000) private String latexSource;
+    public String getFormat() { return format; }
+    public void setFormat(String format) { this.format=format; }
+    public String getLatexSource() { return latexSource; }
+    public void setLatexSource(String source) { this.latexSource=source; }
+    private Long revision;
+    public Long getRevision() { return revision; }
+    public void setRevision(Long revision) { this.revision=revision; }
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }

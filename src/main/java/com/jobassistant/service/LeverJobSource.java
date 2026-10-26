@@ -38,15 +38,23 @@ public class LeverJobSource implements JobSource {
 
     @Override
     public List<Job> fetch() {
+        return fetchResult().jobs();
+    }
+
+    @Override
+    public JobSourceFetchResult fetchResult() {
         List<Job> jobs = new ArrayList<>();
         int successfulSites = 0;
         int failedSites = 0;
+        boolean complete = !properties.getLeverSites().isEmpty();
         for (String configuredSite : properties.getLeverSites()) {
             String[] siteConfig = configuredSite.split("=", 2);
             String siteId = siteConfig[0].trim();
             String company = siteConfig.length == 2 ? siteConfig[1].trim() : siteId;
             if (!SITE_ID.matcher(siteId).matches() || company.isBlank()) {
                 logger.warn("Skipping invalid Lever site configuration");
+                complete = false;
+                failedSites++;
                 continue;
             }
             int skip = 0;
@@ -64,6 +72,7 @@ public class LeverJobSource implements JobSource {
                     String body = JobSourceHttpClient.get(client, uri);
                     JsonNode postings = mapper.readTree(body);
                     if (postings == null || !postings.isArray()) {
+                        complete = false;
                         logger.warn("Lever returned an invalid postings page for site {}", siteId);
                         break;
                     }
@@ -72,7 +81,9 @@ public class LeverJobSource implements JobSource {
                         try {
                             Job job = toJob(postings.get(index), siteId, company);
                             if (job != null) jobs.add(job);
+                            else complete = false;
                         } catch (RuntimeException exception) {
+                            complete = false;
                             logger.warn("Skipping malformed Lever listing for site {} at index {} ({})",
                                     siteId, skip + index, exception.getClass().getSimpleName());
                         }
@@ -81,21 +92,28 @@ public class LeverJobSource implements JobSource {
                     if (postings.size() < PAGE_SIZE) break;
                 }
                 if (skip >= PAGE_SIZE * MAX_PAGES) {
+                    complete = false;
                     logger.warn("Lever pagination limit reached for site {}; remaining listings were not fetched", siteId);
                 }
             } catch (Exception exception) {
                 failedSites++;
                 failureCounted = true;
+                complete = false;
                 logger.warn("Lever site fetch failed for site {} ({})",
                         siteId, failureType(exception));
             }
             if (successfulSite) successfulSites++;
-            else if (!failureCounted) failedSites++;
+            else if (!failureCounted) {
+                failedSites++;
+                complete = false;
+            }
         }
         if (!properties.getLeverSites().isEmpty() && successfulSites == 0 && failedSites > 0) {
             throw new IllegalStateException("No configured Lever site could be fetched");
         }
-        return jobs;
+        return new JobSourceFetchResult(jobs, complete && failedSites == 0
+                && successfulSites == properties.getLeverSites().size(),
+                !properties.getLeverSites().isEmpty());
     }
 
     private Job toJob(JsonNode posting, String siteId, String company) {
@@ -114,8 +132,9 @@ public class LeverJobSource implements JobSource {
                 .title(title)
                 .company(company)
                 .location(location)
-                .remoteStatus(JobText.remoteStatus(location + " " + description))
-                .employmentType(employment.isBlank() ? JobText.employmentType(title, description) : employment)
+                .countryCode(JobLocations.countryOf(text(posting,"country"),location))
+                .remoteStatus(JobText.remoteStatus(text(posting,"workplaceType")+" "+location))
+                .employmentType(employment.isBlank() ? JobText.employmentType(title, "") : employment)
                 .description(description)
                 .applicationUrl(text(posting, "hostedUrl"))
                 .source(getSourceName())

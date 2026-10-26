@@ -1,0 +1,79 @@
+package com.jobassistant.service;
+
+import com.jobassistant.entity.*;
+import com.jobassistant.repository.*;
+import com.jobassistant.service.assistance.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.*;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@DataJpaTest @ActiveProfiles("test") @Import({ApplicationPreparationService.class,ApplicationService.class,ApplicationPreparationServiceTest.Json.class})
+@Transactional(propagation=Propagation.NOT_SUPPORTED)
+class ApplicationPreparationServiceTest {
+    @org.springframework.boot.test.context.TestConfiguration static class Json {@Bean ObjectMapper mapper(){return new ObjectMapper().findAndRegisterModules();}}
+    @Autowired ApplicationPreparationService service;@Autowired UserRepository users;@Autowired JobRepository jobs;
+    @Autowired ResumeRepository resumes;@Autowired ApplicationRepository applications;@Autowired ApplicationDraftRepository drafts;
+    @MockitoBean CurrentUserService current;@MockitoBean ApplicationAdapterRegistry adapters;@MockitoBean ResumePdfService pdf;
+    User user;Job job;Resume resume;
+    @BeforeEach void setup(){
+        user=users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.test").passwordHash("test").name("Candidate").build());
+        job=jobs.saveAndFlush(Job.builder().title("Operations analyst").company("Fixture Employer").location("India").source("partner-fixture").sourceJobId(UUID.randomUUID().toString()).applicationUrl("https://employer.example.test/apply/1").build());
+        resume=resumes.saveAndFlush(Resume.builder().user(user).title("Original").content("Candidate\n- Managed invoices.").format("TEXT").build());
+        when(current.getCurrentUserId()).thenReturn(user.getId());when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("DIRECT_APPLY","fixture","Authorized fixture"));
+        lenient().when(adapters.available(eq("fixture"),anyString())).thenReturn(true);
+    }
+    ReviewedApplication.Input input(Long revision,String phone){return new ReviewedApplication.Input(job.getId(),resume.getId(),null,null,"Candidate","candidate@example.test",phone,Map.of("work_authorization","User-supplied answer"),"TEXT",revision);}
+    ReviewedApplication.Approval approval(ApplicationPreparationService.View d){return new ReviewedApplication.Approval(d.revision(),d.hash(),true);}
+    @Test void snapshotsAreImmutableAndEditsInvalidateExactPayloadApproval(){
+        var saved=service.save(input(null,"123"));assertThat(saved.status()).isEqualTo("AWAITING_REVIEW");assertThat(saved.review().resume().preview()).contains("Managed invoices");
+        resume.setContent("Later library edit");resumes.saveAndFlush(resume);assertThat(service.forJob(job.getId()).review().resume().preview()).contains("Managed invoices");
+        var approved=service.approve(saved.id(),approval(saved));assertThat(approved.approved()).isTrue();
+        var edited=service.save(input(approved.revision(),"456"));assertThat(edited.approved()).isFalse();assertThat(edited.hash()).isNotEqualTo(approved.hash());
+        assertThatThrownBy(()->service.submit(saved.id(),approval(approved))).isInstanceOf(ResponseStatusException.class);verify(adapters,never()).submit(any(),any());
+        assertThat(service.attachment(saved.id()).sha256()).isEqualTo(edited.review().resume().sha256());
+    }
+    @Test void ownershipAndRequiredFieldsAreEnforced(){
+        var saved=service.save(input(null,""));var other=users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.test").passwordHash("test").build());when(current.getCurrentUserId()).thenReturn(other.getId());
+        assertThat(service.forJob(job.getId())).isNull();assertThatThrownBy(()->service.approve(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.attachment(saved.id())).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.save(input(null,""))).isInstanceOf(ResponseStatusException.class);
+        when(current.getCurrentUserId()).thenReturn(user.getId());var incomplete=service.save(new ReviewedApplication.Input(job.getId(),null,null,null,"","","",Map.of(),"TEXT",saved.revision()));
+        assertThat(incomplete.status()).isEqualTo("PREPARING");assertThat(incomplete.unresolved()).hasSize(3);assertThatThrownBy(()->service.approve(incomplete.id(),approval(incomplete))).isInstanceOf(ResponseStatusException.class);
+    }
+    @Test void confirmedReceiptUpdatesOneTrackerAndCannotBeSubmittedAgain(){
+        when(adapters.submit(any(),any())).thenReturn(new ReviewedApplication.Result("SUBMITTED","receipt-123","Confirmed"));var saved=service.save(input(null,""));
+        assertThatThrownBy(()->service.submit(saved.id(),new ReviewedApplication.Approval(saved.revision(),saved.hash(),false))).isInstanceOf(ResponseStatusException.class);
+        var result=service.submit(saved.id(),approval(saved));assertThat(result.status()).isEqualTo("SUBMITTED");assertThat(result.receipt()).isEqualTo("receipt-123");
+        assertThat(applications.findByUserId(user.getId())).hasSize(1).allSatisfy(a->{assertThat(a.getStatus().name()).isEqualTo("APPLIED");assertThat(a.getSubmissionReceipt()).isEqualTo("receipt-123");});
+        assertThatThrownBy(()->service.submit(result.id(),approval(result))).isInstanceOf(ResponseStatusException.class);verify(adapters,times(1)).submit(any(),any());
+    }
+    @Test void uncertainAttemptsCannotBeRetriedOrEditedAndExternalHandoffIsNeverApplied(){
+        when(adapters.submit(any(),any())).thenReturn(new ReviewedApplication.Result("UNCERTAIN",null,"Check with employer"));var saved=service.save(input(null,""));var result=service.submit(saved.id(),approval(saved));
+        assertThat(result.status()).isEqualTo("UNCERTAIN");assertThatThrownBy(()->service.submit(result.id(),approval(result))).isInstanceOf(ResponseStatusException.class);assertThatThrownBy(()->service.save(input(result.revision(),"new"))).isInstanceOf(ResponseStatusException.class);
+        assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isEqualTo("DISCOVERED");
+    }
+    @Test void unsupportedSubmissionUsesReviewedExternalHandoff(){
+        when(adapters.capability(any())).thenReturn(new ApplicationAdapterRegistry.Capability("EXTERNAL_APPLY",null,"External"));var saved=service.save(input(null,""));
+        assertThatThrownBy(()->service.submit(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);var result=service.handoff(saved.id(),approval(saved));
+        assertThat(result.status()).isEqualTo("USER_ACTION_REQUIRED");assertThat(result.receipt()).isNull();assertThat(applications.findByUserId(user.getId()).getFirst().getStatus().name()).isEqualTo("DISCOVERED");verify(adapters,never()).submit(any(),any());
+    }
+    @Test void destinationChangesInvalidateApproval(){var saved=service.save(input(null,""));job.setApplicationUrl("https://other.example.test/apply/1");jobs.saveAndFlush(job);assertThatThrownBy(()->service.submit(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);verify(adapters,never()).submit(any(),any());}
+    @Test void concurrentAttemptsClaimOnceBeforeExternalRequest()throws Exception{
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        when(adapters.submit(any(),any())).thenAnswer(invocation->{entered.countDown();if(!release.await(15,TimeUnit.SECONDS))throw new IllegalStateException("Fixture timeout");return new ReviewedApplication.Result("SUBMITTED","concurrent-receipt","Confirmed");});
+        var saved=service.save(input(null,""));try(var pool=Executors.newFixedThreadPool(2)){
+            var first=pool.submit(()->service.submit(saved.id(),approval(saved)));assertThat(entered.await(15,TimeUnit.SECONDS)).isTrue();
+            try{assertThatThrownBy(()->service.submit(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);}finally{release.countDown();}
+            assertThat(first.get(15,TimeUnit.SECONDS).status()).isEqualTo("SUBMITTED");
+        }verify(adapters,times(1)).submit(any(),any());assertThat(applications.findByUserId(user.getId())).hasSize(1);
+    }
+}

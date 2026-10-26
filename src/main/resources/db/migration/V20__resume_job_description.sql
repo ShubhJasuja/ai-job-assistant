@@ -1,0 +1,3 @@
+ALTER TABLE workspace_items ADD COLUMN job_description TEXT;
+ALTER TABLE resumes ADD COLUMN revision BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE workspace_items ADD COLUMN revision BIGINT NOT NULL DEFAULT 0;

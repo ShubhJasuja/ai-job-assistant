@@ -26,6 +26,8 @@ public class Resume {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version @Builder.Default private Long revision = 0L;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -35,6 +37,9 @@ public class Resume {
 
     @Column(columnDefinition = "TEXT")
     private String content;
+
+    @Builder.Default @Column(nullable=false, length=16) private String format = "TEXT";
+    @Column(columnDefinition="TEXT") private String latexSource;
 
     private Boolean isBase; // true = base resume, false = tailored version
 

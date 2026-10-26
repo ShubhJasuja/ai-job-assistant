@@ -10,12 +10,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Service
 public class JobSourceIngestionWriter {
     private static final Logger logger = LoggerFactory.getLogger(JobSourceIngestionWriter.class);
 
     private final JobRepository repository;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
+    private com.jobassistant.repository.JobOriginRepository origins;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configureOrigins(com.jobassistant.repository.JobOriginRepository origins){this.origins=origins;}
 
     public JobSourceIngestionWriter(JobRepository repository) {
         this.repository = repository;
@@ -26,6 +31,8 @@ public class JobSourceIngestionWriter {
         int added = 0;
         int updated = 0;
         int skipped = 0;
+        int observed = 0;
+        LocalDateTime observedAt = LocalDateTime.now();
         for (Job job : fetched) {
             if (job == null || job.getTitle() == null || job.getTitle().isBlank()
                     || job.getCompany() == null || job.getCompany().isBlank()
@@ -34,41 +41,93 @@ public class JobSourceIngestionWriter {
                 skipped++;
                 continue;
             }
-            String source = job.getSource() == null || job.getSource().isBlank()
-                    ? sourceName : job.getSource();
-            Job existing = repository.findBySourceAndSourceJobId(source, job.getSourceJobId()).orElse(null);
+            if (job.getSource() != null && !job.getSource().isBlank()
+                    && !sourceName.equals(job.getSource())) {
+                logger.warn("Skipping job whose source does not match refresh source {}", sourceName);
+                skipped++;
+                continue;
+            }
+            String source = sourceName;
+            JobText.normalizeMetadata(job);
+            job.setSource(source);
+            job.setLastSeenAt(observedAt);
+            job.setLastCheckedAt(observedAt);
+            var origin=origins==null?null:origins.findBySourceAndSourceJobId(source,job.getSourceJobId()).orElse(null);
+            Job existing = origin==null?repository.findBySourceAndSourceJobId(source, job.getSourceJobId()).orElse(null):origin.getJob();
+            String key=CanonicalPostingKey.of(job.getApplicationUrl());
+            if(existing==null&&key!=null)existing=repository.findByCanonicalPostingKey(key).orElse(null);
             if (existing == null) {
-                job.setSource(source);
-                repository.save(job);
+                job.setCanonicalPostingKey(key);
+                existing=repository.save(job);
                 added++;
             } else {
-                updateExisting(existing, job);
-                repository.save(existing);
-                updated++;
+                boolean authoritative=java.util.Set.of("greenhouse","lever","ashby").contains(source);
+                boolean promote=authoritative&&!java.util.Set.of("greenhouse","lever","ashby").contains(existing.getSource());
+                boolean primary=promote||source.equals(existing.getSource())&&job.getSourceJobId().equals(existing.getSourceJobId());
+                boolean changed=primary?changed(existing,job):origin==null||!origin.isAvailable()||!Boolean.TRUE.equals(existing.getIsActive());
+                if(primary){updateExisting(existing, job, observedAt);existing.setCanonicalPostingKey(key);if(promote){existing.setSource(source);existing.setSourceJobId(job.getSourceJobId());}}
+                else{existing.setLastSeenAt(observedAt);existing.setLastCheckedAt(observedAt);if(authoritative||existing.getOrigins().stream().noneMatch(com.jobassistant.entity.JobOrigin::isAuthoritative))existing.setIsActive(true);}
+                existing=repository.save(existing);
+                if(changed)updated++;
             }
+            if(origins!=null){
+                if(origin==null){origin=new com.jobassistant.entity.JobOrigin();origin.setJob(existing);origin.setSource(source);origin.setSourceJobId(job.getSourceJobId());origin.setFirstSeenAt(observedAt);existing.getOrigins().add(origin);}
+                origin.setAuthoritative(java.util.Set.of("greenhouse","lever","ashby").contains(source));
+                origin.setAvailable(true);origin.setLastSeenAt(observedAt);origin.setApplicationUrl(job.getApplicationUrl());origins.save(origin);
+            }
+            // Bound Hibernate dirty checking during the following origin lookup; retain one atomic refresh transaction.
+            if(entityManager!=null&&++observed%100==0){entityManager.flush();entityManager.clear();}
         }
         logger.info("Job source {} refresh complete: fetched={}, added={}, updated={}, skipped={}",
                 sourceName, fetched.size(), added, updated, skipped);
-        return new JobSourceRefreshSummary(sourceName, fetched.size(), added, updated, skipped, true);
+        return new JobSourceRefreshSummary(sourceName, fetched.size(), added, updated, skipped, skipped == 0);
     }
 
-    private void updateExisting(Job existing, Job incoming) {
+    @Transactional
+    public int deactivateNotSeenSince(String sourceName, java.time.LocalDateTime refreshStartedAt) {
+        int closed=0;if(origins!=null){origins.closeMissing(sourceName,"",refreshStartedAt);closed=repository.closeWithoutActiveOrigins(sourceName,"",refreshStartedAt);}
+        return closed+repository.deactivateNotSeenSince(sourceName, refreshStartedAt);
+    }
+    @Transactional
+    public int deactivatePartitionNotSeenSince(String source,String partition,LocalDateTime checked) {
+        int closed=0;if(origins!=null){origins.closeMissing(source,partition,checked);closed=repository.closeWithoutActiveOrigins(source,partition,checked);}
+        return closed+repository.deactivatePartitionNotSeenSince(source,partition,checked);
+    }
+
+    private void updateExisting(Job existing, Job incoming, LocalDateTime observedAt) {
         existing.setTitle(incoming.getTitle());
         existing.setCompany(incoming.getCompany());
         existing.setLocation(incoming.getLocation());
         existing.setRemoteStatus(incoming.getRemoteStatus());
         existing.setEmploymentType(incoming.getEmploymentType());
+        existing.setCountryCode(incoming.getCountryCode());existing.setDescriptionSnippet(incoming.isDescriptionSnippet());
+        existing.setSalaryDisplay(incoming.getSalaryDisplay());
+        existing.setExperienceLevel(incoming.getExperienceLevel());
+        existing.setLastCheckedAt(observedAt);
         existing.setDescription(incoming.getDescription());
         existing.setApplicationUrl(incoming.getApplicationUrl());
         existing.setPostedDate(incoming.getPostedDate());
         existing.setSourceUpdatedAt(incoming.getSourceUpdatedAt());
+        existing.setLastSeenAt(observedAt);
         existing.setIsActive(true);
-        existing.getJobSkills().clear();
-        for (JobSkill skill : incoming.getJobSkills()) {
-            existing.getJobSkills().add(JobSkill.builder()
-                    .job(existing)
-                    .skill_name(skill.getSkill_name())
-                    .build());
+        var existingSkills=existing.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet());
+        var incomingSkills=incoming.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet());
+        if(!existingSkills.equals(incomingSkills)) {
+            existing.getJobSkills().clear();
+            for (JobSkill skill : incoming.getJobSkills()) {
+                existing.getJobSkills().add(JobSkill.builder()
+                        .job(existing)
+                        .skill_name(skill.getSkill_name())
+                        .build());
+            }
         }
+    }
+    private boolean changed(Job a,Job b) {
+        return !java.util.Objects.equals(a.getTitle(),b.getTitle())||!java.util.Objects.equals(a.getCompany(),b.getCompany())
+            ||!java.util.Objects.equals(a.getLocation(),b.getLocation())||a.getRemoteStatus()!=b.getRemoteStatus()
+            ||!java.util.Objects.equals(a.getEmploymentType(),b.getEmploymentType())||!java.util.Objects.equals(a.getDescription(),b.getDescription())
+            ||!java.util.Objects.equals(a.getApplicationUrl(),b.getApplicationUrl())||!java.util.Objects.equals(a.getPostedDate(),b.getPostedDate())
+            ||!java.util.Objects.equals(a.getSalaryDisplay(),b.getSalaryDisplay())||!java.util.Objects.equals(a.getExperienceLevel(),b.getExperienceLevel())||!java.util.Objects.equals(a.getCountryCode(),b.getCountryCode())||a.isDescriptionSnippet()!=b.isDescriptionSnippet()
+            ||!Boolean.TRUE.equals(a.getIsActive())||!a.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet()).equals(b.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet()));
     }
 }

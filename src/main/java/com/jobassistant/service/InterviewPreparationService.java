@@ -37,7 +37,10 @@ public class InterviewPreparationService {
                 .tips(req.getTips())
                 .build();
         if (req.getResumeId() != null) {
-            Resume r = resumeRepo.findById(req.getResumeId()).orElseThrow(() -> new RuntimeException("Resume not found"));
+            Resume r = resumeRepo.findById(req.getResumeId())
+                    .filter(resume -> resume.getUser() != null && userId.equals(resume.getUser().getId()))
+                    .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.NOT_FOUND, "Resume not found"));
             p.setResume(r);
         }
         InterviewPreparation saved = repo.save(p);

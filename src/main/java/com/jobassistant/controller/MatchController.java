@@ -28,6 +28,7 @@ public class MatchController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         // User derived from SecurityContext; never from client parameters.
+        if(page<0||page>500||size<1||size>100)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Page must be 0–500 and size 1–100.");
         return ResponseEntity.ok(matchService.getMatchesForCurrentUser(page, size));
     }
 

@@ -11,15 +11,18 @@ import java.util.*;
 public class PlaywrightSessionManager implements AutoCloseable {
 
     private Browser browser;
+    private Playwright playwright;
     private BrowserContext context;
     private Page page;
 
     public void launch(boolean headless) {
         try {
-            browser = Playwright.create().chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless).setTimeout(30000));
+            playwright=Playwright.create();
+            browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless).setTimeout(30000));
             context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1280, 720));
             page = context.newPage();
         } catch (Exception e) {
+            close();
             throw new RuntimeException("Browser launch failed: " + e.getMessage(), e);
         }
     }
@@ -32,23 +35,13 @@ public class PlaywrightSessionManager implements AutoCloseable {
     }
 
     private boolean isAllowed(String url) {
-        if (url == null) return false;
-        String u = url.toLowerCase();
-        // Local fixture allowlist: static HTML fixtures used by offline tests.
-        // Checked first so the generic file:// block below does not shadow it.
-        if (u.contains("fixture") && u.contains("application-form") && (u.startsWith("file://") || u.contains("localhost") || u.contains("127."))) return true; // fixture allowlist restricted to local fixtures
-        // Block loopback / metadata / file / private network patterns
-        if (u.contains("localhost") || u.contains("127.") || u.contains("0.0.0.0") || u.contains("::1")) return false;
-        if (u.startsWith("file://")) return false;
-        if (u.contains("169.254.") || u.contains("metadata")) return false;
-        // Allow only permitted fixture/test targets (explicit allowlist approach)
-        return true; // generic engine: caller must supply permitted URL
+        // This unused scaffold has no authorized adapters. Fail closed until one is implemented.
+        return false;
     }
 
     public String extractFields() {
         if (page == null) return "[]";
-        // Fixture-level detection: text inputs, selects, textareas
-        return "fixture-fields-detected";
+        return (String)page.locator("input,select,textarea").evaluateAll("fields => JSON.stringify(fields.map(field => ({name:field.name,type:field.type,required:field.required,tag:field.tagName})))");
     }
 
     /**
@@ -60,5 +53,6 @@ public class PlaywrightSessionManager implements AutoCloseable {
     public void close() {
         try { if (context != null) context.close(); } catch (Exception ignored) {}
         try { if (browser != null) browser.close(); } catch (Exception ignored) {}
+        try { if (playwright != null) playwright.close(); } catch (Exception ignored) {}
     }
 }

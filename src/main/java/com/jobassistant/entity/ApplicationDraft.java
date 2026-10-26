@@ -28,21 +28,28 @@ public class ApplicationDraft {
     @JoinColumn(name = "resume_id")
     private Resume resume;
 
-    private String destinationUrl;
+    @Column(length=2048) private String destinationUrl;
 
     @Column(columnDefinition = "TEXT")
     private String proposedFields; // JSON-style mapping
 
     private String unresolvedFields;
 
-    private Boolean approved = false;
+    @Builder.Default private Boolean approved = false;
 
     @Column(name = "version_hash", length = 64)
     private String versionHash; // content-based version identifier for approval binding
 
     private LocalDateTime approvalTimestamp;
 
-    private String status = "PENDING";
+    @Builder.Default private String status = "PENDING";
+    @Version @Builder.Default private Long revision=0L;
+    private String capability;
+    private String adapterId;
+    private String attemptId;
+    private String receipt;
+    @Column(length=1000) private String resultMessage;
+    @Column(columnDefinition="TEXT") private String snapshotJson;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;

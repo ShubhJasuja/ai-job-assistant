@@ -26,9 +26,15 @@ public class User {
     private String email;
 
     @Column(name = "password_hash", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.ToString.Exclude
     private String passwordHash;
 
     private String name;
+
+    @Builder.Default
+    @Column(nullable = false, length = 16)
+    private String role = "USER";
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

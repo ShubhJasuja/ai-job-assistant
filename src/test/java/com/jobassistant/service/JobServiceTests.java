@@ -16,6 +16,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,6 +33,31 @@ public class JobServiceTests {
     private JobRepository jobRepository;
 
     private JobService service;
+    @Test void relevanceOrdersTheWholeMatchingSetBeforePaginationAndKeepsDateSortingSeparate(){
+        var older=jobRepository.saveAndFlush(Job.builder().title("Java Accountant").company("Ranking fixture").location("Basti, UP").countryCode("IN").source("manual").sourceJobId("rank-old").description("Accounting work.").postedDate(LocalDate.now().minusDays(20)).build());
+        var newer=jobRepository.saveAndFlush(Job.builder().title("Operations Analyst").company("Ranking fixture").location("Hyderabad, Pakistan").countryCode("PK").source("manual").sourceJobId("rank-new").description("Work with Java teams.").postedDate(LocalDate.now()).build());
+        var relevant=service.recentPage("Java","Ranking fixture",null,null,null,true,null,0,1,null,new JobFeedFilters(null,null,null,null,"RELEVANCE"));assertEquals(2,relevant.totalElements());assertTrue(relevant.hasNext());assertEquals(older.getId(),relevant.items().getFirst().getId());
+        var second=service.recentPage("Java","Ranking fixture",null,null,null,true,null,1,1,null,new JobFeedFilters(null,null,null,null,"RELEVANCE"));assertEquals(newer.getId(),second.items().getFirst().getId());
+        assertEquals(newer.getId(),service.recentPage("Java","Ranking fixture",null,null,null,true,null,0,1,null).items().getFirst().getId());
+        var india=service.recentPage(null,"Ranking fixture","India",null,null,true,null,0,24,null);assertEquals(1,india.totalElements());assertEquals(older.getId(),india.items().getFirst().getId());
+        assertEquals(2,service.recentPage(null,"Ranking fixture",null,null,null,true,null,0,24,null,new JobFeedFilters(null,null,null,null,"RELEVANCE")).totalElements());
+    }
+    @Test void employmentFiltersRecognizeSuppliedProviderFormatsWithoutInferringMissingValues(){
+        for(String type:List.of("FULL_TIME","Full Time Employee","Full-time","FullTime","PART_TIME","Part-time","Intern","INTERNSHIP","International contract")){
+            jobRepository.saveAndFlush(Job.builder().title("Analyst").company("Employment fixture").location("India").source("lever").sourceJobId(type).employmentType(type).build());
+        }
+        jobRepository.saveAndFlush(Job.builder().title("Unknown role").company("Employment fixture").location("India").source("lever").sourceJobId("unknown").build());
+        assertEquals(4,service.searchPage(null,null,"India",null,"FULL_TIME",true,null,0,1).totalElements());
+        assertEquals(2,service.searchPage(null,null,"India",null,"PART_TIME",true,null,0,24).totalElements());
+        assertEquals(2,service.searchPage(null,null,"India",null,"INTERNSHIP",true,null,0,24).totalElements());
+    }
+    @Test void sourceArrangementAndCapabilityAreFilteredBeforePagination(){
+        var one=jobRepository.saveAndFlush(Job.builder().title("Finance Intern").company("Example").location("India").source("ashby").sourceJobId("fixture:1").remoteStatus(RemoteStatus.HYBRID).employmentType("INTERNSHIP").applicationUrl("https://example.test/apply/1").build());
+        jobRepository.saveAndFlush(Job.builder().title("Support role").company("Other").location("India").source("greenhouse").sourceJobId("fixture:2").remoteStatus(RemoteStatus.ON_SITE).build());
+        var page=service.recentPage(null,null,"India",null,"INTERNSHIP",true,null,0,1,null,new JobFeedFilters("ashby","HYBRID","UNKNOWN","EXTERNAL_APPLY"));
+        assertEquals(1,page.totalElements());assertEquals(one.getId(),page.items().getFirst().getId());assertFalse(page.hasNext());
+        assertEquals(0,service.recentPage(null,null,null,null,null,true,null,0,24,null,new JobFeedFilters(null,null,null,"DIRECT_APPLY")).totalElements());
+    }
 
     @BeforeEach
     void setUp() {
@@ -186,6 +212,10 @@ public class JobServiceTests {
                 service.searchSuggestions("s", "location");
         List<JobSearchSuggestion> inLocationWordSuggestions =
                 service.searchSuggestions("fra", "location");
+        List<JobSearchSuggestion> companySuggestions =
+                service.searchSuggestions("ac", "company");
+        List<JobSearchSuggestion> skillSuggestions =
+                service.searchSuggestions("jav", "skill");
 
         assertTrue(keywordSuggestions.stream().anyMatch(suggestion ->
                 suggestion.value().equals("Java") && suggestion.category().equals("TECHNOLOGY")));
@@ -195,6 +225,10 @@ public class JobServiceTests {
                 suggestion.value().equals("San Francisco")));
         assertTrue(inLocationWordSuggestions.stream().anyMatch(suggestion ->
                 suggestion.value().equals("San Francisco")));
+        assertTrue(companySuggestions.stream().anyMatch(suggestion ->
+                suggestion.value().equals("Acme") && suggestion.category().equals("COMPANY")));
+        assertTrue(skillSuggestions.stream().anyMatch(suggestion ->
+                suggestion.value().equals("Java") && suggestion.category().equals("TECHNOLOGY")));
     }
 
     @Test
@@ -217,6 +251,38 @@ public class JobServiceTests {
         assertEquals(3, lastPage.totalElements());
         assertEquals(1, lastPage.items().size());
         assertFalse(lastPage.hasNext());
+
+        JobSearchPage<JobResponse> unalignedPage =
+                service.searchPage(null, null, null, null, null, true, null, 1, 1);
+        assertEquals(3, unalignedPage.totalElements());
+        assertEquals(firstPage.items().get(1).getId(), unalignedPage.items().get(0).getId());
+        assertTrue(unalignedPage.hasNext());
+    }
+
+    @Test
+    void searchPageKeepsKeywordAndPartialSkillFiltersInTheDatabaseQuery() {
+        JobCreateRequest matchingJob = new JobCreateRequest();
+        matchingJob.setTitle("Platform Engineer");
+        matchingJob.setCompany("Acme");
+        matchingJob.setSkills(List.of("Java"));
+        service.createJob(matchingJob);
+
+        JobCreateRequest unrelatedJob = new JobCreateRequest();
+        unrelatedJob.setTitle("Backend Engineer");
+        unrelatedJob.setCompany("Beta");
+        unrelatedJob.setSkills(List.of("Python"));
+        service.createJob(unrelatedJob);
+
+        JobSearchPage<JobResponse> byKeyword =
+                service.searchPage("java", null, null, null, null, true, null, 0, 1);
+        JobSearchPage<JobResponse> bySkill =
+                service.searchPage(null, null, null, null, null, true, "jav", 0, 1);
+
+        assertEquals(1, byKeyword.totalElements());
+        assertEquals("Platform Engineer", byKeyword.items().get(0).getTitle());
+        assertEquals(1, bySkill.totalElements());
+        assertEquals("Platform Engineer", bySkill.items().get(0).getTitle());
+        assertFalse(byKeyword.hasNext());
     }
 
     @Test
@@ -225,5 +291,59 @@ public class JobServiceTests {
                 () -> service.searchPage(null, null, null, null, null, true, null, -1, 10));
         assertThrows(IllegalArgumentException.class,
                 () -> service.searchPage(null, null, null, null, null, true, null, 0, 101));
+    }
+
+    @Test
+    void reconciliationDeactivatesOnlyMissingListingsAndKeepsTheirRecords() {
+        LocalDateTime refreshStartedAt = LocalDateTime.now().minusHours(1);
+        Job stale = jobRepository.saveAndFlush(Job.builder()
+                .title("Old listing")
+                .company("Greenhouse Co")
+                .location("Remote")
+                .source("greenhouse")
+                .sourceJobId("board:old")
+                .lastSeenAt(refreshStartedAt.minusDays(2))
+                .isActive(true)
+                .build());
+        Job seenInRefresh = jobRepository.saveAndFlush(Job.builder()
+                .title("Current listing")
+                .company("Greenhouse Co")
+                .location("Remote")
+                .source("greenhouse")
+                .sourceJobId("board:current")
+                .lastSeenAt(refreshStartedAt.plusMinutes(1))
+                .isActive(true)
+                .build());
+
+        int deactivated = jobRepository.deactivateNotSeenSince("greenhouse", refreshStartedAt);
+
+        assertEquals(1, deactivated);
+        assertFalse(jobRepository.findById(stale.getId()).orElseThrow().getIsActive());
+        assertTrue(jobRepository.findById(seenInRefresh.getId()).orElseThrow().getIsActive());
+        assertEquals("Old listing", jobRepository.findById(stale.getId()).orElseThrow().getTitle());
+    }
+
+    @Test
+    void recentJobsAreOrderedAndUnknownDatesExcludedFromWindow() {
+        Job old = Job.builder().title("Old").source("test").sourceJobId("old").company("Acme").location("Remote").isActive(true).postedDate(LocalDate.now().minusDays(60)).build();
+        Job fresh = Job.builder().title("Fresh").source("test").sourceJobId("fresh").company("Acme").location("Remote").isActive(true).postedDate(LocalDate.now()).build();
+        Job unknown = Job.builder().title("Unknown").source("test").sourceJobId("unknown").company("Acme").location("Remote").isActive(true).build();
+        jobRepository.saveAllAndFlush(List.of(old, fresh, unknown));
+        var first = service.recentPage(null,null,null,null,null,true,null,0,1,null);
+        assertEquals("Fresh", first.items().get(0).getTitle());
+        assertEquals(3, first.totalElements());
+        assertTrue(first.hasNext());
+        var last = service.recentPage(null,null,null,null,null,true,null,2,1,null);
+        assertEquals("Unknown", last.items().get(0).getTitle());
+        assertFalse(last.hasNext());
+        var recent = service.recentPage(null,null,null,null,null,true,null,0,24,7);
+        assertEquals(1, recent.totalElements());
+        assertEquals("Fresh", recent.items().get(0).getTitle());
+    }
+
+    @Test void indiaFilterIncludesCityOnlyListings() {
+        JobCreateRequest request=new JobCreateRequest();request.setTitle("Engineer");request.setCompany("Acme");request.setLocation("Bengaluru");service.createJob(request);
+        assertEquals(1,service.recentPage(null,null,"India",null,null,true,null,0,24,null).totalElements());
+        assertEquals(1,service.recentPage(null,null,"Bangalore",null,null,true,null,0,24,null).totalElements());
     }
 }

@@ -24,11 +24,17 @@ public class GreenhouseJobSource implements JobSource {
     private final JobSkillNormalizer skills;
     private final RestClient client = JobSourceHttpClient.create();
     private final ObjectMapper mapper;
+    private final JobSourceHealthRegistry health;
 
     public GreenhouseJobSource(JobSourceProperties properties, JobSkillNormalizer skills, ObjectMapper mapper) {
+        this(properties,skills,mapper,new JobSourceHealthRegistry());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public GreenhouseJobSource(JobSourceProperties properties,JobSkillNormalizer skills,ObjectMapper mapper,JobSourceHealthRegistry health) {
         this.properties = properties;
         this.skills = skills;
         this.mapper = mapper;
+        this.health=health;
     }
 
     @Override
@@ -36,24 +42,35 @@ public class GreenhouseJobSource implements JobSource {
 
     @Override
     public List<Job> fetch() {
+        return fetchResult().jobs();
+    }
+
+    @Override
+    public JobSourceFetchResult fetchResult() {
         List<Job> jobs = new ArrayList<>();
         int successfulBoards = 0;
         int failedBoards = 0;
+        boolean complete = !properties.getGreenhouseBoards().isEmpty();
+        java.util.Set<String> completed=new java.util.HashSet<>();
         for (String configuredBoard : properties.getGreenhouseBoards()) {
             String[] boardConfig = configuredBoard.split("=", 2);
             String boardId = boardConfig[0].trim();
             String company = boardConfig.length == 2 ? boardConfig[1].trim() : boardId;
             if (!BOARD_ID.matcher(boardId).matches() || company.isBlank()) {
                 logger.warn("Skipping invalid Greenhouse board configuration");
+                complete = false;
+                failedBoards++;
                 continue;
             }
             try {
+                boolean boardComplete=true;
                 String body = JobSourceHttpClient.get(client,
                         java.net.URI.create("https://boards-api.greenhouse.io/v1/boards/" + boardId + "/jobs?content=true"));
                 JsonNode root = mapper.readTree(body);
                 JsonNode listings = root.path("jobs");
                 if (!listings.isArray()) {
                     failedBoards++;
+                    complete = false;
                     logger.warn("Greenhouse returned an invalid postings list for board {}", boardId);
                     continue;
                 }
@@ -62,13 +79,19 @@ public class GreenhouseJobSource implements JobSource {
                     try {
                         Job job = toJob(listings.get(index), boardId, company);
                         if (job != null) jobs.add(job);
+                        else {complete = false;boardComplete=false;}
                     } catch (RuntimeException exception) {
+                        complete = false;
+                        boardComplete=false;
                         logger.warn("Skipping malformed Greenhouse listing for board {} at index {} ({})",
                                 boardId, index, exception.getClass().getSimpleName());
                     }
                 }
+                if(boardComplete){completed.add(boardId);health.recordSuccess("greenhouse:"+boardId);}else health.recordIncomplete("greenhouse:"+boardId);
             } catch (Exception exception) {
+                health.recordFailure("greenhouse:"+boardId,failureType(exception));
                 failedBoards++;
+                complete = false;
                 logger.warn("Greenhouse board fetch failed for board {} ({})",
                         boardId, failureType(exception));
             }
@@ -76,7 +99,9 @@ public class GreenhouseJobSource implements JobSource {
         if (!properties.getGreenhouseBoards().isEmpty() && successfulBoards == 0 && failedBoards > 0) {
             throw new IllegalStateException("No configured Greenhouse board could be fetched");
         }
-        return jobs;
+        return new JobSourceFetchResult(jobs, complete && failedBoards == 0
+                && successfulBoards == properties.getGreenhouseBoards().size(),
+                !properties.getGreenhouseBoards().isEmpty(),completed);
     }
 
     private Job toJob(JsonNode listing, String boardId, String company) {
@@ -87,14 +112,13 @@ public class GreenhouseJobSource implements JobSource {
         String description = JobText.cleanHtml(text(listing, "content"));
         String applicationUrl = text(listing, "absolute_url");
         LocalDate posted = parseDate(text(listing, "first_published"));
-        if (posted == null) posted = parseDate(text(listing, "updated_at"));
         java.time.LocalDateTime sourceUpdatedAt = parseTimestamp(text(listing, "updated_at"));
         Job job = Job.builder()
                 .title(title)
                 .company(company)
                 .location(location)
-                .remoteStatus(JobText.remoteStatus(location + " " + description))
-                .employmentType(JobText.employmentType(title, description))
+                .remoteStatus(JobText.remoteStatus(location + " " + title))
+                .employmentType(employmentType(listing))
                 .description(description)
                 .applicationUrl(applicationUrl)
                 .source(getSourceName())
@@ -109,6 +133,21 @@ public class GreenhouseJobSource implements JobSource {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? "" : value.asText("").trim();
+    }
+
+    static String employmentType(JsonNode listing) {
+        String title=listing.path("title").asText("");
+        StringBuilder supplied=new StringBuilder();
+        for(JsonNode metadata:listing.path("metadata")) {
+            String name=metadata.path("name").asText("").trim().toLowerCase(java.util.Locale.ROOT);
+            if(List.of("employment type","employment_type","job type","job_type","commitment").contains(name)) {
+                JsonNode value=metadata.path("value");
+                if(value.isTextual()) supplied.append(' ').append(value.asText());
+                else if(value.isArray()) for(JsonNode part:value) if(part.isTextual()) supplied.append(' ').append(part.asText());
+            }
+        }
+        // Company boilerplate may mention interns or contractors for an unrelated role.
+        return JobText.employmentType(title,supplied.toString());
     }
 
     private LocalDate parseDate(String value) {

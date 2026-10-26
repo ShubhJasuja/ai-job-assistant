@@ -51,7 +51,7 @@ public class ApplicationControllerTest {
     @WithMockUser
     void createApplication() throws Exception {
         when(currentUserService.getCurrentUserId()).thenReturn(1L);
-        Application app = Application.builder().id(1L).status(com.jobassistant.enums.ApplicationStatus.DISCOVERED).build();
+        Application app = Application.builder().id(1L).job(com.jobassistant.entity.Job.builder().id(10L).build()).status(com.jobassistant.enums.ApplicationStatus.DISCOVERED).build();
         when(applicationService.create(10L, 1L)).thenReturn(app);
         mvc.perform(post("/api/v1/applications").with(csrf()).param("jobId", "10"))
                 .andExpect(status().isOk());
@@ -61,7 +61,7 @@ public class ApplicationControllerTest {
     @WithMockUser
     void updateStatus() throws Exception {
         when(currentUserService.getCurrentUserId()).thenReturn(1L);
-        Application app = Application.builder().id(2L).status(com.jobassistant.enums.ApplicationStatus.SHORTLISTED).build();
+        Application app = Application.builder().id(2L).job(com.jobassistant.entity.Job.builder().id(10L).build()).status(com.jobassistant.enums.ApplicationStatus.SHORTLISTED).build();
         when(applicationService.updateStatus(eq(2L), any(), eq(1L))).thenReturn(app);
         mvc.perform(put("/api/v1/applications/2/status").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -72,17 +72,37 @@ public class ApplicationControllerTest {
     @Test
     @WithMockUser
     void getEvents() throws Exception {
-        when(applicationService.getEventHistory(3L)).thenReturn(Collections.emptyList());
+        when(currentUserService.getCurrentUserId()).thenReturn(1L);
+        ApplicationEvent event = ApplicationEvent.builder().id(9L)
+                .toStatus(com.jobassistant.enums.ApplicationStatus.APPLIED).notes("My note")
+                .application(Application.builder().id(3L).build()).build();
+        when(applicationService.getEventHistory(3L, 1L)).thenReturn(List.of(event));
         mvc.perform(get("/api/v1/applications/3/events"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(9))
+                .andExpect(jsonPath("$[0].notes").value("My note"))
+                .andExpect(jsonPath("$[0].toStatus").value("APPLIED"))
+                .andExpect(jsonPath("$[0].application").doesNotExist());
     }
 
     @Test
     @WithMockUser
     void crossUserAccessDeniedViaService() throws Exception {
         when(currentUserService.getCurrentUserId()).thenReturn(99L);
-        when(applicationService.getEventHistory(3L)).thenThrow(new RuntimeException("does not belong"));
+        when(applicationService.getEventHistory(3L, 99L)).thenThrow(
+                new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
         mvc.perform(get("/api/v1/applications/3/events"))
-                .andExpect(status().isInternalServerError());
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser
+    void applicationDetailsUseAuthenticatedOwner() throws Exception {
+        when(currentUserService.getCurrentUserId()).thenReturn(1L);
+        ApplicationResponse response = new ApplicationResponse(); response.setId(7L); response.setNotes("Follow up");
+        when(applicationService.getDetails(7L,1L)).thenReturn(response);
+        mvc.perform(get("/api/v1/applications/7").param("userId","99"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.notes").value("Follow up"));
+        verify(applicationService).getDetails(7L,1L);
     }
 }

@@ -10,6 +10,16 @@ public class ResumeResponse {
         this.id = id; this.title = title; this.content = content; this.isBase = isBase;
     }
 
+    private String format;
+    private String latexSource;
+    public String getFormat() { return format; }
+    public void setFormat(String format) { this.format=format; }
+    public String getLatexSource() { return latexSource; }
+    public void setLatexSource(String source) { this.latexSource=source; }
+    private Long revision;
+    public Long getRevision() { return revision; }
+    public void setRevision(Long revision) { this.revision=revision; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getTitle() { return title; }

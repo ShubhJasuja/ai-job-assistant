@@ -2,6 +2,7 @@ package com.jobassistant.controller;
 
 import com.jobassistant.dto.UpdateStatusRequest;
 import com.jobassistant.dto.ApplicationResponse;
+import com.jobassistant.dto.ApplicationEventResponse;
 import com.jobassistant.entity.Application;
 import com.jobassistant.entity.ApplicationEvent;
 import com.jobassistant.service.ApplicationService;
@@ -40,26 +41,27 @@ public class ApplicationController {
     }
 
     @PostMapping
-    public ResponseEntity<Application> create(@RequestParam Long jobId) {
+    public ResponseEntity<ApplicationResponse> create(@RequestParam Long jobId) {
         // User is NEVER taken from client parameters.
         // It is derived from the authenticated JWT via SecurityContext.
         Long userId = currentUserService.getCurrentUserId();
         Application app = applicationService.create(jobId, userId);
-        return ResponseEntity.ok(app);
+        return ResponseEntity.ok(ApplicationResponse.from(app));
     }
 
     @PutMapping("/{appId}/status")
-    public ResponseEntity<Application> updateStatus(
+    public ResponseEntity<ApplicationResponse> updateStatus(
             @PathVariable Long appId,
             @RequestBody UpdateStatusRequest request) {
         Long userId = currentUserService.getCurrentUserId();
         Application app = applicationService.updateStatus(appId, request, userId);
-        return ResponseEntity.ok(app);
+        return ResponseEntity.ok(ApplicationResponse.from(app));
     }
 
     @GetMapping("/{appId}/events")
-    public ResponseEntity<List<ApplicationEvent>> getEvents(@PathVariable Long appId) {
-        return ResponseEntity.ok(applicationService.getEventHistory(appId));
+    public ResponseEntity<List<ApplicationEventResponse>> getEvents(@PathVariable Long appId) {
+        return ResponseEntity.ok(applicationService.getEventHistory(appId, currentUserService.getCurrentUserId())
+                .stream().map(ApplicationEventResponse::from).toList());
     }
 
     @GetMapping("/stats")
@@ -67,5 +69,15 @@ public class ApplicationController {
         // User is derived from SecurityContext, never from client parameter
         Long userId = currentUserService.getCurrentUserId();
         return ResponseEntity.ok(applicationService.getStatusCountsAsString(userId));
+    }
+
+    @GetMapping("/{appId}")
+    public ApplicationResponse getDetails(@PathVariable Long appId) {
+        return applicationService.getDetails(appId, currentUserService.getCurrentUserId());
+    }
+
+    @PatchMapping("/{appId}")
+    public ApplicationResponse details(@PathVariable Long appId,@jakarta.validation.Valid @RequestBody ApplicationService.DetailsRequest request) {
+        return applicationService.updateDetails(appId,currentUserService.getCurrentUserId(),request);
     }
 }

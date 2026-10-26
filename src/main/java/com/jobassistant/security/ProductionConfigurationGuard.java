@@ -1,0 +1,29 @@
+package com.jobassistant.security;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
+import java.nio.charset.StandardCharsets;
+import java.net.URI;
+
+@Component
+@Profile("prod")
+public class ProductionConfigurationGuard {
+    public ProductionConfigurationGuard(@Value("${jwt.secret:}") String secret,
+            @Value("${app.cors.allowed-origins:}") String origins) {
+        validate(secret, origins);
+    }
+    static void validate(String secret, String origins) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 48
+                || secret.chars().distinct().count() < 16 || secret.toLowerCase().matches(".*(change.?me|example|your.?secret).*"))
+            throw new IllegalStateException("Production requires an independently generated JWT secret of at least 48 bytes.");
+        if (origins == null || origins.isBlank()) throw new IllegalStateException("Production requires explicit trusted HTTPS origins.");
+        for (String origin : origins.split(",", -1)) {
+            URI uri;
+            try { uri=URI.create(origin.trim()); } catch (Exception e) { throw new IllegalStateException("Invalid production CORS origin."); }
+            if (!"https".equals(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null
+                    || uri.getQuery()!=null || uri.getFragment()!=null || !uri.getPath().isEmpty())
+                throw new IllegalStateException("Production CORS origins must be explicit HTTPS origins without paths or wildcards.");
+        }
+    }
+}

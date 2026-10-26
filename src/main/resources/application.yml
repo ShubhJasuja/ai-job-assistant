@@ -35,6 +35,10 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+
 management:
   endpoints:
     web:
@@ -63,9 +67,26 @@ matching:
 # comma-separated list of "board-slug=Company Name" values in GREENHOUSE_BOARDS.
 # Lever/RSS connectors remain opt-in; RSS values use "https://feed-url|Company Name".
 job-sources:
-  greenhouse-boards: ${GREENHOUSE_BOARDS:stripe=Stripe,anthropic=Anthropic,datadog=Datadog,cloudflare=Cloudflare,mongodb=MongoDB}
-  lever-sites: ${LEVER_SITES:}
+  greenhouse-boards: ${GREENHOUSE_BOARDS:stripe=Stripe,anthropic=Anthropic,datadog=Datadog,cloudflare=Cloudflare,mongodb=MongoDB,razorpaysoftwareprivatelimited=Razorpay,tide=Tide,groww=Groww}
+  lever-sites: ${LEVER_SITES:meesho=Meesho,cred=CRED,paytm=Paytm}
   rss-feeds: ${RSS_FEEDS:}
+  ashby-boards: ${ASHBY_BOARDS:notion=Notion,sarvam=Sarvam AI}
+  source-intervals-ms:
+    jooble: ${JOOBLE_REFRESH_INTERVAL_MS:86400000}
+    greenhouse: ${GREENHOUSE_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
+    lever: ${LEVER_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
+    ashby: ${ASHBY_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
+    rss: ${RSS_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:10800000}}
+  scheduler-poll-ms: ${JOB_SOURCE_SCHEDULER_POLL_MS:300000}
+  jooble:
+    enabled: ${JOOBLE_ENABLED:false}
+    api-key: ${JOOBLE_API_KEY:}
+    terms-accepted: ${JOOBLE_TERMS_ACCEPTED:false}
+    request-budget: ${JOOBLE_REQUEST_BUDGET:0}
+    max-requests-per-refresh: ${JOOBLE_REQUESTS_PER_REFRESH:4}
+    max-pages-per-query: ${JOOBLE_PAGES_PER_QUERY:2}
+    queries: ${JOOBLE_QUERIES:internship,fresher,accountant,sales}
+    stale-days: ${JOOBLE_STALE_DAYS:14}
   initial-delay-ms: ${JOB_SOURCE_INITIAL_DELAY_MS:60000}
   refresh-interval-ms: ${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}
 
@@ -79,3 +100,19 @@ jwt:
   expiration: 900000
   refresh-token:
     expiration: 604800000
+
+# Isolated resume AI integration; no key is sent to the browser.
+resume-ai:
+  enabled: ${RESUME_AI_ENABLED:false}
+  api-key: ${GROQ_API_KEY:}
+  model: ${RESUME_AI_MODEL:openai/gpt-oss-20b}
+
+# Requires the locally built isolated compiler image; disabled by default.
+resume-pdf:
+  enabled: ${RESUME_PDF_ENABLED:false}
+  image: ${RESUME_PDF_IMAGE:pathwise-resume-tex:local}
+
+# Empty/default-off until an employer integration and its permissions are configured.
+application-assistance:
+  enabled: ${APPLICATION_ASSISTANCE_ENABLED:false}
+  targets: []

@@ -1,0 +1,13 @@
+package com.jobassistant.security;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class ProductionConfigurationGuardTest {
+    private final String strong="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    @Test void rejectsMissingPredictableSecretsAndUnsafeOrigins() {
+        for(String secret:new String[]{"","change-me-at-least-32-characters-long","x".repeat(64)})
+            assertThrows(IllegalStateException.class,()->ProductionConfigurationGuard.validate(secret,"https://pathwise.example"));
+        for(String origin:new String[]{"","*","http://pathwise.example","https://pathwise.example/path","https://pathwise.example,"})
+            assertThrows(IllegalStateException.class,()->ProductionConfigurationGuard.validate(strong,origin));
+        assertDoesNotThrow(()->ProductionConfigurationGuard.validate(strong,"https://pathwise.example"));
+    }
+}

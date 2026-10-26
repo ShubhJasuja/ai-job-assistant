@@ -15,6 +15,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
+@org.springframework.test.context.ActiveProfiles("test")
 public class ResumeTailoringTest {
 
     @MockBean private AIProvider aiProvider;

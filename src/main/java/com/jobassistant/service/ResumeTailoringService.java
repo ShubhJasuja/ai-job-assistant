@@ -26,6 +26,17 @@ public class ResumeTailoringService {
     }
 
     @Transactional(readOnly = true)
+    public ResumeTailoringResult tailorLocally(Long resumeId, Long jobId) {
+        Long userId=currentUserService.getCurrentUserId();
+        Resume resume=resumeRepo.findById(resumeId).filter(r->r.getUser()!=null && r.getUser().getId().equals(userId))
+            .orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
+        Job job=jobRepo.findById(jobId).filter(j->Boolean.TRUE.equals(j.getIsActive()))
+            .orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Active job not found"));
+        if(resume.getContent()==null||resume.getContent().isBlank())throw new IllegalArgumentException("Add resume content before tailoring");
+        return LocalResumeTailor.build(resume.getContent(),job);
+    }
+
+    @Transactional(readOnly = true)
     public ResumeTailoringResult tailor(Long resumeId, Long jobId) {
         if (!aiProvider.isEnabled()) {
             throw new IllegalStateException("AI disabled");

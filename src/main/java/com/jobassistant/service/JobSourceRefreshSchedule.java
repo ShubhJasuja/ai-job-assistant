@@ -15,8 +15,10 @@ public class JobSourceRefreshSchedule {
 
     @Scheduled(
             initialDelayString = "${job-sources.initial-delay-ms:60000}",
-            fixedDelayString = "${job-sources.refresh-interval-ms:21600000}")
+            fixedDelayString = "${job-sources.scheduler-poll-ms:300000}")
     public void refreshConfiguredSources() {
-        refreshService.refresh();
+        try {refreshService.refreshDue();} catch(org.springframework.web.server.ResponseStatusException e) {
+            if(e.getStatusCode().value()!=409)throw e;
+        }
     }
 }

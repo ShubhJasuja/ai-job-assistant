@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest
+@org.springframework.test.context.ActiveProfiles("test")
 public class ApplicationStatusTransitionTest {
 
     @MockBean private com.jobassistant.ai.AIProvider aiProvider;
@@ -70,7 +71,7 @@ public class ApplicationStatusTransitionTest {
         when(appRepo.findById(5L)).thenReturn(Optional.of(app));
         UpdateStatusRequest req5 = new UpdateStatusRequest(); req5.setNewStatus(ApplicationStatus.SHORTLISTED); assertThatThrownBy(() -> service.updateStatus(5L, req5, 99L))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("does not belong");
+                .hasMessageContaining("Application not found");
     }
 
     @Test

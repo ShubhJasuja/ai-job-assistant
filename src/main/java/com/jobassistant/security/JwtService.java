@@ -40,19 +40,22 @@ public class JwtService {
      */
     public String generateAccessToken(User user) {
         Map<String, Object> claims = new HashMap<>();
+        claims.put("tokenType", "access");
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());
         claims.put("name", user.getName());
+        claims.put("role", user.getRole());
 
         return generateToken(claims, user.getEmail(), jwtExpiration);
     }
 
     /**
      * Generates a JWT refresh token for the given user.
-     * Refresh tokens are long-lived and stored in Redis.
+     * Refresh tokens are long-lived and cannot authenticate API requests.
      */
     public String generateRefreshToken(User user) {
         Map<String, Object> claims = new HashMap<>();
+        claims.put("tokenType", "refresh");
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());
 
@@ -107,7 +110,8 @@ public class JwtService {
      */
     public boolean isTokenValid(String token, UserDetails userDetails) {
         final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token)
+                && "access".equals(extractClaim(token, claims -> claims.get("tokenType", String.class))));
     }
 
     /**

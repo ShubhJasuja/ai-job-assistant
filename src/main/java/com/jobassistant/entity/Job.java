@@ -46,6 +46,16 @@ public class Job {
     private RemoteStatus remoteStatus;
 
     private String employmentType; // FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT
+    @Column(length=2) private String countryCode;
+    @Builder.Default @Column(nullable=false) private boolean descriptionSnippet=false;
+    @Column(name="canonical_posting_key",length=600) private String canonicalPostingKey;
+    @OneToMany(mappedBy="job",cascade=CascadeType.ALL) @BatchSize(size=100) @Builder.Default
+    @lombok.ToString.Exclude @lombok.EqualsAndHashCode.Exclude
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private List<JobOrigin> origins=new ArrayList<>();
+    @Column(name="salary_display",length=1000) private String salaryDisplay;
+    @Column(name="experience_level",length=80) private String experienceLevel;
+    @Column(name="last_checked_at") private LocalDateTime lastCheckedAt;
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -66,6 +76,9 @@ public class Job {
 
     @Column(name = "source_updated_at")
     private LocalDateTime sourceUpdatedAt;
+
+    @Column(name = "last_seen_at")
+    private LocalDateTime lastSeenAt;
 
     @Column(name = "deadline")
     private LocalDate deadline;

@@ -60,7 +60,7 @@ public class ResumeControllerTest {
         mvc.perform(put("/api/v1/resumes/1")
                 .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"Updated\"}"))
+                .content("{\"title\":\"Updated\",\"content\":\"c\",\"revision\":0}"))
                 .andExpect(status().isOk());
     }
 
@@ -78,9 +78,9 @@ public class ResumeControllerTest {
     @WithMockUser
     void crossUserAccessDenied() throws Exception {
         when(currentUserService.getCurrentUserId()).thenReturn(99L);
-        when(resumeService.getById(1L)).thenThrow(new RuntimeException("does not belong"));
+        when(resumeService.getById(1L)).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
         mvc.perform(get("/api/v1/resumes/1"))
-                .andExpect(status().isInternalServerError());
+                .andExpect(status().isNotFound());
     }
 
     @Test

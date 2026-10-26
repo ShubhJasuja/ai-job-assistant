@@ -33,6 +33,10 @@ server:
     include-stacktrace: NEVER
     include-exception: false
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
 management:
   endpoints:
     web:
@@ -40,7 +44,8 @@ management:
         include: health,info,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
+      roles: ADMIN
 
 springdoc:
   swagger-ui:
@@ -53,6 +58,9 @@ logging:
     com.jobassistant: INFO
     org.springframework: WARN
     org.hibernate: WARN
-    com.zaxxer.hikari: DEBUG
-    org.postgresql: DEBUG
-    org.flywaydb: DEBUG
+    com.zaxxer.hikari: WARN
+    org.postgresql: WARN
+    org.flywaydb: INFO
+
+jwt:
+  secret: ${JWT_SECRET}

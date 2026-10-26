@@ -50,9 +50,15 @@ public class RssJobSource implements JobSource {
 
     @Override
     public List<Job> fetch() {
+        return fetchResult().jobs();
+    }
+
+    @Override
+    public JobSourceFetchResult fetchResult() {
         List<Job> jobs = new ArrayList<>();
         int successfulFeeds = 0;
         int failedFeeds = 0;
+        boolean complete = !properties.getRssFeeds().isEmpty();
         for (String configuredFeed : properties.getRssFeeds()) {
             String[] feedConfig = configuredFeed.split("\\|", 2);
             String feedUrl = feedConfig[0].trim();
@@ -62,15 +68,18 @@ public class RssJobSource implements JobSource {
                 String xml = JobSourceHttpClient.get(client, uri);
                 if (xml == null || xml.isBlank()) {
                     successfulFeeds++;
+                    complete = false;
                     continue;
                 }
                 for (Element item : feedItems(parseXml(xml))) {
                     Job job = toJob(item, feedUrl, configuredCompany);
                     if (job != null) jobs.add(job);
+                    else complete = false;
                 }
                 successfulFeeds++;
             } catch (Exception exception) {
                 failedFeeds++;
+                complete = false;
                 logger.warn("RSS feed could not be imported ({}) ({})",
                         safeHost(feedUrl), failureType(exception));
             }
@@ -78,7 +87,9 @@ public class RssJobSource implements JobSource {
         if (!properties.getRssFeeds().isEmpty() && successfulFeeds == 0 && failedFeeds > 0) {
             throw new IllegalStateException("No configured RSS feed could be fetched");
         }
-        return jobs;
+        return new JobSourceFetchResult(jobs, complete && failedFeeds == 0
+                && successfulFeeds == properties.getRssFeeds().size(),
+                !properties.getRssFeeds().isEmpty());
     }
 
     private URI validatePublicHttpsUri(String value) throws Exception {
@@ -173,7 +184,7 @@ public class RssJobSource implements JobSource {
                 .company(company)
                 .location(location)
                 .remoteStatus(JobText.remoteStatus(location + " " + description))
-                .employmentType(JobText.employmentType(title, description))
+                .employmentType(JobText.employmentType(title, ""))
                 .description(description)
                 .applicationUrl(link)
                 .source(getSourceName())

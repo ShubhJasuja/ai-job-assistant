@@ -30,8 +30,8 @@ public class JobDiscoveryController {
             @RequestParam(required = false) String employmentType,
             @RequestParam(required = false) String skill,
             @RequestParam(defaultValue = "ALL") String state) {
-        return ResponseEntity.ok(discoveryService.discover(
-                keyword, company, location, remote, employmentType, skill, state));
+        return ResponseEntity.ok(discoveryService.recentPage(
+                keyword, company, location, remote, employmentType, skill, state, 0, 100, null).items());
     }
 
     @GetMapping("/page")
@@ -44,14 +44,20 @@ public class JobDiscoveryController {
             @RequestParam(required = false) String skill,
             @RequestParam(defaultValue = "ALL") String state,
             @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required=false) Integer postedWithinDays,
+            @RequestParam(required=false) String source,
+            @RequestParam(required=false) String arrangement,
+            @RequestParam(required=false) String experience,
+            @RequestParam(required=false) String capability,
+            @RequestParam(defaultValue="RECENT") String sort,
             @RequestParam(defaultValue = "24") int limit) {
         validatePageWindow(offset, limit);
-        return ResponseEntity.ok(discoveryService.discoverPage(
-                keyword, company, location, remote, employmentType, skill, state, offset, limit));
+        return ResponseEntity.ok(discoveryService.recentPage(
+                keyword, company, location, remote, employmentType, skill, state, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort)));
     }
 
     private void validatePageWindow(int offset, int limit) {
-        if (offset < 0 || limit < 1 || limit > 100) {
+        if (offset < 0 || offset > 10000 || limit < 1 || limit > 100) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Offset must be non-negative and limit must be between 1 and 100");
         }

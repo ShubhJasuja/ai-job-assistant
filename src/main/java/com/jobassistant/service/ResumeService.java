@@ -18,6 +18,7 @@ public class ResumeService {
     private final ResumeRepository resumeRepo;
     private final CurrentUserService currentUserService;
     private final UserRepository userRepository;
+    @org.springframework.beans.factory.annotation.Autowired private ResumeDeletionGuard deletionGuard;
 
     public ResumeService(ResumeRepository resumeRepo, CurrentUserService currentUserService,
                          UserRepository userRepository) {
@@ -32,7 +33,7 @@ public class ResumeService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         if (req.getTitle() == null || req.getTitle().isBlank()) {
-            throw new RuntimeException("Title is required");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Title is required");
         }
         Resume r = Resume.builder()
                 .user(user)
@@ -40,7 +41,8 @@ public class ResumeService {
                 .content(req.getContent())
                 .isBase(true)
                 .build();
-        Resume saved = resumeRepo.save(r);
+        applySource(r,req);
+        Resume saved = resumeRepo.saveAndFlush(r);
         return toResponse(saved);
     }
 
@@ -56,9 +58,9 @@ public class ResumeService {
     public ResumeResponse getById(Long id) {
         Long userId = currentUserService.getCurrentUserId();
         Resume r = resumeRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Resume not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
         if (r.getUser() == null || !r.getUser().getId().equals(userId)) {
-            throw new RuntimeException("Resume does not belong to current user");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found");
         }
         return toResponse(r);
     }
@@ -67,32 +69,55 @@ public class ResumeService {
     public ResumeResponse update(Long id, ResumeRequest req) {
         Long userId = currentUserService.getCurrentUserId();
         Resume r = resumeRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Resume not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
         if (r.getUser() == null || !r.getUser().getId().equals(userId)) {
-            throw new RuntimeException("Resume does not belong to current user");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found");
         }
+        if(req.getRevision()==null || !java.util.Objects.equals(req.getRevision(),r.getRevision()))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"This original changed in another session. Reopen it before saving; your edits have not been applied.");
         if (req.getTitle() != null && !req.getTitle().isBlank()) {
             r.setTitle(req.getTitle());
         }
         if (req.getContent() != null) {
             r.setContent(req.getContent());
         }
-        Resume saved = resumeRepo.save(r);
+        applySource(r,req);
+        Resume saved = resumeRepo.saveAndFlush(r);
         return toResponse(saved);
     }
 
     @Transactional
     public void delete(Long id) {
         Long userId = currentUserService.getCurrentUserId();
+        userRepository.findForApplicationCreation(userId);
         Resume r = resumeRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Resume not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
         if (r.getUser() == null || !r.getUser().getId().equals(userId)) {
-            throw new RuntimeException("Resume does not belong to current user");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found");
         }
-        resumeRepo.delete(r);
+        if(deletionGuard!=null)deletionGuard.check(id);
+        try {resumeRepo.delete(r);resumeRepo.flush();}
+        catch(org.springframework.dao.DataIntegrityViolationException e) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"This original is used by saved documents. Keep it, or delete the dependent versions first. Nothing was deleted.");
+        }
+    }
+
+    private void applySource(Resume resume, ResumeRequest request) {
+        if("LATEX".equals(request.getFormat())) {
+            String source=request.getLatexSource();
+            if(source==null||!LatexTemplate.looksLikeTex(source))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Provide the complete original .tex source.");
+            String extracted=LatexTemplate.extract(source);
+            if(extracted.isBlank())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"The LaTeX document contains no readable resume text.");
+            resume.setContent(extracted);resume.setLatexSource(source);resume.setFormat("LATEX");
+        } else {
+            if("LATEX".equals(resume.getFormat()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Preserve the original LaTeX template. Import another original to change formats.");
+            resume.setFormat("TEXT");resume.setLatexSource(null);
+        }
     }
 
     private ResumeResponse toResponse(Resume r) {
-        return new ResumeResponse(r.getId(), r.getTitle(), r.getContent(), r.getIsBase());
+        ResumeResponse response=new ResumeResponse(r.getId(), r.getTitle(), r.getContent(), r.getIsBase());
+        response.setFormat(r.getFormat());response.setLatexSource(r.getLatexSource());
+        response.setRevision(r.getRevision()); return response;
     }
 }

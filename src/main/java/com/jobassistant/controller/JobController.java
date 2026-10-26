@@ -51,7 +51,7 @@ public class JobController {
             @RequestParam(required = false) String employmentType,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String skill) {
-        return ResponseEntity.ok(jobService.listJobs(keyword, company, location, remote, employmentType, active, skill));
+        return ResponseEntity.ok(jobService.recentPage(keyword, company, location, remote, employmentType, active, skill, 0, 100, null).items());
     }
 
     @GetMapping("/search")
@@ -64,14 +64,20 @@ public class JobController {
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String skill,
             @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required = false) Integer postedWithinDays,
+            @RequestParam(required=false) String source,
+            @RequestParam(required=false) String arrangement,
+            @RequestParam(required=false) String experience,
+            @RequestParam(required=false) String capability,
+            @RequestParam(defaultValue="RECENT") String sort,
             @RequestParam(defaultValue = "24") int limit) {
         validatePageWindow(offset, limit);
-        return ResponseEntity.ok(jobService.searchPage(
-                keyword, company, location, remote, employmentType, active, skill, offset, limit));
+        return ResponseEntity.ok(jobService.recentPage(
+                keyword, company, location, remote, employmentType, active, skill, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort)));
     }
 
     private void validatePageWindow(int offset, int limit) {
-        if (offset < 0 || limit < 1 || limit > 100) {
+        if (offset < 0 || offset > 10000 || limit < 1 || limit > 100) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Offset must be non-negative and limit must be between 1 and 100");
         }

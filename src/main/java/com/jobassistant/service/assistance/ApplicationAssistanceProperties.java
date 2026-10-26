@@ -1,0 +1,21 @@
+package com.jobassistant.service.assistance;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+import lombok.Data;
+import java.util.*;
+
+@Component @ConfigurationProperties(prefix="application-assistance") @Data
+public class ApplicationAssistanceProperties {
+    private boolean enabled;
+    private List<Target> targets=new ArrayList<>();
+    @Data public static class Target {
+        private String id;
+        private String source;
+        private String sourceJobPrefix="";
+        private String origin;
+        private String pathPrefix;
+        private String mode="DIRECT_APPLY";
+        private String authorizationReference;
+        private String bearerToken;
+    }
+}

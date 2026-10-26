@@ -65,15 +65,14 @@ public class ApplicationService {
     }
 
     private Application createWithStatus(Long jobId, Long currentUserId, ApplicationStatus initialStatus) {
-        User user = userRepository.findById(currentUserId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        User user = userRepository.findForApplicationCreation(currentUserId)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"User not found"));
         Job job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new RuntimeException("Job not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Job not found"));
 
         // Prevent duplicates
-        if (applicationRepository.findByUserIdAndJobId(currentUserId, jobId).isPresent()) {
-            throw new RuntimeException("Application already exists for this user and job");
-        }
+        var existing=applicationRepository.findByUserIdAndJobId(currentUserId, jobId);
+        if(existing.isPresent())return existing.get();
 
         Application app = Application.builder()
                 .user(user)
@@ -91,16 +90,16 @@ public class ApplicationService {
     @Transactional
     public Application updateStatus(Long applicationId, UpdateStatusRequest request, Long currentUserId) {
         Application app = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new RuntimeException("Application not found"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Application not found"));
         if (app.getUser() == null || !app.getUser().getId().equals(currentUserId)) {
-            throw new RuntimeException("Application does not belong to current user");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Application not found");
         }
 
         ApplicationStatus currentStatus = app.getStatus();
         ApplicationStatus newStatus = request.getNewStatus();
 
         if (!isValidTransition(currentStatus, newStatus)) {
-            throw new RuntimeException(
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "Invalid transition from " + currentStatus + " to " + newStatus);
         }
 
@@ -108,13 +107,13 @@ public class ApplicationService {
         createEvent(app, currentStatus, newStatus, request.getNotes());
 
         app.setStatus(newStatus);
-        app.setNotes(request.getNotes());
+        if(request.getNotes()!=null) app.setNotes(request.getNotes());
         return applicationRepository.save(app);
     }
 
     private boolean isValidTransition(ApplicationStatus from, ApplicationStatus to) {
         // Terminal states cannot transition out
-        if (from == ApplicationStatus.OFFER || from == ApplicationStatus.REJECTED) {
+        if (from == ApplicationStatus.REJECTED) {
             return false;
         }
         // WITHDRAWN is terminal
@@ -138,7 +137,11 @@ public class ApplicationService {
         return eventRepository.save(event);
     }
 
-    public List<ApplicationEvent> getEventHistory(Long applicationId) {
+    public List<ApplicationEvent> getEventHistory(Long applicationId, Long currentUserId) {
+        applicationRepository.findById(applicationId)
+                .filter(app -> app.getUser() != null && app.getUser().getId().equals(currentUserId))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Application not found"));
         return eventRepository.findByApplicationId(applicationId,
                 org.springframework.data.domain.PageRequest.of(0, 100))
                 .getContent();
@@ -148,6 +151,26 @@ public class ApplicationService {
         return applicationRepository.findRecentByUserId(userId).stream()
                 .map(ApplicationResponse::from)
                 .toList();
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public ApplicationResponse getDetails(Long id, Long userId) {
+        Application app = applicationRepository.findById(id)
+                .filter(a -> a.getUser().getId().equals(userId))
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Application not found"));
+        return ApplicationResponse.from(app);
+    }
+
+    public record DetailsRequest(@jakarta.validation.constraints.Size(max=10000) String notes,
+            java.time.LocalDate followUpDate, @jakarta.validation.constraints.Size(max=255) String recruiter,
+            @jakarta.validation.constraints.Size(max=500) String tags) {}
+    @Transactional
+    public ApplicationResponse updateDetails(Long id, Long userId, DetailsRequest request) {
+        Application app=applicationRepository.findById(id).filter(a -> a.getUser().getId().equals(userId))
+            .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Application not found"));
+        app.setNotes(request.notes()); app.setFollowUpDate(request.followUpDate()); app.setRecruiter(request.recruiter()); app.setTags(request.tags());
+        createEvent(app,app.getStatus(),app.getStatus(),"Updated application notes and follow-up details");
+        return ApplicationResponse.from(applicationRepository.save(app));
     }
 
     public Map<ApplicationStatus, Long> getStatusCounts(Long userId) {

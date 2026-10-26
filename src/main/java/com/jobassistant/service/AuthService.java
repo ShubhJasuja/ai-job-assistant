@@ -41,13 +41,13 @@ public class AuthService {
     @Transactional
     public AuthResponse register(AuthRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already registered");
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Email already registered");
         }
 
         User user = User.builder()
                 .email(request.getEmail())
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .name(request.getEmail().split("@")[0])
+                .name(request.getName()==null || request.getName().isBlank() ? request.getEmail().split("@")[0] : request.getName().trim())
                 .build();
 
         User saved = userRepository.save(user);
@@ -56,6 +56,9 @@ public class AuthService {
         // GET /api/v1/profile can always retrieve it for a registered user.
         CandidateProfile profile = CandidateProfile.builder()
                 .user(saved)
+                .headline(request.getPreferredRole())
+                .preferredRoles(request.getPreferredRole())
+                .preferredLocations(request.getLocation())
                 .build();
         profileRepository.save(profile);
 

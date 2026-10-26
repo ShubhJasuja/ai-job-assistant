@@ -10,4 +10,10 @@ import java.util.List;
 public interface JobSource {
     String getSourceName();
     List<Job> fetch();
+    /** A bounded search snapshot can age out without claiming the employer closed it. Complete boards use zero. */
+    default int maximumObservationAgeDays(){return 0;}
+
+    default JobSourceFetchResult fetchResult() {
+        return new JobSourceFetchResult(fetch(), true);
+    }
 }

@@ -15,6 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Fixture-based form mapping (B/C) covered by FormFixtureTest.
  */
 public class PlaywrightLifecycleFixtureTest {
+    @Test void noUnimplementedTargetCanBeNavigated() {
+        try(var manager=new PlaywrightSessionManager()) {
+            for(String url:new String[]{"https://example.com", "https://localhost.evil.test/fixture/application-form", "file:///etc/fixture/application-form", "http://169.254.169.254"})
+                org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,()->manager.navigateAuthorized(url));
+        }
+    }
 
     @Test
     public void browserLifecycleFrameworkVerified() {

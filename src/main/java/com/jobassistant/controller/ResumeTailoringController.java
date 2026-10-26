@@ -15,6 +15,11 @@ public class ResumeTailoringController {
         this.service = service;
     }
 
+    @PostMapping("/tailor-local/{resumeId}/{jobId}")
+    public ResponseEntity<ResumeTailoringResult> tailorLocally(@PathVariable Long resumeId,@PathVariable Long jobId) {
+        return ResponseEntity.ok(service.tailorLocally(resumeId,jobId));
+    }
+
     @PostMapping("/tailor/{resumeId}/{jobId}")
     public ResponseEntity<ResumeTailoringResult> tailor(@PathVariable Long resumeId,
                                                         @PathVariable Long jobId) {

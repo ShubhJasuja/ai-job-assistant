@@ -42,6 +42,8 @@ public class CandidateProfile {
 
     private Boolean remotePreference; // true = remote, false = on-site, null = open
 
+    private Integer experienceYears; // Explicit years; separate from legacy level categories.
+
     private Integer experienceLevel; // 0-1, 1-3, 3-5, 5-10, 10+
 
     @OneToMany(mappedBy = "profile", cascade = CascadeType.ALL, orphanRemoval = true)

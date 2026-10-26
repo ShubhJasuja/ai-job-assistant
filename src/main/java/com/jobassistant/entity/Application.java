@@ -10,12 +10,14 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "applications")
+@Table(name = "applications", uniqueConstraints = @UniqueConstraint(name="applications_user_job_unique",columnNames={"user_id","job_id"}))
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class Application {
+    private String submissionMethod;
+    @Column(length=500) private String submissionReceipt;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,6 +37,9 @@ public class Application {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+    private java.time.LocalDate followUpDate;
+    private String recruiter;
+    @Column(length=500) private String tags;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

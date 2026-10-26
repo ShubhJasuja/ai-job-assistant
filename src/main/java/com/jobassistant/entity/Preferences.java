@@ -24,6 +24,7 @@ public class Preferences {
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "profile_id", nullable = false, unique = true)
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private CandidateProfile profile;
 
     private String role;

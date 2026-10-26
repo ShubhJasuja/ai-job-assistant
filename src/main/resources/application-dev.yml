@@ -1,12 +1,12 @@
 spring:
   jpa:
-    show-sql: true
+    show-sql: ${HIBERNATE_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${HIBERNATE_FORMAT_SQL:false}
 
 logging:
   level:
-    com.jobassistant: DEBUG
+    com.jobassistant: INFO
     org.springframework.web: INFO
-    org.hibernate.SQL: DEBUG
+    org.hibernate.SQL: ${HIBERNATE_SQL_LOG_LEVEL:WARN}
