@@ -134,7 +134,11 @@ public class JobService {
         List<String> profileSkills=profile==null?List.of():profile.getSkills().stream().map(com.jobassistant.entity.Skill::getName).filter(java.util.Objects::nonNull).map(String::toLowerCase).distinct().limit(12).toList();
         List<String> roleTerms=profile==null||profile.getPreferredRoles()==null?List.of():java.util.Arrays.stream(profile.getPreferredRoles().split("[,;]")).map(String::trim).filter(t->!t.isBlank()).limit(3).toList();
         if(days!=null && (days<1 || days>365)) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Posted window must be 1–365 days");
+        final java.time.Instant publicationNow=java.time.Instant.now();
         Specification<Job> extra=(root,query,builder) -> {
+            var knownDate=builder.and(root.get("publicationBasis").in("DATE","PUBLISHED"),builder.isNotNull(root.get("postedDate")),builder.lessThanOrEqualTo(root.get("postedDate"),java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1)));
+            var knownInstant=builder.and(builder.isNotNull(root.get("publishedAt")),builder.lessThanOrEqualTo(root.get("publishedAt"),publicationNow));
+            var knownPublication=builder.or(builder.and(builder.isNull(root.get("publishedAt")),knownDate),knownInstant);
             if(query.getResultType()!=Long.class && query.getResultType()!=long.class) {
                 var orders=new ArrayList<jakarta.persistence.criteria.Order>();
                 if(rank&&((keyword!=null&&!keyword.isBlank())||!profileSkills.isEmpty()||!roleTerms.isEmpty())){jakarta.persistence.criteria.Expression<Integer> relevance=builder.literal(0);
@@ -143,10 +147,18 @@ public class JobService {
                     for(String term:roleTerms)relevance=builder.sum(relevance,builder.<Integer>selectCase().when(contains(builder,root.get("title"),term.toLowerCase(Locale.ROOT)),20).otherwise(0));
                     orders.add(builder.desc(relevance));
                 }
-                orders.add(builder.asc(builder.selectCase().when(builder.isNull(root.get("postedDate")),1).otherwise(0)));orders.add(builder.desc(root.get("postedDate")));orders.add(builder.desc(root.get("ingestedAt")));orders.add(builder.desc(root.get("id")));query.orderBy(orders);
+                orders.add(builder.asc(builder.selectCase().when(knownPublication,0).otherwise(1)));
+                orders.add(builder.desc(builder.<java.time.LocalDate>selectCase().when(knownPublication,root.get("postedDate")).otherwise(builder.nullLiteral(java.time.LocalDate.class))));
+                orders.add(builder.asc(builder.selectCase().when(knownInstant,0).otherwise(1)));
+                orders.add(builder.desc(builder.<java.time.Instant>selectCase().when(knownInstant,root.get("publishedAt")).otherwise(builder.nullLiteral(java.time.Instant.class))));
+                orders.add(builder.desc(root.get("id")));query.orderBy(orders);
             }
             List<Predicate> predicates=new ArrayList<>();
-            if(days!=null) predicates.add(builder.greaterThanOrEqualTo(root.get("postedDate"),java.time.LocalDate.now().minusDays(days)));
+            if(days!=null) {
+                var precise=builder.and(knownInstant,builder.greaterThanOrEqualTo(root.get("publishedAt"),publicationNow.minus(java.time.Duration.ofDays(days))));
+                // A date-only posting cannot prove that it falls within a rolling 24-hour window.
+                predicates.add(days==1?precise:builder.or(precise,builder.and(builder.isNull(root.get("publishedAt")),knownDate,builder.greaterThanOrEqualTo(root.get("postedDate"),java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(days)))));
+            }
             if(userId!=null) {
                 var applications=query.subquery(Long.class);
                 var app=applications.from(com.jobassistant.entity.Application.class);

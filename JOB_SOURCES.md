@@ -74,3 +74,9 @@ Exact known ATS URLs deduplicate cross-source mirrors while retaining origins. S
 - **Adzuna:** an API exists, but [commercial terms](https://developer.adzuna.com/docs/terms_of_service) limit evaluation and require a licence for ongoing commercial product use after the trial, with attribution requirements. Supply an approved India-data entitlement, app ID/key, allowed limits and commercial/display terms first. India coverage has not been live-tested without credentials; no operational Adzuna connector is claimed.
 
 No paid access was purchased, no credentials generated, and no application submitted to any real employer.
+
+## Precise publication and pay — 2026-10-28
+
+See JOB_METADATA.md for the end-to-end audit, V31 fields, source contracts, disclosure parsing, cache limits and date-window behavior. Greenhouse/Ashby/RSS publication retains source precision; Lever creation and Jooble updates are not publication. Disclosed compensation can come from structured official fields or conservative exact description wording, including adjacent salary-heading/value lines. OTE/location qualifications are preserved. No currency conversion or estimated replacement values are used.
+
+Optional Greenhouse detail enrichment defaults to GREENHOUSE_PAY_REQUESTS_PER_REFRESH=12, is clamped to 0–20, and starts no requests after 20 seconds. It caches known and absent disclosures for 24 hours and respects source updates/429 cooldowns. This is partial enrichment, not a thousands-of-jobs detail crawl. Source refresh defaults are unchanged. If provider limits and measured latency permit, existing GREENHOUSE_REFRESH_INTERVAL_MS, LEVER_REFRESH_INTERVAL_MS and ASHBY_REFRESH_INTERVAL_MS overrides can use 3600000 for hourly refresh. Do not apply that cadence to Jooble's finite allowance.

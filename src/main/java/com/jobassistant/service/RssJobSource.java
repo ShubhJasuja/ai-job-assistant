@@ -154,7 +154,7 @@ public class RssJobSource implements JobSource {
         return result;
     }
 
-    private Job toJob(Element item, String feedUrl, String configuredCompany) {
+    Job toJob(Element item, String feedUrl, String configuredCompany) {
         String title = childText(item, "title");
         if (title.isBlank()) return null;
         String link = childText(item, "link");
@@ -176,7 +176,7 @@ public class RssJobSource implements JobSource {
         String location = firstNonBlank(childText(item, "location"), capture(LOCATION, description));
         String sourceId = firstNonBlank(childText(item, "guid"), childText(item, "id"), link);
         if (sourceId.isBlank()) sourceId = title + "|" + company + "|" + childText(item, "pubDate");
-        String posted = firstNonBlank(childText(item, "pubDate"), childText(item, "published"), childText(item, "updated"));
+        String posted = firstNonBlank(childText(item, "pubDate"), childText(item, "published"));
         String updated = childText(item, "updated");
 
         Job job = Job.builder()
@@ -192,6 +192,8 @@ public class RssJobSource implements JobSource {
                 .postedDate(parseDate(posted))
                 .sourceUpdatedAt(parseTimestamp(updated))
                 .build();
+        JobPublication.apply(job,posted);
+        job.setSalaryDisplay(JobCompensation.description(description));
         skills.apply(job, List.of(), title, description);
         return job;
     }

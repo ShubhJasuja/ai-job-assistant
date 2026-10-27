@@ -33,6 +33,9 @@ public class JobDiscoveryResponse {
     private List<String> missingSkills;
     private String userState;
     private String salaryDisplay;
+    private java.time.Instant publishedAt;
+    private java.time.Instant sourceCreatedAt;
+    private String publicationBasis;
     private String experienceLevel;
     private LocalDateTime lastCheckedAt;
     private String applicationCapability;
@@ -41,6 +44,9 @@ public class JobDiscoveryResponse {
     public static JobDiscoveryResponse from(Job job, JobMatch match, String userState) {
         JobDiscoveryResponse response = new JobDiscoveryResponse();
         response.setId(job.getId());
+        response.setPublishedAt(job.getPublishedAt());
+        response.setSourceCreatedAt(job.getSourceCreatedAt());
+        response.setPublicationBasis(job.getPublicationBasis());
         response.setCountryCode(job.getCountryCode());response.setDescriptionSnippet(job.isDescriptionSnippet());
         var metadata=JobResponse.from(job);
         response.setProvenance(metadata.getProvenance());

@@ -28,6 +28,19 @@ import static org.junit.jupiter.api.Assertions.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 public class JobServiceTests {
+    @Test void precisePublicationSortsSameDayAndRollingWindowsExcludeCreationAndUnknownDates(){
+        var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);var company="Precise publication fixture";
+        Job newest=jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("precise-new").title("Newest").company(company).location("India").postedDate(now.atOffset(java.time.ZoneOffset.UTC).toLocalDate()).publishedAt(now.minusSeconds(600)).publicationBasis("PUBLISHED").salaryDisplay("₹15,000/month").build());
+        Job earlier=jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("precise-earlier").title("Earlier").company(company).location("India").postedDate(now.atOffset(java.time.ZoneOffset.UTC).toLocalDate()).publishedAt(now.minusSeconds(3600)).publicationBasis("PUBLISHED").build());
+        jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("precise-old").title("Over24").company(company).location("India").postedDate(now.minusSeconds(86401).atOffset(java.time.ZoneOffset.UTC).toLocalDate()).publishedAt(now.minusSeconds(86401)).publicationBasis("PUBLISHED").build());
+        jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("date-only").title("Date only").company(company).location("India").postedDate(java.time.LocalDate.now(java.time.ZoneOffset.UTC)).build());
+        jobRepository.saveAndFlush(Job.builder().source("lever").sourceJobId("creation").title("Creation").company(company).location("India").postedDate(java.time.LocalDate.now(java.time.ZoneOffset.UTC)).sourceCreatedAt(now).publicationBasis("CREATED").build());
+        jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("future").title("Future").company(company).location("India").postedDate(java.time.LocalDate.now(java.time.ZoneOffset.UTC)).publishedAt(now.plusSeconds(86400)).publicationBasis("PUBLISHED").build());
+        var recent=service.recentPage(null,company,"India",null,null,true,null,0,24,1);
+        assertEquals(List.of(newest.getId(),earlier.getId()),recent.items().stream().map(JobResponse::getId).toList());
+        assertEquals(now.minusSeconds(600),recent.items().getFirst().getPublishedAt());assertEquals("₹15,000/month",recent.items().getFirst().getSalaryDisplay());
+        assertEquals(4,service.recentPage(null,company,null,null,null,true,null,0,24,7).totalElements());
+    }
 
     @Autowired
     private JobRepository jobRepository;

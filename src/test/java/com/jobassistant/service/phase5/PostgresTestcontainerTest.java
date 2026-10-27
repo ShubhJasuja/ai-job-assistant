@@ -33,6 +33,14 @@ public class PostgresTestcontainerTest {
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.ProviderRequestBudget budgets;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.transaction.PlatformTransactionManager transactions;
 
+    @Test void precisePublicationAndPayRoundTripThroughPostgresAndPublicProjection(){
+        String fixture=java.util.UUID.randomUUID().toString();var instant=java.time.Instant.now().minusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        var job=jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source("manual").sourceJobId(fixture).title("Intern").company(fixture).location("Bengaluru, India").postedDate(instant.atOffset(java.time.ZoneOffset.UTC).toLocalDate()).publishedAt(instant).publicationBasis("PUBLISHED").salaryDisplay("₹15,000/month").build());
+        var stored=jobs.findById(job.getId()).orElseThrow();org.junit.jupiter.api.Assertions.assertEquals(instant,stored.getPublishedAt());
+        var page=jobService.recentPage(null,fixture,"India",null,null,true,null,0,24,1);org.junit.jupiter.api.Assertions.assertEquals(1,page.totalElements());
+        org.junit.jupiter.api.Assertions.assertEquals(instant,page.items().getFirst().getPublishedAt());org.junit.jupiter.api.Assertions.assertEquals("₹15,000/month",page.items().getFirst().getSalaryDisplay());
+    }
+
     @Test void providerBudgetAndSoftDeleteRestoreUseRealPostgresMigrations(){
         String fixture=java.util.UUID.randomUUID().toString();
         budgets.reserve(fixture,1);org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,()->budgets.reserve(fixture,1));

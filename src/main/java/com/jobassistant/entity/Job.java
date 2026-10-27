@@ -54,6 +54,7 @@ public class Job {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private List<JobOrigin> origins=new ArrayList<>();
     @Column(name="salary_display",length=1000) private String salaryDisplay;
+    @Transient @lombok.ToString.Exclude private boolean compensationChecked;
     @Column(name="experience_level",length=80) private String experienceLevel;
     @Column(name="last_checked_at") private LocalDateTime lastCheckedAt;
 
@@ -73,6 +74,12 @@ public class Job {
 
     @Column(name = "posted_date")
     private LocalDate postedDate;
+
+    /** Precise source publication only; never observation, update or creation time. */
+    private java.time.Instant publishedAt;
+    private java.time.Instant sourceCreatedAt;
+    @Builder.Default @Column(nullable=false,length=20)
+    private String publicationBasis = "DATE";
 
     @Column(name = "source_updated_at")
     private LocalDateTime sourceUpdatedAt;

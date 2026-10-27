@@ -25,6 +25,9 @@ public class GreenhouseJobSource implements JobSource {
     private final RestClient client = JobSourceHttpClient.create();
     private final ObjectMapper mapper;
     private final JobSourceHealthRegistry health;
+    private GreenhousePayEnrichment payEnrichment;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void configurePayEnrichment(GreenhousePayEnrichment enrichment){this.payEnrichment=enrichment;}
 
     public GreenhouseJobSource(JobSourceProperties properties, JobSkillNormalizer skills, ObjectMapper mapper) {
         this(properties,skills,mapper,new JobSourceHealthRegistry());
@@ -99,12 +102,13 @@ public class GreenhouseJobSource implements JobSource {
         if (!properties.getGreenhouseBoards().isEmpty() && successfulBoards == 0 && failedBoards > 0) {
             throw new IllegalStateException("No configured Greenhouse board could be fetched");
         }
+        if(payEnrichment!=null)payEnrichment.enrich(jobs);
         return new JobSourceFetchResult(jobs, complete && failedBoards == 0
                 && successfulBoards == properties.getGreenhouseBoards().size(),
                 !properties.getGreenhouseBoards().isEmpty(),completed);
     }
 
-    private Job toJob(JsonNode listing, String boardId, String company) {
+    Job toJob(JsonNode listing, String boardId, String company) {
         String title = text(listing, "title");
         String id = text(listing, "id");
         if (title.isBlank() || id.isBlank()) return null;
@@ -126,6 +130,9 @@ public class GreenhouseJobSource implements JobSource {
                 .postedDate(posted)
                 .sourceUpdatedAt(sourceUpdatedAt)
                 .build();
+        JobPublication.apply(job,text(listing,"first_published"));
+        job.setSalaryDisplay(JobCompensation.greenhouse(listing));
+        if(job.getSalaryDisplay()==null)job.setSalaryDisplay(JobCompensation.description(description));
         skills.apply(job, List.of(), title, description);
         return job;
     }

@@ -116,7 +116,7 @@ public class LeverJobSource implements JobSource {
                 !properties.getLeverSites().isEmpty());
     }
 
-    private Job toJob(JsonNode posting, String siteId, String company) {
+    Job toJob(JsonNode posting, String siteId, String company) {
         String id = text(posting, "id");
         String title = text(posting, "text");
         if (id.isBlank() || title.isBlank()) return null;
@@ -142,6 +142,10 @@ public class LeverJobSource implements JobSource {
                 .postedDate(createdAt > 0 ? Instant.ofEpochMilli(createdAt).atZone(java.time.ZoneOffset.UTC).toLocalDate() : null)
                 .sourceUpdatedAt(sourceUpdatedAt)
                 .build();
+        job.setPublicationBasis("CREATED");
+        if(createdAt>0){try{job.setSourceCreatedAt(Instant.ofEpochMilli(createdAt));}catch(RuntimeException invalid){job.setPostedDate(null);}}
+        job.setSalaryDisplay(JobCompensation.lever(posting));
+        if(job.getSalaryDisplay()==null)job.setSalaryDisplay(JobCompensation.description(description+"\n"+JobText.cleanHtml(text(posting,"additionalPlain"))+"\n"+JobText.cleanHtml(text(posting,"additional"))));
         skills.apply(job, List.of(), title, description);
         return job;
     }

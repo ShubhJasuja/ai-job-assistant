@@ -4,13 +4,14 @@ import {employerUrl} from './services/employer';
 import {workspaceAPI,WorkspaceItem} from './services/workspace';
 import BrandIcon from './BrandIcon';
 import './job-workspace.css';
+import {JobFreshness,JobPay,payLabel} from './job-metadata';
 
 const ResumeStudio=lazy(()=>import('./ResumeStudio'));
 const InterviewPractice=lazy(()=>import('./InterviewPractice'));
 export type JobPanel='role'|'resume'|'practice';
 type Props={job:Job;token:string|null;saved:boolean;initialPanel:JobPanel;onClose:()=>void;onSave:()=>void;onApply:()=>void;onRecord:()=>void;onSignIn:(panel:JobPanel)=>void;returnPrompt:ReactNode};
 function title(value?:string|null){return value?value.replace(/_/g,' ').toLowerCase().replace(/\b\w/g,letter=>letter.toUpperCase()):'Not provided';}
-function published(value?:string|null){if(!value)return 'Posting date not provided';const date=new Date(value);return Number.isNaN(date.getTime())?'Posting date not provided':`Posted ${date.toLocaleDateString(undefined,{month:'short',day:'numeric'})}`;}
+
 
 export default function JobWorkspace({job,token,saved,initialPanel,onClose,onSave,onApply,onRecord,onSignIn,returnPrompt}:Props){
   const [panel,setPanel]=useState<JobPanel>(initialPanel),[resumeMounted,setResumeMounted]=useState(initialPanel==='resume'),[practiceMounted,setPracticeMounted]=useState(initialPanel==='practice');
@@ -32,12 +33,12 @@ export default function JobWorkspace({job,token,saved,initialPanel,onClose,onSav
   function select(next:JobPanel){setPanel(next);if(next==='resume')setResumeMounted(true);if(next==='practice')setPracticeMounted(true);setNotice('');}
   const url=employerUrl(job),tracked=['TRACKED','APPLIED'].includes(job.userState||'');
   return <section className={`job-workspace job-panel-${panel}`} role="dialog" aria-modal="true" aria-labelledby="job-workspace-title">
-    <header className="job-workspace-header"><div className="job-workspace-identity"><span className="job-workspace-monogram" aria-hidden="true">{(job.company||'J').split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase()}</span><div><p>{job.company}</p><h2 id="job-workspace-title">{job.title}</h2><span>{job.location||'Location not provided'} · {published(job.postedDate)}</span></div></div><button ref={closeButton} className="job-workspace-close" aria-label="Close job details" onClick={onClose}>×</button></header>
+    <header className="job-workspace-header"><div className="job-workspace-identity"><span className="job-workspace-monogram" aria-hidden="true">{(job.company||'J').split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase()}</span><div><p>{job.company}</p><h2 id="job-workspace-title">{job.title}</h2><span>{job.location||'Location not provided'} · {<JobFreshness job={job}/>}</span></div></div><button ref={closeButton} className="job-workspace-close" aria-label="Close job details" onClick={onClose}>×</button></header>
     <div className="job-workspace-tabs" role="group" aria-label="Job tools">{([['role','About the role'],['resume','Resume'],['practice','Practice']] as const).map(([value,label])=><button key={value} aria-pressed={panel===value} onClick={()=>select(value)}>{label}</button>)}</div>
     <div className="job-workspace-body">
       {notice&&<p role="status" className="workspace-alert">{notice}</p>}
       <div hidden={panel!=='role'} className="job-overview-content">
-        <dl className="job-facts"><div><dt>Salary</dt><dd>{job.salaryDisplay||'Not provided'}</dd></div><div><dt>Experience</dt><dd>{title(job.experienceLevel)}</dd></div><div><dt>Job type</dt><dd>{title(job.employmentType)}</dd></div><div><dt>Workplace</dt><dd>{title(job.remoteStatus)}</dd></div></dl>
+        <dl className="job-facts"><div><dt>{payLabel(job)}</dt><dd><JobPay job={job}/></dd></div><div><dt>Experience</dt><dd>{title(job.experienceLevel)}</dd></div><div><dt>Job type</dt><dd>{title(job.employmentType)}</dd></div><div><dt>Workplace</dt><dd>{title(job.remoteStatus)}</dd></div></dl>
         {!!job.skills?.length&&<section className="job-context-section"><h3>Skills in the description</h3><div className="job-requirement-chips">{job.skills.map(skill=><span key={skill}>{skill}</span>)}</div></section>}
         <section className="job-context-section"><h3>Before you apply <small>Optional</small></h3><div className="job-task-options"><button onClick={()=>select('resume')}><BrandIcon name="Resumes"/><span><strong>Tailor my resume</strong><small>Use this role's description and keep your facts intact</small></span><b aria-hidden="true">↗</b></button><button onClick={()=>select('practice')}><BrandIcon name="Interview prep"/><span><strong>Practise for this role</strong><small>Build and save answers with the job beside you</small></span><b aria-hidden="true">↗</b></button></div></section>
         <section className="job-context-section"><h3>About the role</h3>{job.descriptionSnippet&&<p className="source-warning">This is a search snippet. Open the original listing for complete requirements.</p>}<div className="job-workspace-description">{(job.description||'The employer did not provide a description.').split(/\n\s*\n/).map((paragraph,index)=><p key={index}>{paragraph}</p>)}</div></section>

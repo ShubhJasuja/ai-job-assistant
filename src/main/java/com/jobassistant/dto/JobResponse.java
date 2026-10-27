@@ -31,6 +31,9 @@ public class JobResponse {
     private java.time.LocalDateTime updatedAt;
     private List<String> skills;
     private String salaryDisplay;
+    private java.time.Instant publishedAt;
+    private java.time.Instant sourceCreatedAt;
+    private String publicationBasis;
     private String experienceLevel;
     private java.time.LocalDateTime lastCheckedAt;
     private String applicationCapability;
@@ -40,6 +43,9 @@ public class JobResponse {
     public static JobResponse from(Job job) {
         JobResponse dto = new JobResponse();
         dto.setId(job.getId());
+        dto.setPublishedAt(job.getPublishedAt());
+        dto.setSourceCreatedAt(job.getSourceCreatedAt());
+        dto.setPublicationBasis(job.getPublicationBasis());
         dto.setCountryCode(job.getCountryCode());dto.setDescriptionSnippet(job.isDescriptionSnippet());
         dto.setProvenance(job.getOrigins().stream().map(o->new Origin(o.getSource(),o.getSourceJobId(),o.getApplicationUrl(),o.isAvailable(),o.isAuthoritative(),o.getFirstSeenAt(),o.getLastSeenAt())).toList());
         dto.setSalaryDisplay(job.getSalaryDisplay());

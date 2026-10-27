@@ -101,12 +101,18 @@ public class JobSourceIngestionWriter {
         existing.setRemoteStatus(incoming.getRemoteStatus());
         existing.setEmploymentType(incoming.getEmploymentType());
         existing.setCountryCode(incoming.getCountryCode());existing.setDescriptionSnippet(incoming.isDescriptionSnippet());
-        existing.setSalaryDisplay(incoming.getSalaryDisplay());
+        if(!"greenhouse".equals(incoming.getSource())||incoming.isCompensationChecked()||incoming.getSalaryDisplay()!=null
+                ||!java.util.Objects.equals(existing.getSourceUpdatedAt(),incoming.getSourceUpdatedAt())
+                ||java.util.Objects.equals(existing.getSalaryDisplay(),JobCompensation.description(existing.getDescription())))
+            existing.setSalaryDisplay(incoming.getSalaryDisplay());
         existing.setExperienceLevel(incoming.getExperienceLevel());
         existing.setLastCheckedAt(observedAt);
         existing.setDescription(incoming.getDescription());
         existing.setApplicationUrl(incoming.getApplicationUrl());
         existing.setPostedDate(incoming.getPostedDate());
+        existing.setPublishedAt(incoming.getPublishedAt());
+        existing.setSourceCreatedAt(incoming.getSourceCreatedAt());
+        existing.setPublicationBasis(incoming.getPublicationBasis());
         existing.setSourceUpdatedAt(incoming.getSourceUpdatedAt());
         existing.setLastSeenAt(observedAt);
         existing.setIsActive(true);
@@ -123,7 +129,8 @@ public class JobSourceIngestionWriter {
         }
     }
     private boolean changed(Job a,Job b) {
-        return !java.util.Objects.equals(a.getTitle(),b.getTitle())||!java.util.Objects.equals(a.getCompany(),b.getCompany())
+        return !java.util.Objects.equals(a.getPublishedAt(),b.getPublishedAt())||!java.util.Objects.equals(a.getSourceCreatedAt(),b.getSourceCreatedAt())||!java.util.Objects.equals(a.getPublicationBasis(),b.getPublicationBasis())
+            ||!java.util.Objects.equals(a.getTitle(),b.getTitle())||!java.util.Objects.equals(a.getCompany(),b.getCompany())
             ||!java.util.Objects.equals(a.getLocation(),b.getLocation())||a.getRemoteStatus()!=b.getRemoteStatus()
             ||!java.util.Objects.equals(a.getEmploymentType(),b.getEmploymentType())||!java.util.Objects.equals(a.getDescription(),b.getDescription())
             ||!java.util.Objects.equals(a.getApplicationUrl(),b.getApplicationUrl())||!java.util.Objects.equals(a.getPostedDate(),b.getPostedDate())

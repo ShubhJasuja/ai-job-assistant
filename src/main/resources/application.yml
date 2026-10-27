@@ -67,6 +67,7 @@ matching:
 # comma-separated list of "board-slug=Company Name" values in GREENHOUSE_BOARDS.
 # Lever/RSS connectors remain opt-in; RSS values use "https://feed-url|Company Name".
 job-sources:
+  greenhouse-pay-requests-per-refresh: ${GREENHOUSE_PAY_REQUESTS_PER_REFRESH:12}
   greenhouse-boards: ${GREENHOUSE_BOARDS:stripe=Stripe,anthropic=Anthropic,datadog=Datadog,cloudflare=Cloudflare,mongodb=MongoDB,razorpaysoftwareprivatelimited=Razorpay,tide=Tide,groww=Groww}
   lever-sites: ${LEVER_SITES:meesho=Meesho,cred=CRED,paytm=Paytm}
   rss-feeds: ${RSS_FEEDS:}

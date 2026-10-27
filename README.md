@@ -8,6 +8,8 @@ Candidates manually track applications against unstructured descriptions; matchi
 
 ## Current Product Status
 
+Discovery now preserves precise source publication times, separates creation/update/check dates, and surfaces disclosed pay in cards and job details. See [publication and compensation contracts](JOB_METADATA.md) for provider support, conservative description extraction, bounded Greenhouse enrichment, date-window semantics and limitations.
+
 See [the feature comparison and interface audit](FEATURE_COMPARISON.md) for the working, partial and missing candidate journeys compared with the public reference product. The report distinguishes implemented functionality from planned features and documents the current interface simplification.
 
 The default candidate flow is now job-centred: open a role, optionally tailor a resume or practise in the same panel, then Apply directly on the employer website. Record the actual outcome in Applications without stepping through internal preparation phases. [Job workspace](JOB_WORKSPACE.md) documents editing, persistence, tracking and remaining limits. The standalone resume library keeps its four-panel workflow. Home is shared by visitors and signed-in accounts. The newest PROJECT_REVIEW.md entry supersedes historical feature descriptions below.

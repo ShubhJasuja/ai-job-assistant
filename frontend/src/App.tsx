@@ -23,6 +23,8 @@ import './workflow.css';
 import SourceStatus from './SourceStatus';
 import EmployerHandoff, {useEmployerHandoff} from './EmployerHandoff';
 import {employerUrl} from './services/employer';
+import {JobFreshness,JobPay} from './job-metadata';
+import './job-metadata.css';
 
 type View = WorkspaceView | 'Discover jobs' | 'Saved jobs';
 type SuggestionField = JobSuggestionField;
@@ -948,15 +950,16 @@ export default function App() {
                         <div className="job-main">
                           <div className="job-title-row">
                             <button className="job-title" onClick={() => openJob(job)}>{job.title || 'Opportunity'}</button>
-                            <span className="job-posted">{formatDate(job.postedDate)}</span>
+                            <span className="job-posted">{<JobFreshness job={job}/>}</span>
                           </div>
                           <div className="job-company">{job.company || 'Company'} <span>·</span> {job.location || job.remoteStatus || 'Location flexible'}</div>
+                          <JobPay job={job}/>
                           <div className="job-tags">
                             {job.employmentType && <span className="job-tag">{job.employmentType}</span>}
                             {job.remoteStatus && <span className="job-tag tag-green">{job.remoteStatus.replace(/_/g, ' ')}</span>}
                             {job.source && <span className="job-tag tag-muted">via {[...new Set([job.source,...(job.provenance||[]).map(p=>p.source)])].join(' · ')}</span>}
                             {(job.isActive===false||job.applicationCapability==='UNAVAILABLE')&&<span className="job-tag tag-muted">Applications unavailable</span>}
-                            {job.salaryDisplay&&<span className="job-tag">{job.salaryDisplay}</span>}
+
                             <small className="job-checked">Last checked: {(job.lastCheckedAt||job.lastSeenAt)?new Date((job.lastCheckedAt||job.lastSeenAt)!).toLocaleDateString():'Not recorded'}{job.lastSeenAt && Date.now()-new Date(job.lastSeenAt).getTime()>7*86400000?' · Availability needs a fresh check':''}</small>
                             {job.skills?.slice(0, 3).map((skill) => <span className="job-tag" key={skill}>{skill}</span>)}
                           </div>

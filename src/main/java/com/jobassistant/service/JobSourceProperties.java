@@ -16,6 +16,9 @@ public class JobSourceProperties {
     private java.util.Map<String,Long> sourceIntervalsMs = new java.util.HashMap<>();
     private long refreshIntervalMs = 21_600_000;
     private boolean scheduleEnabled=true;
+    private int greenhousePayRequestsPerRefresh=12;
+    public int getGreenhousePayRequestsPerRefresh(){return greenhousePayRequestsPerRefresh;}
+    public void setGreenhousePayRequestsPerRefresh(int value){greenhousePayRequestsPerRefresh=value;}
     public boolean isScheduleEnabled(){return scheduleEnabled;}
     public void setScheduleEnabled(boolean enabled){scheduleEnabled=enabled;}
 

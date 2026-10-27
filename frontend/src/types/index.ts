@@ -10,6 +10,9 @@ export interface Job {
   description: string;
   source?: string | null;
   postedDate?: string | null;
+  publishedAt?:string|null;
+  sourceCreatedAt?:string|null;
+  publicationBasis?:string|null;
   sourceUpdatedAt?: string | null;
   lastSeenAt?: string | null;
   ingestedAt?: string | null;

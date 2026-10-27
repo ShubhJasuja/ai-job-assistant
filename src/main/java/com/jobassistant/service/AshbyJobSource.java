@@ -37,8 +37,9 @@ public class AshbyJobSource implements JobSource {
                     Job job=Job.builder().source("ashby").sourceJobId(board+":"+listing.path("id").asText()).company(company).title(listing.path("title").asText()).location(location)
                         .description(description).countryCode(JobLocations.countryOf(listing.path("address").path("postalAddress").path("addressCountry").asText(""),location)).applicationUrl(listing.path("applyUrl").asText(listing.path("jobUrl").asText("")))
                         .remoteStatus(JobText.remoteStatus(listing.path("workplaceType").asText()+" "+location))
-                        .employmentType(employment(listing.path("employmentType").asText())).salaryDisplay(salary(listing)).build();
-                    try{job.setPostedDate(OffsetDateTime.parse(listing.path("publishedAt").asText()).toLocalDate());}catch(RuntimeException ignored){}
+                        .employmentType(employment(listing.path("employmentType").asText())).salaryDisplay(JobCompensation.ashby(listing)).build();
+                    JobPublication.apply(job,listing.path("publishedAt").asText());
+                    if(job.getSalaryDisplay()==null)job.setSalaryDisplay(JobCompensation.description(description));
                     skills.apply(job,List.of(),job.getTitle(),description);jobs.add(job);
                 }
                 if(valid){completed.add(board);health.recordSuccess("ashby:"+board);}else health.recordIncomplete("ashby:"+board);
