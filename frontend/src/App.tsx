@@ -10,6 +10,8 @@ import { workspaceAPI } from './services/workspace';
 import './workspace.css';
 import './resume-studio.css';
 const ResumeStudio = lazy(() => import('./ResumeStudio'));
+const JobWorkspace = lazy(() => import('./JobWorkspace'));
+import type {JobPanel} from './JobWorkspace';
 const ApplicationPreparation=lazy(()=>import('./ApplicationPreparation'));
 const Landing = lazy(() => import('./Landing'));
 import BrandIcon from './BrandIcon';
@@ -76,14 +78,15 @@ export default function App() {
   function setView(next: View) {
     if (!localStorage.getItem('jwt_token') && !['Overview', 'Discover jobs', 'Saved jobs'].includes(next)) { setRequestedView(next); setRegisterMode(false); setAuthOpen(true); return; }
     const event = new Event('pathwise:navigate', { cancelable: true });
-    if (window.dispatchEvent(event)) { setPreparationJobId(null); setLanding(next === 'Overview'); changeView(next); const hash=next==='Overview'?'Home':encodeURIComponent(next); if(window.location.hash !== `#${hash}`) window.history.pushState(null, '', `#${hash}`); window.scrollTo({top:0,behavior:'instant'}); }
+    if (window.dispatchEvent(event)) { setSelectedJob(null); setPreparationJobId(null); setLanding(next === 'Overview'); changeView(next); const hash=next==='Overview'?'Home':encodeURIComponent(next); if(window.location.hash !== `#${hash}`) window.history.pushState(null, '', `#${hash}`); window.scrollTo({top:0,behavior:'instant'}); }
   }
   useEffect(() => {
     const restoreRoute = () => {
       let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
-      if (['overview','home','product','how-it-works'].includes(route.toLowerCase()) || !route) { if (window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) setLanding(true); else window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
+      if (['overview','home','product','how-it-works'].includes(route.toLowerCase()) || !route) { if (window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) {setSelectedJob(null);setLanding(true);} else window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
       const next = navigation.find(n=>n.label.toLowerCase()===route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs';
       if (!window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) { window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
+      setSelectedJob(null);
       if (!localStorage.getItem('jwt_token') && !['Overview','Discover jobs','Saved jobs'].includes(next)) { setRequestedView(next);setAuthOpen(true);return; }
       changeView(next);
       setLanding(false);
@@ -162,6 +165,12 @@ export default function App() {
   });
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [jobPanel,setJobPanel]=useState<JobPanel>('role');
+  const jobAuthIntent=useRef(false);
+  const closeAuth=useCallback(()=>{setAuthOpen(false);if(!jobAuthIntent.current){setSelectedJob(null);setPendingState(null);}},[]);
+  const selectedJobId=selectedJob?.id;
+  const closeSelectedJob=useCallback(()=>{if(window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true})))setSelectedJob(null);},[]);
+  function openJob(job:Job){setJobPanel('role');setSelectedJob(job);}
 
   useEffect(() => {
     if (localStorage.getItem('jwt_token')) return;
@@ -171,16 +180,14 @@ export default function App() {
   },[]);
 
   useEffect(() => {
-    if (!authOpen && !manualJobOpen && !selectedJob) return;
+    if (!authOpen && !manualJobOpen && !selectedJobId) return;
     const previous = document.activeElement as HTMLElement | null;
-    const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
-    const dialog = dialogs[dialogs.length - 1];
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const controls = () => Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') || []);
+    const controls = () => {const dialogs=document.querySelectorAll<HTMLElement>('[role="dialog"]');return Array.from(dialogs[dialogs.length-1]?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary')||[]).filter(node=>node.getClientRects().length>0);};
     controls()[0]?.focus();
     const keydown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') { setAuthOpen(false); setManualJobOpen(false); setSelectedJob(null); }
+      if (event.key === 'Escape') { if(authOpen)closeAuth();else if(manualJobOpen)setManualJobOpen(false);else closeSelectedJob(); }
       if (event.key !== 'Tab') return;
       const nodes = controls(); const first = nodes[0]; const last = nodes[nodes.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -188,7 +195,7 @@ export default function App() {
     };
     document.addEventListener('keydown', keydown);
     return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', keydown); previous?.focus(); };
-  }, [authOpen, manualJobOpen, selectedJob]);
+  }, [authOpen, manualJobOpen, selectedJobId,closeSelectedJob,closeAuth]);
   const [registerMode, setRegisterMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -403,6 +410,7 @@ export default function App() {
   const companiesCount = new Set(jobs.map((job) => job.company).filter(Boolean)).size;
 
   function updateLocalJobState(job: Job, state: JobUserState) {
+    setSelectedJob(current=>current?.id===job.id?{...current,userState:state}:current);
     setJobs((current) => {
       const updatedJobs = current.map((item) => item.id === job.id ? { ...item, userState: state } : item);
       jobsRef.current = updatedJobs;
@@ -489,7 +497,8 @@ export default function App() {
       setAuthOpen(false);
       setPassword('');
       setToast(registerMode ? 'Your workspace is ready. Complete your profile to improve matches.' : 'Welcome back');
-      if(pendingPreparationJobId!==null){setView('Applications');setPreparationJobId(pendingPreparationJobId);setPendingPreparationJobId(null);}else setView(requestedView || 'Overview'); setRequestedView(null);
+      if(jobAuthIntent.current){jobAuthIntent.current=false;}
+      else if(pendingPreparationJobId!==null){setView('Applications');setPreparationJobId(pendingPreparationJobId);setPendingPreparationJobId(null);}else setView(requestedView || 'Overview'); setRequestedView(null);
       if (selectedJob && pendingState) {
         const job = selectedJob;
         const state = pendingState;
@@ -503,14 +512,6 @@ export default function App() {
           setToast(getErrorMessage(error));
         }
         setSelectedJob(null);
-      } else if (selectedJob) {
-        try {
-          await applicationsAPI.create(selectedJob.id);
-          await loadApplications();
-          setToast('Job added to your application tracker');
-        } catch (error) {
-          setToast(getErrorMessage(error));
-        }
       }
     } catch (error) {
       setAuthError(getErrorMessage(error));
@@ -520,6 +521,7 @@ export default function App() {
   }
 
   function openAuth() {
+    jobAuthIntent.current=false;
     setSelectedJob(null);
     setPendingState(null);
     setAuthError('');
@@ -945,7 +947,7 @@ export default function App() {
                         <div className={`company-mark company-${index % 5}`}>{initials(job.company)}</div>
                         <div className="job-main">
                           <div className="job-title-row">
-                            <button className="job-title" onClick={() => setSelectedJob(job)}>{job.title || 'Opportunity'}</button>
+                            <button className="job-title" onClick={() => openJob(job)}>{job.title || 'Opportunity'}</button>
                             <span className="job-posted">{formatDate(job.postedDate)}</span>
                           </div>
                           <div className="job-company">{job.company || 'Company'} <span>·</span> {job.location || job.remoteStatus || 'Location flexible'}</div>
@@ -979,7 +981,7 @@ export default function App() {
                             {savedIds.includes(job.id) ? '♥' : '♡'}
                           </button>
                           {employerUrl(job) && <a className="primary-button job-apply-button" aria-label={job.source==='jooble'?'Open original listing ↗':'Apply on employer site ↗'} href={employerUrl(job)} target="_blank" rel="noopener noreferrer" onClick={()=>employerOpened(job)}>{job.source==='jooble'?'Open listing ↗':'Apply ↗'}</a>}
-                          <button className="view-job-button" onClick={() => setSelectedJob(job)}>View role <span>↗</span></button>
+                          <button className="view-job-button" onClick={() => openJob(job)}>View role <span>↗</span></button>
                         </div>
                       </article>
                     ))}
@@ -1006,41 +1008,8 @@ export default function App() {
       </div>}
 
       <AnimatePresence>{selectedJob && !authOpen && (
-        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop job-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedJob(null); }}>
-          <section className="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-            <button className="modal-close" aria-label="Close job details" onClick={() => setSelectedJob(null)}>×</button>
-            <div className="detail-company-mark">{initials(selectedJob.company)}</div>
-            <div className="section-kicker">AN OPPORTUNITY TO EXPLORE</div>
-            <h2 id="detail-title">{selectedJob.title || 'Opportunity'}</h2>
-            <p className="detail-subtitle">{selectedJob.company || 'Company'} <span>·</span> {selectedJob.location || selectedJob.remoteStatus || 'Location flexible'}</p>
-            <div className="job-tags detail-tags">
-              {selectedJob.employmentType && <span className="job-tag">{selectedJob.employmentType}</span>}
-              {selectedJob.remoteStatus && <span className="job-tag tag-green">{selectedJob.remoteStatus.replace(/_/g, ' ')}</span>}
-              <span className="job-tag tag-muted">{formatDate(selectedJob.postedDate)}</span>
-            </div>
-            {selectedJob.matchScore !== undefined && selectedJob.matchScore !== null && (
-              <section className="detail-match">
-                <strong>{selectedJob.matchScore}/100 evidence fit</strong>
-                <p>{selectedJob.explanation || 'Your profile has not been matched against this role yet.'}</p>
-                {Boolean(selectedJob.matchedSkills?.length) && <div><b>Matched skills:</b> {selectedJob.matchedSkills?.join(', ')}</div>}
-                {Boolean(selectedJob.missingSkills?.length) && <div><b>Potential gaps:</b> {selectedJob.missingSkills?.join(', ')}</div>}
-              </section>
-            )}
-            {!!selectedJob.provenance?.length&&<details className="source-provenance"><summary>Source provenance and availability</summary>{selectedJob.provenance.map(origin=><p key={`${origin.source}:${origin.sourceJobId}`}>{origin.source} · {origin.available?'Present in source':'No longer present in source'}{origin.authoritative?' · employer feed':''}<br/><small>Last observed: {origin.lastSeenAt?new Date(origin.lastSeenAt).toLocaleString():'Not recorded'}</small></p>)}</details>}
-            <p className="field-help">Last checked by Pathwise: {(selectedJob.lastCheckedAt||selectedJob.lastSeenAt) ? new Date((selectedJob.lastCheckedAt||selectedJob.lastSeenAt)!).toLocaleString() : 'Not yet confirmed'} · An older posting can still be open.</p>
-            {selectedJob.descriptionSnippet&&<p className="source-warning">Search snippet from {selectedJob.source}. Open the original listing for complete requirements. Provider updates are not verified publication dates.</p>}
-            <div className="detail-description">{selectedJob.description || 'No additional description was provided for this opportunity.'}</div>
-            <div className="detail-actions">
-              {employerUrl(selectedJob) && <a className="primary-button" href={employerUrl(selectedJob)} target="_blank" rel="noopener noreferrer" onClick={()=>employerOpened(selectedJob)}>{selectedJob.source==='jooble'?'Open original Jooble listing ↗':'Apply on employer site ↗'}</a>}
-              <button className="secondary-button" onClick={() => prepareApplication(selectedJob.id)}>Prepare application</button>
-              <button className="secondary-button" onClick={()=>{setTargetJob(selectedJob);setSelectedJob(null);setView('Resumes');}}>Tailor resume</button>
-              <button className="secondary-button" onClick={() => void updateJobState(selectedJob, 'APPLIED')}>Mark as applied <span>→</span></button>
-              <button className={`secondary-button ${savedIds.includes(selectedJob.id) ? 'saved-secondary' : ''}`} onClick={() => toggleSaved(selectedJob)}>{savedIds.includes(selectedJob.id) ? '♥ Saved' : '♡ Save role'}</button>
-
-            </div>
-            {!authOpen && returnPrompt}
-            <p className="detail-note">Marking this as applied updates your tracker only. It does not submit an application to the employer.</p>
-          </section>
+        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop job-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSelectedJob(); }}>
+          <Suspense fallback={<p role="status" className="job-loading">Loading job tools…</p>}><JobWorkspace key={selectedJob.id} job={selectedJob} token={token} saved={savedIds.includes(selectedJob.id)} initialPanel={jobPanel} onClose={closeSelectedJob} onSave={()=>toggleSaved(selectedJob)} onApply={()=>employerOpened(selectedJob)} onRecord={()=>void updateJobState(selectedJob,'APPLIED')} onSignIn={panel=>{setJobPanel(panel);jobAuthIntent.current=true;setPendingState(null);setAuthError('');setRegisterMode(false);setAuthOpen(true);}} returnPrompt={returnPrompt}/></Suspense>
         </motion.div>
       )}</AnimatePresence>
 
@@ -1075,13 +1044,13 @@ export default function App() {
       )}</AnimatePresence>
 
       <AnimatePresence>{authOpen && (
-        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+        <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.18}} className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAuth(); }}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-            <button className="modal-close" aria-label="Close sign in" onClick={() => setAuthOpen(false)}>×</button>
+            <button className="modal-close" aria-label="Close sign in" onClick={closeAuth}>×</button>
             <span className="brand-mark auth-mark"><span /></span>
             <div className="section-kicker">{registerMode ? 'START YOUR NEXT CHAPTER' : 'GOOD TO HAVE YOU BACK'}</div>
             <h2 id="auth-title">{registerMode ? 'Create your space' : 'Welcome back'}</h2>
-            <p>{selectedJob && pendingState ? `Sign in to update your status for ${selectedJob.title}.` : selectedJob ? `Sign in to add ${selectedJob.title} to your tracker.` : 'Sign in to keep your search and applications together.'}</p>
+            <p>{selectedJob && pendingState ? `Sign in to update your status for ${selectedJob.title}.` : selectedJob ? `Sign in to use your private tools for ${selectedJob.title}.` : 'Sign in to keep your search and applications together.'}</p>
             <form className="auth-form" onSubmit={(event) => void submitApplication(event)}>
               {registerMode && <><label>Full name<input required maxLength={120} autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} /></label><label>Target role<input required maxLength={255} placeholder="e.g. Backend engineer" value={preferredRole} onChange={e=>setPreferredRole(e.target.value)} /></label><label>Preferred location<input required maxLength={255} autoComplete="address-level2" placeholder="e.g. Bengaluru or Remote" value={homeLocation} onChange={e=>setHomeLocation(e.target.value)} /></label></>}
               <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>

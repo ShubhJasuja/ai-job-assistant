@@ -31,6 +31,13 @@ public class ApplicationController {
     private final com.jobassistant.service.ApplicationReportingService reporting;
 
     public record SubmissionReport(@jakarta.validation.constraints.NotNull Long jobId, boolean confirmed) {}
+    public record TrackingUpdate(@jakarta.validation.constraints.NotNull com.jobassistant.enums.ApplicationStatus status, boolean confirmed) {}
+
+    @PatchMapping("/{appId}/tracking-status")
+    public ResponseEntity<ApplicationResponse> trackingStatus(@PathVariable Long appId,@jakarta.validation.Valid @RequestBody TrackingUpdate request) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(reporting.recordStage(appId,request.status(),request.confirmed()));
+    }
 
     @PostMapping("/report-applied")
     public ResponseEntity<ApplicationResponse> reportApplied(@jakarta.validation.Valid @RequestBody SubmissionReport request) {

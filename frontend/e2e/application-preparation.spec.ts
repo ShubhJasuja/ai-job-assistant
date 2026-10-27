@@ -1,5 +1,4 @@
 import {test,expect} from '@playwright/test';
-import {openDiscoveryFilters} from './discovery-controls';
 import {randomUUID} from 'node:crypto';
 import {adminHeaders} from './admin-fixture';
 import {validatePackage} from '../../extension/package.js';
@@ -14,13 +13,10 @@ test('reviewed employer handoff preserves exact materials and never claims submi
   const created=await request.post(`${api}/jobs`,{headers:adminHeaders(),data:{title:`Finance analyst ${suffix}`,company:`Fixture ${suffix}`,location:'Hyderabad, India',sourceJobId:suffix,description:'Invoice reconciliation and financial reporting.',applicationUrl:'https://example.com/careers/finance'}});
   expect(created.ok()).toBeTruthy();const job=await created.json();
   try{
-    await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);await page.goto('/#Discover%20jobs');
-    await openDiscoveryFilters(page);await page.getByRole('combobox',{name:'Filter by company'}).fill(`Fixture ${suffix}`);
-    await page.getByRole('combobox',{name:'Filter by company'}).press('Escape');
-    await page.getByRole('button',{name:job.title,exact:true}).click();
-    await page.getByRole('button',{name:'Prepare application',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Your application, reviewed.'})).toBeVisible();
-    await page.getByRole('button',{name:'Continue to details →'}).click();
+    const seed=await request.post(`${api}/application-assistance/drafts`,{headers,data:{jobId:job.id,name:'Asha Example',email:`prepare-${suffix}@example.test`,phone:'',details:{},answers:{},format:'TEXT',resumeId:resume.id}});expect(seed.ok()).toBeTruthy();
+    await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);await page.goto('/#Applications');
+    await page.locator('.tracker-row').filter({hasText:job.title}).click();await page.getByText('Saved materials and automation history',{exact:true}).click();await page.getByRole('button',{name:'View saved application materials'}).click();
+    await page.getByRole('button',{name:'← Edit application'}).click();
     await page.getByRole('button',{name:'Add screening answer'}).click();
     await page.getByLabel('Question or topic').fill('Work authorization');await page.getByLabel('Your answer',{exact:true}).fill('I will confirm directly with the employer.');
     await page.getByRole('button',{name:'Continue to documents →'}).click();
@@ -38,7 +34,7 @@ test('reviewed employer handoff preserves exact materials and never claims submi
     await expect(page.getByRole('heading',{name:'Your next step needs you'})).toBeVisible();await expect(page.getByRole('status')).toContainText('Submission has not been confirmed');
     await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:'../target/application-handoff-mobile.png',fullPage:true});
-    await page.reload();await page.locator('.kanban-card:visible, .tracker-row:visible').first().click();await page.getByRole('button',{name:'Prepare reviewed application'}).first().click();
+    await page.reload();await page.locator('.kanban-card:visible, .tracker-row:visible').first().click();await page.getByText('Saved materials and automation history',{exact:true}).click();await page.getByRole('button',{name:'View saved application materials'}).click();
     await expect(page.getByRole('heading',{name:'Your next step needs you'})).toBeVisible();
     const drafts=await request.get(`${api}/application-assistance/drafts`,{headers});const saved=(await drafts.json())[0];expect(saved.review.resume.preview).toBe(original);expect(saved.status).toBe('USER_ACTION_REQUIRED');expect(saved.receipt).toBeNull();
     const applications=await request.get(`${api}/applications`,{headers});expect((await applications.json())[0].status).not.toBe('APPLIED');

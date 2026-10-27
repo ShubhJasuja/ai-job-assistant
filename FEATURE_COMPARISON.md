@@ -41,7 +41,7 @@ Sources for the reference feature categories: [discovery](https://useastra.in/gu
 4. Large dark page-title panels consumed space across routine editor and research pages, obscuring each screen's useful content.
 5. Saved searches, cover letters, settings and interview preparation appeared as an undifferentiated list rather than related tasks.
 6. Selected criteria became hard to understand when the advanced panel was hidden.
-7. Resume and application preparation still include advanced controls and package handoff steps that require separate functional simplification. Visual cleanup does not resolve those workflows by itself.
+7. The former job drawer sent users into separate resume and preparation routes. The 2026-10-28 job workspace now keeps role details, actual resume editing/tailoring and role-scoped practice together. Its optional tools do not block direct Apply. The separate resume library remains available; structured templates and connected autofill are still outstanding.
 
 ## Interface direction and current cleanup
 

@@ -15,6 +15,9 @@ type Props = {
   token: string | null;
   signIn: () => void;
   initialDescription: string;
+  embedded?: boolean;
+  suggestedTitle?:string;
+  onStateChange?: (state:{dirty:boolean;busy:boolean})=>void;
 };
 type Capabilities = { aiAvailable: boolean; pdfAvailable?: boolean; provider: string; model: string };
 function message(e: unknown) {
@@ -43,6 +46,9 @@ function ResumeEditor({
   signIn,
   initialDescription,
   account,
+  embedded=false,
+  suggestedTitle,
+  onStateChange,
 }: Props & { account: string }) {
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -75,6 +81,7 @@ function ResumeEditor({
   const [contextDirty, setContextDirty] = useState(false);
   const [method, setMethod] = useState<"LOCAL" | "AI">("LOCAL");
   const [consent, setConsent] = useState(false);
+  const [contextOpen,setContextOpen]=useState(true);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(true);
@@ -87,6 +94,7 @@ function ResumeEditor({
   useEffect(() => () => { if(pdfPreview) URL.revokeObjectURL(pdfPreview); }, [pdfPreview]);
   useEffect(() => {setPdfPreview("");},[draft?.id,draft?.revision,draftDirty]);
   const dirty = baseDirty || draftDirty || contextDirty;
+  useEffect(()=>{onStateChange?.({dirty,busy:!!busy});},[dirty,busy,onStateChange]);
   const originalSnapshot = draft?.originalContent ?? base?.content ?? "";
 
   useEffect(() => {
@@ -101,6 +109,7 @@ function ResumeEditor({
         if (active) {
           setOriginals(r);
           setVersions(v.filter((i) => i.kind === "RESUME_VERSION"));
+          if(embedded&&r.length===1)chooseOriginal(r[0]);
         }
       })
       .catch((e) => {
@@ -120,8 +129,11 @@ function ResumeEditor({
     return () => {
       active = false;
     };
-  }, [token]);
+  // The account-keyed editor remounts when its identity changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token,embedded]);
   useEffect(() => {
+    if(embedded)return;
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty || lock.current) {
         e.preventDefault();
@@ -141,7 +153,7 @@ function ResumeEditor({
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("pathwise:navigate", navigate);
     };
-  }, [dirty]);
+  }, [dirty,embedded]);
   function canLeave() {
     return (
       !lock.current &&
@@ -167,13 +179,14 @@ function ResumeEditor({
     if (!canLeave()) return;
     setBase(r);
     setFormat(r?.format || "TEXT"); setSourceText(r?.latexSource || "");
-    setStep(0);
+    setStep(embedded?1:0);
+    setContextOpen(true);
     setBaseTitle(r.title);
     setBaseText(r.content || "");
     setBaseDirty(false);
     setDraft(null);
     setDraftText("");
-    setDraftTitle(`${r.title.slice(0, 235)} — tailored`);
+    setDraftTitle(embedded&&suggestedTitle?suggestedTitle.slice(0,255):`${r.title.slice(0, 235)} — tailored`);
     setDraftDirty(false);
     setContextDirty(false);
     setExplanation("");
@@ -189,6 +202,7 @@ function ResumeEditor({
     setBaseText(r?.content || "");
     setBaseDirty(false);
     setStep(2);
+    if(embedded)setContextOpen(false);
     setDraft(v);
     setDraftText(v.content);
     setDraftTitle(v.title);
@@ -258,7 +272,8 @@ function ResumeEditor({
       setFormat(tex ? "LATEX" : "TEXT"); setSourceText(tex ? text : "");
       const saved = await workspaceAPI.saveResume({ title, content: text, format: tex ? "LATEX" : "TEXT", latexSource: tex ? text : undefined });
       rememberOriginal(saved);
-      setDraftTitle(`${saved.title.slice(0, 235)} — tailored`);
+      setDraftTitle(embedded&&suggestedTitle?suggestedTitle.slice(0,255):`${saved.title.slice(0, 235)} — tailored`);
+      if(embedded)setStep(1);
       setExplanation("");
       setNotice(
         "Imported and saved as an original resume. Review the extracted text before tailoring.",
@@ -334,6 +349,7 @@ function ResumeEditor({
         );
         rememberVersion(result.data.draft);
         setDirection(1);setStep(2);setLibraryOpen(false);
+        if(embedded)setContextOpen(false);
         setDescription(result.data.draft.jobDescription || description);
         setExplanation(result.data.explanation);
         setPreview(false);
@@ -422,13 +438,13 @@ function ResumeEditor({
       </section>
     );
   return (
-    <section className="resume-studio" aria-busy={!!busy}>
+    <section className={`resume-studio ${embedded?'embedded-resume':''}`} aria-busy={!!busy}>
       <header className="resume-heading">
         <div>
           <span className="resume-eyebrow">
             YOUR EXPERIENCE, CLEARLY PRESENTED
           </span>
-          <h1>Resume studio</h1>
+          <h1>{embedded?'Resume':'Resume studio'}</h1>
           <p>Tailor with confidence. Keep your original intact.</p>
         </div>
         <button
@@ -455,8 +471,11 @@ function ResumeEditor({
         </button>
       </header>
       <div className="resume-library-toolbar"><button className="secondary-button" aria-expanded={libraryOpen} aria-controls="resume-library" onClick={()=>setLibraryOpen(value=>!value)}>{libraryOpen?'Hide library':'Resume library'}</button></div>
-      <ResumeProgress current={step} onSelect={goStep} saved={Boolean(base)&&!baseDirty} hasJob={description.trim().length>=30&&!contextDirty} generated={Boolean(draft)} reviewed={Boolean(draft?.reviewed)&&!draftDirty&&!contextDirty} />
-      <ResumeTour account={account} onNavigate={next=>goStep(next,true)} />
+      {!embedded&&<><ResumeProgress current={step} onSelect={goStep} saved={Boolean(base)&&!baseDirty} hasJob={description.trim().length>=30&&!contextDirty} generated={Boolean(draft)} reviewed={Boolean(draft?.reviewed)&&!draftDirty&&!contextDirty} />
+      <ResumeTour account={account} onNavigate={next=>goStep(next,true)} /></>}
+      {embedded&&<div className="embedded-resume-controls"><label>Original resume<select aria-label="Choose original resume" value={base?.id||''} disabled={!!busy} onChange={e=>{const selected=originals.find(r=>r.id===Number(e.target.value));if(selected)chooseOriginal(selected);}}><option value="">Import or choose a resume</option>{originals.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
+      <div role="group" aria-label="Resume editor view"><button className="secondary-button" aria-pressed={step===0} disabled={!!busy} onClick={()=>goStep(0)}>My resume</button><button className="secondary-button" aria-pressed={step>0} disabled={!!busy||!base||baseDirty} onClick={()=>goStep(1)}>Tailor for this role</button></div>
+      {versions.some(v=>v.jobDescription===initialDescription)&&<label>Saved versions<select aria-label="Saved versions for this role" value={draft?.id||''} disabled={!!busy} onChange={e=>{const selected=versions.find(v=>v.id===Number(e.target.value));if(selected)chooseVersion(selected);}}><option value="">Choose a saved version</option>{versions.filter(v=>v.jobDescription===initialDescription).map(v=><option key={v.id} value={v.id}>{v.title}</option>)}</select></label>}</div>}
       {error && (
         <div className="resume-error" role="alert">
           {error}
@@ -602,19 +621,20 @@ function ResumeEditor({
           </section>
           <div className="studio-step-actions"><button className="primary-button" disabled={!!busy} onClick={()=>goStep(1)}>Continue to Job Description →</button></div>
           </>}
-          {step===1 && <>
+          {(step===1||embedded&&step>0) && <>
           <section className="resume-panel" id="resume-job">
             <div className="resume-step">
               <span>02</span>
               <div>
                 <h2>Job description</h2>
+                {embedded&&draft&&<button className="text-link" aria-expanded={contextOpen} onClick={()=>setContextOpen(value=>!value)}>{contextOpen?'Hide job details':'Edit job details'}</button>}
                 <p>
                   Paste requirements from any role or industry. No job-board
                   selection needed.
                 </p>
               </div>
             </div>
-            <fieldset disabled={!!busy}>
+            <fieldset disabled={!!busy} hidden={embedded&&!!draft&&!contextOpen}>
               <label>
                 Job description
                 <textarea
@@ -718,7 +738,7 @@ function ResumeEditor({
           </section>
           <div className="studio-step-actions"><button className="secondary-button" onClick={()=>goStep(0)}>← Back to Original</button>{draft&&<button className="secondary-button" onClick={()=>goStep(2)}>Return to Review →</button>}</div>
           </>}
-          {step===2 && <>
+          {(step===2||embedded&&step>0&&!!draft) && <>
           <section className="resume-panel resume-review" id="resume-review">
             <div className="resume-step">
               <span>03</span>
@@ -835,7 +855,7 @@ function ResumeEditor({
           </section>
           <div className="studio-step-actions"><button className="secondary-button" onClick={()=>goStep(1)}>← Back to Job Description</button><button className="primary-button" onClick={()=>goStep(3)} disabled={!!busy}>Continue to Export →</button></div>
           </>}
-          {step===3 && <section className="resume-panel" id="resume-export"><div className="resume-step"><span>04</span><div><h2>Export your reviewed resume</h2><p>The saved, approved version is the source for every download.</p></div></div>
+          {(step===3||embedded&&step>0&&draft?.reviewed&&!draftDirty&&!contextDirty) && <section className="resume-panel" id="resume-export"><div className="resume-step"><span>04</span><div><h2>Export your reviewed resume</h2><p>The saved, approved version is the source for every download.</p></div></div>
           {draft ? <>
           <article className="resume-paper"><pre>{draft.content}</pre></article>
                 <motion.div key={String(draft.reviewed && !draftDirty)} initial={{opacity:.5,y:5}} animate={{opacity:1,y:0}} className={`export-readiness ${draft.reviewed&&!draftDirty ? "export-approved" : ""}`} role="status"><strong>{draft.reviewed && !draftDirty ? 'Reviewed version · ready to export' : 'Review required before export'}</strong><span>{draft.latexSource ? 'Original LaTeX template retained' : 'Text document · no original LaTeX template'}</span></motion.div>
@@ -865,6 +885,7 @@ function ResumeEditor({
           </section>}
           </motion.div></AnimatePresence>
         </div>
+        {embedded&&<aside className="resume-live-preview" aria-label="Live resume content preview"><div className="resume-live-preview-label"><strong>Content preview</strong><span>{(step===0?baseDirty:draftDirty||contextDirty)?'Unsaved edits':draft&&step>0?'Saved tailored version':'Original resume'}</span></div><article className="resume-content-paper">{(draft&&step>0?draftText:baseText).split(/\r?\n/).map((line,index)=>index===0?<h2 key={index}>{line}</h2>:/^(?:summary|profile|experience|work experience|education|projects|skills|technical skills|certifications|achievements|languages)\s*:?$/i.test(line.trim())?<h3 key={index}>{line}</h3>:<p className={/^\s*[-*•]/.test(line)?'resume-content-bullet':''} key={index}>{line||'\u00a0'}</p>)}{!baseText&&<p>Choose or import a resume to see your actual content here.</p>}</article><p className="field-help">This is a content preview. {format==='LATEX'?'Use the validated PDF preview for your retained LaTeX layout.':'Print / PDF uses the saved text layout.'}</p></aside>}
       </div>
     </section>
   );

@@ -77,6 +77,9 @@ class ApplicationUiIntegrationTest {
         String tex=fillOnly?Files.readString(Path.of("src/test/resources/resume-template.tex")):null;
         Resume resume=resumes.saveAndFlush(Resume.builder().user(user).title("Invoice resume").content(fillOnly?com.jobassistant.service.LatexTemplate.extract(tex):"Candidate\n- Reconciled invoices.").format(fillOnly?"LATEX":"TEXT").latexSource(tex).build());
         Job job=jobs.saveAndFlush(Job.builder().title("Owned "+mode+" analyst").company("Owned employer "+mode).location("Hyderabad, India").description("Invoice reconciliation.").source("fixture-"+source).sourceJobId(UUID.randomUUID().toString()).applicationUrl(origin+"/apply/"+source).build());
+        var seedHeaders=new org.springframework.http.HttpHeaders();seedHeaders.setBearerAuth(token);
+        var seed=rest.postForEntity("/api/v1/application-assistance/drafts",new org.springframework.http.HttpEntity<>(Map.of("jobId",job.getId(),"name","Candidate","email",email,"phone","","details",Map.of(),"answers",Map.of(),"format","TEXT","resumeId",resume.getId()),seedHeaders),Map.class);
+        org.assertj.core.api.Assertions.assertThat(seed.getStatusCode().is2xxSuccessful()).isTrue();
         try(Playwright playwright=Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));Browser browser=playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true));BrowserContext context=browser.newContext(new Browser.NewContextOptions().setReducedMotion(ReducedMotion.REDUCE).setRecordVideoDir(Path.of("target/application-ui/video")).setRecordVideoSize(1280,720))){
             context.addInitScript("localStorage.setItem('jwt_token','"+token+"')");
             context.route("**/api/v1/**",route->{
@@ -86,13 +89,11 @@ class ApplicationUiIntegrationTest {
                 APIResponse response=context.request().fetch(url,options);if(response.status()>=400)System.out.println("Fixture API "+request.method()+" "+URI.create(url).getPath()+" returned "+response.status()+": "+response.text());route.fulfill(new Route.FulfillOptions().setResponse(response));response.dispose();
             });
             Page page=context.newPage();page.onPageError(error->System.out.println("Fixture page error: "+error));
-            try{page.navigate(origin+"/#Discover%20jobs");
-            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(java.util.regex.Pattern.compile("^Show filters"))).click();
-            page.getByRole(AriaRole.COMBOBOX,new Page.GetByRoleOptions().setName("Filter by company")).fill(job.getCompany());
-            page.getByRole(AriaRole.COMBOBOX,new Page.GetByRoleOptions().setName("Filter by company")).press("Escape");
-            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(job.getTitle()).setExact(true)).click();
-            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Prepare application").setExact(true)).click();
-            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Continue to details →")).click();
+            try{page.navigate(origin+"/#Applications");
+            page.locator(".tracker-row").first().click();
+            page.getByText("Saved materials and automation history",new Page.GetByTextOptions().setExact(true)).click();
+            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("View saved application materials")).click();
+            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(mode.equals("api")?"← Edit application":"Edit details")).click();
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Continue to documents →")).click();
             page.getByLabel("Resume attachment",new Page.GetByLabelOptions().setExact(true)).selectOption("r:"+resume.getId());
             if(fillOnly)page.getByLabel("Attachment format",new Page.GetByLabelOptions().setExact(true)).selectOption("PDF");
@@ -124,7 +125,7 @@ class ApplicationUiIntegrationTest {
             var app=applications.findByUserId(user.getId()).getFirst();org.assertj.core.api.Assertions.assertThat(app.getSubmissionReceipt()).isEqualTo("owned-"+mode+"-001");
             org.assertj.core.api.Assertions.assertThat(app.getStatus().name()).isEqualTo("APPLIED");
             Files.createDirectories(Path.of("target/application-ui"));page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/"+mode+"-confirmed.png")).setFullPage(true));
-            page.reload();page.locator(".kanban-card:visible, .tracker-row:visible").first().click();page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Prepare reviewed application")).first().click();
+            page.reload();page.locator(".kanban-card:visible, .tracker-row:visible").first().click();page.getByText("Saved materials and automation history",new Page.GetByTextOptions().setExact(true)).click();page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("View saved application materials")).click();
             assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible();
             org.assertj.core.api.Assertions.assertThat(posts.get()).isEqualTo(1);
         }

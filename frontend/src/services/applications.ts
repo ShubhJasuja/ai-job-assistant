@@ -2,6 +2,7 @@ import { api } from './api';
 import { Application } from '../types';
 
 export const applicationsAPI = {
+  recordStatus: (id:number,status:string) => api.patch<Application>(`/applications/${id}/tracking-status`,{status,confirmed:true}).then(r=>r.data),
   reportApplied: (jobId: number) => api.post<Application>('/applications/report-applied', {jobId, confirmed: true}).then(r => r.data),
   list: () => api.get<Application[]>('/applications').then((r) => r.data),
   create: (jobId: number) => api.post<Application>('/applications', null, { params: { jobId } }).then((r) => r.data),

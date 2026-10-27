@@ -95,4 +95,52 @@ class ApplicationReportingServiceTest {
         assertThatThrownBy(()->service.report(10L,true)).isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(applications,records,drafts);
     }
+    @Test void recordsAnOfferDirectlyWithoutInventingIntermediatePhases(){
+        account();var app=app(ApplicationStatus.DISCOVERED);when(records.findById(3L)).thenReturn(Optional.of(app));
+        var response=service.recordStage(3L,ApplicationStatus.OFFER,true);
+        assertThat(response.getStatus()).isEqualTo(ApplicationStatus.OFFER);assertThat(response.isSubmissionConfirmed()).isFalse();
+        assertThat(app.getNotes()).isEqualTo("Keep my notes");
+        verify(events).save(argThat(event->event.getFromStatus()==ApplicationStatus.DISCOVERED&&event.getToStatus()==ApplicationStatus.OFFER));
+        verifyNoInteractions(applications);
+    }
+    @Test void manualOutcomeRequiresConfirmationAndRejectsInternalWorkflowStages(){
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.INTERVIEW,false)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.REVIEWING,true)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(current,records,events);
+    }
+    @Test void trackingStatusCannotTargetAnotherCandidatesRecord(){
+        account();var app=app(ApplicationStatus.DISCOVERED);app.setUser(User.builder().id(999L).build());when(records.findById(3L)).thenReturn(Optional.of(app));
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.INTERVIEW,true)).isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        verifyNoInteractions(events,drafts);verify(records,never()).save(any());
+    }
+    @Test void laterOutcomePreservesARealEmployerReceipt(){
+        account();var app=app(ApplicationStatus.APPLIED);app.setSubmissionReceipt("actual-receipt");app.setSubmissionMethod("DIRECT_APPLY");when(records.findById(3L)).thenReturn(Optional.of(app));
+        draft("SUBMITTED").setReceipt("actual-receipt");
+        var result=service.recordStage(3L,ApplicationStatus.INTERVIEW,true);
+        assertThat(result.getSubmissionReceipt()).isEqualTo("actual-receipt");assertThat(result.getSubmissionMethod()).isEqualTo("DIRECT_APPLY");
+        verify(drafts,never()).saveAndFlush(any());
+    }
+    @Test void directOutcomeInvalidatesUnusedApprovalButKeepsSavedMaterials(){
+        account();var app=app(ApplicationStatus.SHORTLISTED);when(records.findById(3L)).thenReturn(Optional.of(app));var draft=draft("APPROVED");
+        service.recordStage(3L,ApplicationStatus.INTERVIEW,true);
+        assertThat(draft.getApproved()).isFalse();assertThat(draft.getStatus()).isEqualTo("USER_REPORTED");
+        assertThat(draft.getSnapshotJson()).isEqualTo("unchanged-private-snapshot");
+    }
+    @ParameterizedTest @ValueSource(strings={"UNCERTAIN","SUBMITTING","SUBMIT_QUEUED"})
+    void manualStatusCannotOverridePendingExecution(String status){
+        account();when(records.findById(3L)).thenReturn(Optional.of(app(ApplicationStatus.DISCOVERED)));draft(status);
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.INTERVIEW,true)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(events);verify(records,never()).save(any());
+    }
+    @ParameterizedTest @ValueSource(strings={"REJECTED","WITHDRAWN"})
+    void closedTrackingHistoryCannotBeReopened(String status){
+        account();when(records.findById(3L)).thenReturn(Optional.of(app(ApplicationStatus.valueOf(status))));
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.INTERVIEW,true)).isInstanceOf(ResponseStatusException.class);verifyNoInteractions(events);
+    }
+    @Test void duplicateOutcomeIsIdempotentAndCannotRevertSubmissionToSaved(){
+        account();when(records.findById(3L)).thenReturn(Optional.of(app(ApplicationStatus.INTERVIEW)));
+        assertThat(service.recordStage(3L,ApplicationStatus.INTERVIEW,true).getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+        assertThatThrownBy(()->service.recordStage(3L,ApplicationStatus.SHORTLISTED,true)).isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(events);verify(records,never()).save(any());
+    }
 }

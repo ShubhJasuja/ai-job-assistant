@@ -1,4 +1,3 @@
-import {resumeStep} from "./resume-flow";
 import {openDiscoveryFilters} from './discovery-controls';
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -81,16 +80,10 @@ test("India discovery cleans descriptions and local tailoring preserves approved
     await page
       .getByRole("button", { name: "Java Engineer", exact: true })
       .click();
-    await expect(page.locator(".detail-description")).toContainText(
+    await expect(page.locator(".job-workspace-description")).toContainText(
       "Build Java services & APIs.",
     );
-    await page
-      .getByRole("button", { name: "Tailor resume", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: /Base evidence Original resume/ })
-      .click();
-  await resumeStep(page,1);
+    await page.getByRole("button", {name:"Tailor my resume",exact:false}).click();
     await page
       .getByRole("button", { name: "Create tailored draft", exact: true })
       .click();
@@ -126,7 +119,7 @@ test("India discovery cleans descriptions and local tailoring preserves approved
         revision: resume.revision,
       },
     });
-    await page.reload();
+    await page.goto("/#Resumes");
     await page.locator(".document-row").filter({ hasText: "Reviewed" }).click();
     await expect(
       page.getByLabel("Original resume", { exact: true }),

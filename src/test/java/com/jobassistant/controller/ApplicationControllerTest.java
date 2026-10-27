@@ -78,6 +78,14 @@ public class ApplicationControllerTest {
                 .content("{\"confirmed\":true}")).andExpect(status().isBadRequest());
         verifyNoInteractions(reporting);
     }
+    @Test @WithMockUser void manualTrackingUsesExplicitOutcomeWithoutAClientOwner() throws Exception {
+        var response=new ApplicationResponse();response.setStatus(com.jobassistant.enums.ApplicationStatus.INTERVIEW);
+        when(reporting.recordStage(7L,com.jobassistant.enums.ApplicationStatus.INTERVIEW,true)).thenReturn(response);
+        mvc.perform(patch("/api/v1/applications/7/tracking-status").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"INTERVIEW\",\"confirmed\":true,\"userId\":999}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.status").value("INTERVIEW"));
+        verify(reporting).recordStage(7L,com.jobassistant.enums.ApplicationStatus.INTERVIEW,true);
+    }
 
     @Test
     @WithMockUser

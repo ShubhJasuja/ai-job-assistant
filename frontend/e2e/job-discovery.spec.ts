@@ -99,6 +99,7 @@ test.describe('Pathwise job discovery and tracking', () => {
 
   test('tracks an applied job and reads the persisted application back', async ({ page, request }) => {
     await page.getByRole('button', { name: title }).click();
+    await page.getByText('More',{exact:true}).click();
     await page.getByRole('button', { name: 'Mark as applied' }).click();
     await expect(page.getByText('Marked as applied and added to your tracker')).toBeVisible();
 
