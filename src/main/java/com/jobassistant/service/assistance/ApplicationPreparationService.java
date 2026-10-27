@@ -53,9 +53,10 @@ public class ApplicationPreparationService {
     public List<Summary> summaries(){Long user=current.getCurrentUserId();return tx(()->drafts.findByUserId(user).stream().filter(d->d.getSnapshotJson()!=null).map(d->new Summary(d.getId(),d.getJob().getId(),d.getStatus(),d.getCapability(),d.getUpdatedAt())).toList());}
     public View save(ReviewedApplication.Input input){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);Job job=jobs.findById(input.jobId()).orElseThrow(()->error(404,"Job not found"));
+        ensureNotSubmitted(user,job.getId());
         if(!Boolean.TRUE.equals(job.getIsActive()))throw error(409,"This posting is no longer available");
         var draft=drafts.findByUserIdAndJobId(user,job.getId()).orElse(null);
-        if(draft!=null){draft=owned(draft.getId(),user);checkRevision(draft,input.revision());if(draft.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN").contains(draft.getStatus()))throw error(409,"Cancel preparation first, or wait for the submitted/uncertain outcome to be resolved");}
+        if(draft!=null){draft=owned(draft.getId(),user);checkRevision(draft,input.revision());if(draft.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN","USER_REPORTED").contains(draft.getStatus()))throw error(409,"Cancel preparation first, or wait for the submitted/uncertain outcome to be resolved");}
         else{if(input.revision()!=null)throw error(409,"Preparation changed; reload it");draft=new ApplicationDraft();draft.setUser(users.findById(user).orElseThrow());draft.setJob(job);}
         ReviewedApplication snapshot=build(job,user,input);String json=serialize(snapshot);
         draft.setResume(input.resumeId()!=null?resumes.findById(input.resumeId()).orElseThrow():input.versionId()!=null?documents.findByIdAndUserId(input.versionId(),user).orElseThrow().getResume():null);
@@ -103,11 +104,18 @@ public class ApplicationPreparationService {
     private void checkRevision(ApplicationDraft d,Long revision){if(revision==null||!revision.equals(d.getRevision()))throw error(409,"Preparation changed. Reload the latest revision before editing or approving");}
     private void checkApproval(ApplicationDraft d,ReviewedApplication.Approval approval){
         checkRevision(d,approval.revision());
+        ensureNotSubmitted(d.getUser().getId(),d.getJob().getId());
         if(!approval.approve()||!Objects.equals(approval.hash(),d.getVersionHash()))throw error(409,"Approve the exact reviewed application payload");
         if(d.getActiveTaskId()!=null||!List.of("AWAITING_REVIEW","READY_FOR_REVIEW","APPROVED","FAILED","USER_ACTION_REQUIRED","UNSUPPORTED","CANCELLED").contains(d.getStatus()))throw error(409,"This application is not available for another submission attempt");
         var snapshot=read(d);if(!unresolved(snapshot).isEmpty())throw error(422,"Complete all required candidate details and select a resume");
         if(!Boolean.TRUE.equals(d.getJob().getIsActive())||!Objects.equals(d.getJob().getApplicationUrl(),snapshot.destination()))throw error(409,"The job or its destination changed. Prepare and review again");
         if(!hash(serialize(snapshot).getBytes(StandardCharsets.UTF_8)).equals(d.getVersionHash()))throw error(409,"The stored payload does not match its approval hash");
+    }
+    private void ensureNotSubmitted(Long user,Long job){
+        applicationRepository.findByUserIdAndJobId(user,job).ifPresent(app->{
+            if(app.getSubmissionReceipt()!=null||!List.of(ApplicationStatus.DISCOVERED,ApplicationStatus.SHORTLISTED,ApplicationStatus.REVIEWING,ApplicationStatus.READY_TO_APPLY).contains(app.getStatus()))
+                throw error(409,"This application is already submitted or closed. Review its tracker history before another application.");
+        });
     }
     private void recoverUncertain(ApplicationDraft d){
         if("SUBMITTING".equals(d.getStatus())&&d.getUpdatedAt().isBefore(LocalDateTime.now().minusMinutes(5))){d.setStatus("UNCERTAIN");d.setResultMessage("The attempt was interrupted. Confirm its outcome with the employer before any further action.");drafts.saveAndFlush(d);event(d);}
@@ -221,7 +229,7 @@ public class ApplicationPreparationService {
     private static ResponseStatusException error(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
     public void discard(Long id,ReviewedApplication.Approval request){Long user=current.getCurrentUserId();tx(()->{
         lockUser(user);var d=owned(id,user);checkRevision(d,request.revision());if(!request.approve()||!Objects.equals(request.hash(),d.getVersionHash()))throw error(409,"Confirm the exact saved preparation before deleting it");
-        if(d.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN").contains(d.getStatus()))throw error(409,"Active, confirmed or uncertain application evidence cannot be discarded through draft deletion");
+        if(d.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN","USER_REPORTED").contains(d.getStatus()))throw error(409,"Active, reported, confirmed or uncertain application evidence cannot be discarded through draft deletion");
         tasks.deleteByDraftId(id);events.deleteByDraftId(id);drafts.delete(d);drafts.flush();return null;
     });}
 }

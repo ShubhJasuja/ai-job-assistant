@@ -82,6 +82,28 @@ class ApplicationPreparationServiceTest {
     @Test void queuedApprovalExpiryDoesNotSendARequest(){var saved=service.save(input(null,""));var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));var d=drafts.findById(queued.id()).orElseThrow();d.setApprovalExpiresAt(java.time.LocalDateTime.now().minusSeconds(1));drafts.saveAndFlush(d);service.processNextTask();assertThat(service.forJob(job.getId()).status()).isEqualTo("FAILED");verify(adapters,never()).submit(any(),any());}
     @Test void privateDraftDeletionKeepsOriginalResumeAndTracker(){var saved=service.save(input(null,""));assertThatThrownBy(()->service.discard(saved.id(),new ReviewedApplication.Approval(saved.revision(),saved.hash(),false))).isInstanceOf(ResponseStatusException.class);service.discard(saved.id(),approval(saved));assertThat(service.forJob(job.getId())).isNull();assertThat(resumes.findById(resume.getId())).isPresent();assertThat(applications.findByUserId(user.getId())).hasSize(1);assertThatThrownBy(()->service.discard(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);}
     @Test void pendingAndUncertainEvidenceCannotBeDeleted(){var saved=service.save(input(null,""));var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));assertThatThrownBy(()->service.discard(queued.id(),approval(queued))).isInstanceOf(ResponseStatusException.class);}
+    @Test void reportedSubmissionCannotBePreparedApprovedOrDiscardedAgain(){
+        var saved=service.save(input(null,"")); var draft=drafts.findById(saved.id()).orElseThrow();
+        draft.setStatus("USER_REPORTED");draft.setApproved(false);drafts.saveAndFlush(draft);
+        var reported=service.forJob(job.getId());
+        assertThatThrownBy(()->service.save(input(reported.revision(),""))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.approve(reported.id(),approval(reported))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.browserPackage(reported.id(),approval(reported))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.discard(reported.id(),approval(reported))).isInstanceOf(ResponseStatusException.class);
+        verify(adapters,never()).submit(any(),any());
+    }
+    @Test void submittedApplicationWithoutDraftCannotCreateAnotherPreparation(){
+        applications.saveAndFlush(Application.builder().user(user).job(job).status(com.jobassistant.enums.ApplicationStatus.APPLIED).submissionMethod("USER_REPORTED").build());
+        assertThatThrownBy(()->service.save(input(null,""))).isInstanceOf(ResponseStatusException.class).hasMessageContaining("already submitted");
+        assertThat(drafts.findByUserIdAndJobId(user.getId(),job.getId())).isEmpty();
+    }
+    @Test void manuallyAdvancedTrackerCannotReuseAnOldUnsubmittedPreparation(){
+        var saved=service.save(input(null,""));var app=applications.findByUserIdAndJobId(user.getId(),job.getId()).orElseThrow();
+        app.setStatus(com.jobassistant.enums.ApplicationStatus.APPLIED);applications.saveAndFlush(app);
+        assertThatThrownBy(()->service.approve(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->service.browserPackage(saved.id(),approval(saved))).isInstanceOf(ResponseStatusException.class);
+        assertThat(service.forJob(job.getId()).review().resume().preview()).contains("Managed invoices");
+    }
     ApplicationPreparationService.View submitAndRun(ApplicationPreparationService.View saved){var approved=service.approve(saved.id(),approval(saved));var queued=service.submit(saved.id(),approval(approved));assertThat(queued.status()).isEqualTo("SUBMIT_QUEUED");assertThat(queued.approved()).isFalse();service.processNextTask();return service.forJob(job.getId());}
     @Test void snapshotsAreImmutableAndEditsInvalidateExactPayloadApproval(){
         var saved=service.save(input(null,"123"));assertThat(saved.status()).isEqualTo("AWAITING_REVIEW");assertThat(saved.review().resume().preview()).contains("Managed invoices");

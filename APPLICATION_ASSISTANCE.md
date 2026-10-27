@@ -4,6 +4,8 @@ Application preparation is available to authenticated users from a job's details
 
 ## Supported methods
 
+- **Fast employer handoff:** job cards and job details expose a direct HTTPS employer link. Opening it requires no preparation wizard or package transfer and never changes application status. On returning, a dismissible prompt lets the candidate explicitly report submitting. Reports use the authenticated account, retain later tracking stages and confirmed receipts, and are labeled `USER_REPORTED` without an employer receipt. Active or uncertain executions must be resolved first. Existing materials remain available, but a reported/submitted/closed application cannot authorize another preparation or reuse an old approval.
+
 - **Browser autofill in your own tab:** the optional Chrome/Edge extension fills supported hosted Greenhouse/Lever forms after you review and authorize the exact local plan. Export an owned, current application package from Pathwise, import it into the extension and inspect the actual page. This path needs no server browser worker or model key. It never submits or claims a verified receipt. See [installation and supported controls](extension/README.md).
 
 - **External Apply:** the default for valid HTTPS employer links. Review records a handoff, then the user completes the employer site. This never claims submission or advances the tracker to Applied.

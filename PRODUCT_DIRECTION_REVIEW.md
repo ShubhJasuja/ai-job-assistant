@@ -143,3 +143,9 @@ Measure baseline and post-change repeat-use task times with the same supported f
 ## Review outcome
 
 The next product priority is faster applying and continuity between jobs, resumes and tracking. The reference supports that direction, but its public material does not establish universal automatic applications. Preserve Pathwise's existing working foundations; remove unnecessary user work before expanding the feature count. This review changes no running application behavior, backend data or browser permissions.
+
+## Implementation progress — first delivery
+
+The fast employer handoff is implemented: card-level Apply, secure destination checks, optional preparation, return confirmation, retry/dismiss states and explicit user-reported persistence. Opening/focusing/returning never records a submission. Filters and selected details remain mounted. Reports preserve notes and receipt evidence; active/uncertain execution and repeated application authorization are protected. The job drawer now appears above navigation, with corrected sign-in focus and body-scroll handling. Final verification is recorded in PROJECT_REVIEW.md.
+
+Connected autofill pairing, reusable application identity/default attachment, reorganized navigation, resume-led discovery and the later feature phases remain outstanding. The existing package extension remains an optional advanced flow in this first delivery; it has not been replaced or represented as connected autofill. No extension permissions changed here.

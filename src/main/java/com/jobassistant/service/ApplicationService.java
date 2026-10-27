@@ -78,6 +78,7 @@ public class ApplicationService {
                 .user(user)
                 .job(job)
                 .status(initialStatus)
+                .submissionMethod(initialStatus == ApplicationStatus.APPLIED ? "USER_REPORTED" : null)
                 .build();
 
         Application saved = applicationRepository.save(app);

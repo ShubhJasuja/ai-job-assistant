@@ -44,5 +44,16 @@ test('reviewed employer handoff preserves exact materials and never claims submi
     const other=await request.post(`${api}/auth/register`,{data:{email:`other-${suffix}@example.test`,password:'Prepare-Fixture-Password1'}});const otherHeaders={Authorization:`Bearer ${(await other.json()).accessToken}`};
     expect((await request.get(`${api}/application-assistance/drafts/${saved.id}/attachment`,{headers:otherHeaders})).status()).toBe(404);
     expect((await request.post(`${api}/application-assistance/drafts/${saved.id}/browser-package`,{headers:otherHeaders,data:{revision:saved.revision,hash:saved.hash,approve:true}})).status()).toBe(404);
+    expect((await request.post(`${api}/applications/report-applied`,{headers,data:{jobId:job.id,confirmed:false}})).status()).toBe(400);
+    const report=await request.post(`${api}/applications/report-applied`,{headers,data:{jobId:job.id,confirmed:true,userId:999999}});
+    expect(report.ok()).toBeTruthy();expect(report.headers()['cache-control']).toContain('no-store');
+    const reported=await report.json();expect(reported.status).toBe('APPLIED');expect(reported.submissionMethod).toBe('USER_REPORTED');expect(reported.submissionConfirmed).toBe(false);expect(reported.submissionReceipt).toBeNull();
+    const events=await(await request.get(`${api}/applications/${reported.id}/events`,{headers})).json();
+    expect(events.some((event:{notes:string|null})=>event.notes?.includes('No employer receipt was verified'))).toBe(true);
+    expect((await request.post(`${api}/applications/report-applied`,{headers,data:{jobId:job.id,confirmed:true}})).ok()).toBeTruthy();
+    expect(await(await request.get(`${api}/applications/${reported.id}/events`,{headers})).json()).toHaveLength(events.length);
+    expect((await(await request.get(`${api}/application-assistance/drafts`,{headers})).json())[0].status).toBe('USER_REPORTED');
+    expect(await(await request.get(`${api}/applications`,{headers:otherHeaders})).json()).toHaveLength(0);
+    expect((await request.post(`${api}/applications/report-applied`,{data:{jobId:job.id,confirmed:true}})).status()).toBe(401);
   }finally{await request.delete(`${api}/jobs/${job.id}`,{headers:adminHeaders()});}
 });

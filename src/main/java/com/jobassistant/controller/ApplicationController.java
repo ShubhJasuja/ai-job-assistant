@@ -28,10 +28,21 @@ public class ApplicationController {
 
     private final ApplicationService applicationService;
     private final CurrentUserService currentUserService;
+    private final com.jobassistant.service.ApplicationReportingService reporting;
 
-    public ApplicationController(ApplicationService applicationService, CurrentUserService currentUserService) {
+    public record SubmissionReport(@jakarta.validation.constraints.NotNull Long jobId, boolean confirmed) {}
+
+    @PostMapping("/report-applied")
+    public ResponseEntity<ApplicationResponse> reportApplied(@jakarta.validation.Valid @RequestBody SubmissionReport request) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(reporting.report(request.jobId(), request.confirmed()));
+    }
+
+    public ApplicationController(ApplicationService applicationService, CurrentUserService currentUserService,
+                                 com.jobassistant.service.ApplicationReportingService reporting) {
         this.applicationService = applicationService;
         this.currentUserService = currentUserService;
+        this.reporting = reporting;
     }
 
     @GetMapping

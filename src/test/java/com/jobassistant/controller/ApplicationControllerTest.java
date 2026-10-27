@@ -29,6 +29,7 @@ public class ApplicationControllerTest {
 
     @Autowired private MockMvc mvc;
     @MockBean private ApplicationService applicationService;
+    @MockBean private com.jobassistant.service.ApplicationReportingService reporting;
     @MockBean private CurrentUserService currentUserService;
     @MockBean private JwtService jwtService;
 
@@ -55,6 +56,27 @@ public class ApplicationControllerTest {
         when(applicationService.create(10L, 1L)).thenReturn(app);
         mvc.perform(post("/api/v1/applications").with(csrf()).param("jobId", "10"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser
+    void recordsExplicitReportWithoutClientUserIdentity() throws Exception {
+        var response = new ApplicationResponse(); response.setSubmissionMethod("USER_REPORTED");
+        when(reporting.report(10L, true)).thenReturn(response);
+        mvc.perform(post("/api/v1/applications/report-applied").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"jobId\":10,\"confirmed\":true,\"userId\":99}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.submissionMethod").value("USER_REPORTED"))
+                .andExpect(jsonPath("$.submissionConfirmed").value(false));
+        verify(reporting).report(10L, true);
+    }
+
+    @Test
+    @WithMockUser
+    void reportRequiresJob() throws Exception {
+        mvc.perform(post("/api/v1/applications/report-applied").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"confirmed\":true}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(reporting);
     }
 
     @Test

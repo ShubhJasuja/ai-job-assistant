@@ -2,6 +2,7 @@ import { api } from './api';
 import { Application } from '../types';
 
 export const applicationsAPI = {
+  reportApplied: (jobId: number) => api.post<Application>('/applications/report-applied', {jobId, confirmed: true}).then(r => r.data),
   list: () => api.get<Application[]>('/applications').then((r) => r.data),
   create: (jobId: number) => api.post<Application>('/applications', null, { params: { jobId } }).then((r) => r.data),
   get: (id: number) => api.get<Application>(`/applications/${id}`).then((r) => r.data),
