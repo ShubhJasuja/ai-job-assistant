@@ -4,6 +4,8 @@ Application preparation is available to authenticated users from a job's details
 
 ## Supported methods
 
+- **Browser autofill in your own tab:** the optional Chrome/Edge extension fills supported hosted Greenhouse/Lever forms after you review and authorize the exact local plan. Export an owned, current application package from Pathwise, import it into the extension and inspect the actual page. This path needs no server browser worker or model key. It never submits or claims a verified receipt. See [installation and supported controls](extension/README.md).
+
 - **External Apply:** the default for valid HTTPS employer links. Review records a handoff, then the user completes the employer site. This never claims submission or advances the tracker to Applied.
 - **Direct Apply:** an explicitly authorized partner endpoint accepts the reviewed JSON payload with an `Idempotency-Key` and returns a definitive JSON receipt: `{"status":"submitted","receipt":"partner-reference"}`.
 - **Assisted Apply:** an explicitly authorized static employer form implements the contract below. A queued, isolated browser worker fills real fields and returns a private review report without submitting. A separate exact approval permits one submission, followed by receipt verification.

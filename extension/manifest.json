@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Pathwise Autofill",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "description": "Review and fill your selected job application in your own browser. Final submission stays with you.",
+  "permissions": ["activeTab", "scripting"],
+  "background": {"service_worker": "background.js", "type": "module"},
+  "action": {"default_title": "Fill this application with Pathwise"},
+  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"}
+}

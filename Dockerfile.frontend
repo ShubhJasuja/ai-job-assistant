@@ -4,12 +4,14 @@
 # ---------- build stage ----------
 FROM node:20-alpine AS build
 
-WORKDIR /app
+WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
 RUN npm ci --ignore-scripts
 
 COPY frontend/ .
+COPY scripts/package-extension.mjs /app/scripts/package-extension.mjs
+COPY extension/ /app/extension/
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 RUN npm run build
@@ -18,7 +20,7 @@ RUN npm run build
 FROM nginx:alpine AS runtime
 
 # nginx serves the built SPA from /usr/share/nginx/html.
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
 
 # Single-page-app fallback: unknown paths should serve index.html so client-side
 # routing keeps working (e.g. /api/v1/jobs is handled by the backend proxy, but

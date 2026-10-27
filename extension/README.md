@@ -1,0 +1,37 @@
+# Pathwise browser autofill
+
+This extension fills supported applications in the browser tab you can actually see. It never clicks Submit, Apply, Next, login or CAPTCHA controls. You make the final submission on the employer page yourself. Filling does not mark the Pathwise tracker Applied.
+
+## Install once in Chrome or Edge
+
+1. In Pathwise, open a job → Prepare application → save and review your details/documents.
+2. Download the browser extension from the Browser autofill panel and extract the ZIP into a permanent folder. Alternatively use this repository's `extension` folder directly.
+3. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select the folder containing `manifest.json`. Pin **Pathwise Autofill** to the toolbar. Reload the extension there after source updates.
+
+The in-app browser does not install third-party browser extensions. Open the employer application in Chrome or Edge where you installed Pathwise Autofill. Managed browsers may restrict unpacked extensions. This source distribution is not a published store listing.
+
+## Fill an application
+
+1. Review candidate details, screening answers and the exact saved resume in Pathwise. Optional details include explicit given/family names and phone country; these are never inferred from your full name or the job's location.
+2. Authorize **Download browser autofill package**. The private JSON includes your exact selected attachment, destination and values, expires after 30 minutes and contains no login token.
+3. Open that exact employer application in Chrome/Edge. Click the extension toolbar icon; its review window stays open while you inspect the employer tab.
+4. Import the package. Confirm name components, then click **Inspect employer form**. Inspection does not fill anything.
+5. Review proposed fields. Unknown answers remain blank. You may enter your own missing answers in the review window, then inspect again to review the revised plan. Enter the exact displayed option for a custom dropdown.
+6. Select fields, authorize writing them to the employer page and click **Fill selected fields**. Existing values are preserved. React-controlled inputs, compatible custom single-choice dropdowns and exact PDF/TXT file uploads are supported.
+7. Read the results and check the actual employer page. Complete remaining questions, CAPTCHA or unsupported fields yourself. Submit yourself only after checking the whole application. Record the result manually in Pathwise; the extension cannot verify a submission receipt.
+
+Employer scripts may receive field changes or upload your file immediately, before final submission. The fill consent explicitly covers that disclosure. The extension imports data only into its review window's memory: closing it or Clear private data removes the imported package from that window. The downloaded JSON remains on disk until you delete it. Delete it after use; it contains personal information and a resume.
+
+## Supported surface and boundaries
+
+The first adapters target hosted `job-boards.greenhouse.io`, `boards.greenhouse.io` and `jobs.lever.co` application pages. No custom `data-pathwise-*` employer markup is needed. The supplied Razorpay page used this Greenhouse form structure but later closed; it now redirects to a closed-job notice. A currently open Razorpay posting was inspected successfully without changing any field values. Custom-domain embedded/cross-origin forms, login, multi-selects, ambiguous forms and unsupported dropdowns require manual work. The extension does not bypass platform restrictions, CAPTCHA, MFA or bot controls. Respect each employer's rules.
+
+The URL must match the exported destination, including job identity and meaningful query parameters. Only known attribution parameters and fragment navigation are ignored. Changed forms or revised details require a fresh inspection. A fill authorization is consumed once and never authorizes submission. Candidate names, country, experience, gender, salary, sponsorship and legal answers are not guessed.
+
+The shipping manifest uses only `activeTab` and `scripting`: no persistent host access, browsing history, cookies, storage permission, remote scripts, analytics, backend credentials or external network client. Chrome grants active-tab access when you invoke the toolbar action ([Chrome documentation](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)). All extension scripts are packaged locally; form inspection/filling runs in an isolated extension world.
+
+## Development verification
+
+From `frontend`: `npm run test:extension`. Tests launch an actual unpacked extension in persistent Chromium ([browser testing documentation](https://playwright.dev/docs/chrome-extensions)). A temporary test-only copy adds narrowly scoped fixture-host permissions to automate its review window; the shipping manifest retains activeTab-only access. HTTPS fixture traffic is intercepted locally; no real employer application is sent. Tests cover React state, actual file bytes/hash, custom dropdowns, unknown questions, existing values, changed/wrong destinations and one-use approval. Live Razorpay inspection is read-only; it does not certify every employer or extension installation in a user's browser.
+
+`npm run build` generates the downloadable extension ZIP via `scripts/package-extension.mjs`. It includes only the extension's top-level source/documentation files, never test profiles, fixture permission manifests, candidate packages or credentials.

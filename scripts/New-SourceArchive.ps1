@@ -13,7 +13,7 @@ $archive = [IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMo
 try {
     foreach ($relative in ($files | Sort-Object -Unique)) {
         $normalized = $relative.Replace('\','/')
-        $allowed = $rootFiles -contains $normalized -or $normalized -match '^(src/|frontend/src/|frontend/e2e/|scripts/|latex-compiler/|deployment/|\.github/)'
+        $allowed = $rootFiles -contains $normalized -or $normalized -match '^(src/|frontend/src/|frontend/e2e/|extension/|scripts/|latex-compiler/|deployment/|\.github/)'
         $allowed = $allowed -or $normalized -match '^frontend/(package(-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.ts|playwright\.config\.ts|index\.html|\.eslintrc\.cjs)$'
         if (!$allowed) { continue }
         if ($normalized -ne '.env.example' -and $normalized -match '(^|/)(\.env[^/]*|node_modules|target|dist|\.git)(/|$)|\.(dump|backup|zip|log|pem|key)$') { continue }

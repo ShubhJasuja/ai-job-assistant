@@ -13,7 +13,7 @@ public record ReviewedApplication(Long jobId,String employer,String jobTitle,Str
                         @NotNull @Size(max=200) String name,@NotNull @Size(max=254) String email,@Size(max=80) String phone,
                         @Size(max=30) Map<@NotBlank @Size(max=160) String,@Size(max=3000) String> answers,
                         @Pattern(regexp="TEXT|PDF") String format,Long revision,
-                        @Size(max=8) Map<@NotBlank @Size(max=30) String,@Size(max=5000) String> details){
+                        @Size(max=12) Map<@NotBlank @Size(max=30) String,@Size(max=5000) String> details){
         public Input(Long jobId,Long resumeId,Long versionId,Long coverLetterId,String name,String email,String phone,Map<String,String> answers,String format,Long revision){this(jobId,resumeId,versionId,coverLetterId,name,email,phone,answers,format,revision,Map.of());}
     }
     public record Approval(@NotNull Long revision,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String hash,boolean approve,@Pattern(regexp="[a-f0-9]{64}") String formHash){

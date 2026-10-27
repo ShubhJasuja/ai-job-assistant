@@ -22,6 +22,8 @@ jobs:
       - run: npm run build && npm run lint
         working-directory: frontend
       - run: mvn --batch-mode test-compile exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScope=test -Dexec.args="install --with-deps chromium"
+      - run: npm run test:extension
+        working-directory: frontend
       - run: docker build -t pathwise-resume-tex:local latex-compiler
       - run: mvn --batch-mode clean verify -Dspring.profiles.active=test -Dapplication.ui.integration=true
       - run: docker build -f Dockerfile.backend -t pathwise-backend:ci .

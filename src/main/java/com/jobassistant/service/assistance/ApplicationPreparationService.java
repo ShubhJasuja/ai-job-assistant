@@ -35,6 +35,10 @@ public class ApplicationPreparationService {
                          AttachmentView resume,String coverLetter,Map<String,String> answers,Long resumeId,Long versionId,Long coverLetterId,Map<String,String> details){}
     public record EventView(String status,String payloadHash,String attemptId,LocalDateTime createdAt){}
     public record Summary(Long id,Long jobId,String status,String capability,LocalDateTime updatedAt){}
+    public record BrowserCandidate(String name,String email,String phone,Map<String,String> details){}
+    public record BrowserAttachment(String name,String contentType,String base64,String sha256){}
+    public record BrowserPackage(int schemaVersion,Long draftId,Long revision,String payloadHash,String destination,String employer,String jobTitle,
+                                 java.time.Instant expiresAt,BrowserCandidate candidate,BrowserAttachment resume,String coverLetter,Map<String,String> answers){}
     public record View(Long id,Long jobId,Long revision,String hash,String status,boolean approved,String capability,String adapterId,
                        String destination,String receipt,String message,List<String> unresolved,Review review,List<EventView> events,FormPreparation preparation,String taskId,String formHash,LocalDateTime preparationExpiresAt,LocalDateTime approvalExpiresAt,String taskAction){}
     private <T>T tx(Supplier<T> work){return new TransactionTemplate(transactionManager).execute(status->work.get());}
@@ -87,6 +91,15 @@ public class ApplicationPreparationService {
     }
     private String reportHash(ApplicationDraft d){var report=report(d);return report==null?null:hash(serialize(report).getBytes(StandardCharsets.UTF_8));}
     public ReviewedApplication.Attachment attachment(Long id){Long user=current.getCurrentUserId();return tx(()->{var a=read(owned(id,user)).resume();if(a==null)throw error(404,"No resume attachment selected");return a;});}
+    public BrowserPackage browserPackage(Long id,ReviewedApplication.Approval consent){Long user=current.getCurrentUserId();return tx(()->{
+        lockUser(user);var d=owned(id,user);checkApproval(d,consent);var snapshot=read(d);var attachment=snapshot.resume();
+        if(attachment==null||!hash(attachment.bytes()).equals(attachment.sha256()))throw error(409,"The saved resume failed its integrity check");
+        var destination=java.net.URI.create(snapshot.destination());
+        if(!"https".equals(destination.getScheme())||destination.getUserInfo()!=null||destination.getHost()==null)throw error(409,"Browser autofill requires the reviewed HTTPS employer destination");
+        var audit=new ApplicationPreparationEvent();audit.setDraft(d);audit.setStatus("BROWSER_AUTOFILL_EXPORTED");audit.setPayloadHash(d.getVersionHash());events.save(audit);
+        return new BrowserPackage(1,d.getId(),d.getRevision(),d.getVersionHash(),snapshot.destination(),snapshot.employer(),snapshot.jobTitle(),java.time.Instant.now().plusSeconds(1800),
+            new BrowserCandidate(snapshot.name(),snapshot.email(),snapshot.phone(),snapshot.details()),new BrowserAttachment(attachment.name(),attachment.contentType(),attachment.base64(),attachment.sha256()),snapshot.coverLetter(),snapshot.answers());
+    });}
     private void checkRevision(ApplicationDraft d,Long revision){if(revision==null||!revision.equals(d.getRevision()))throw error(409,"Preparation changed. Reload the latest revision before editing or approving");}
     private void checkApproval(ApplicationDraft d,ReviewedApplication.Approval approval){
         checkRevision(d,approval.revision());
@@ -115,7 +128,7 @@ public class ApplicationPreparationService {
         String letter=null;if(input.coverLetterId()!=null)letter=documents.findByIdAndUserId(input.coverLetterId(),user).filter(d->d.getKind()==WorkspaceItem.Kind.COVER_LETTER).orElseThrow(()->error(404,"Cover letter not found")).getContent();
         Map<String,String> answers=new TreeMap<>();if(input.answers()!=null)input.answers().forEach((key,value)->answers.put(key,Objects.toString(value,"")));
         Map<String,String> details=new TreeMap<>();if(input.details()!=null)input.details().forEach((key,value)->{
-            if(!Set.of("location","linkedin","github","portfolio","education","experience","skills").contains(key))throw error(400,"Unsupported candidate detail");
+            if(!Set.of("location","linkedin","github","portfolio","education","experience","skills","given_name","family_name","phone_country").contains(key))throw error(400,"Unsupported candidate detail");
             String detail=Objects.toString(value,"").trim();
             if(Set.of("linkedin","github","portfolio").contains(key)&&!detail.isBlank())try{var uri=java.net.URI.create(detail);if(!"https".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null)throw new IllegalArgumentException();}catch(RuntimeException invalid){throw error(422,"Candidate profile links must be valid HTTPS URLs");}
             details.put(key,detail);
