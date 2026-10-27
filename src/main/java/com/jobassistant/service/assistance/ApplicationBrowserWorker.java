@@ -6,7 +6,7 @@ import java.util.Map;
 public final class ApplicationBrowserWorker {
     public record Request(ApplicationAssistanceProperties.Target target,ReviewedApplication application,boolean fixture,String action,String schemaHash,String attemptId,boolean sandbox) {}
     private ApplicationBrowserWorker(){}
-    public static void selfCheck(){try(var playwright=com.microsoft.playwright.Playwright.create();var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true).setChromiumSandbox(true).setTimeout(15000));var context=browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setJavaScriptEnabled(false))){var page=context.newPage();page.navigate("about:blank");System.out.println("Application browser ready; sandbox enabled; no external navigation performed.");}}
+    public static void selfCheck(){try(var playwright=com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD","1")));var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true).setChromiumSandbox(true).setTimeout(15000));var context=browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setJavaScriptEnabled(false))){var page=context.newPage();page.navigate("about:blank");System.out.println("Application browser ready; sandbox enabled; no external navigation performed.");}}
     public static void run(){
         var json=new ObjectMapper().findAndRegisterModules();
         Request request=null;try {

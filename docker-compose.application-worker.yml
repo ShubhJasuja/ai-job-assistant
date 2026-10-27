@@ -28,7 +28,7 @@ services:
       - no-new-privileges:true
       - seccomp:./deployment/browser-seccomp.json
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+      - /tmp:rw,nosuid,nodev,noexec,size=512m,mode=1777
     environment:
       DB_HOST: db
       DB_PORT: 5432

@@ -697,12 +697,8 @@
 			],
 			"action": "SCMP_ACT_ALLOW",
 			"args": [],
-			"comment": "",
-			"includes": {
-				"caps": [
-					"CAP_SYS_CHROOT"
-				]
-			},
+			"comment": "Chromium chroots inside its unprivileged user namespace; the non-root outer process still has no capabilities.",
+			"includes": {},
 			"excludes": {}
 		},
 		{

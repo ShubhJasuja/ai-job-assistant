@@ -32,7 +32,7 @@ public class ApplicationBrowserWorkerClient {
             else command+="-cp\n"+quote(System.getProperty("surefire.test.class.path",System.getProperty("java.class.path")))+"\ncom.jobassistant.JobAssistantApplication\n";
             command+="--application-browser-worker\n";arguments=Files.createTempFile("pathwise-worker-",".args");Files.writeString(arguments,command,StandardCharsets.UTF_8);
             ProcessBuilder builder=new ProcessBuilder(java,"@"+arguments).redirectError(ProcessBuilder.Redirect.DISCARD);
-            builder.environment().keySet().removeIf(key->!Set.of("PATH","SYSTEMROOT","WINDIR","TEMP","TMP","HOME","USERPROFILE","LOCALAPPDATA","PLAYWRIGHT_BROWSERS_PATH").contains(key.toUpperCase(Locale.ROOT)));
+            builder.environment().keySet().removeIf(key->!Set.of("PATH","SYSTEMROOT","WINDIR","TEMP","TMP","HOME","USERPROFILE","LOCALAPPDATA","PLAYWRIGHT_BROWSERS_PATH","PLAYWRIGHT_DRIVER_DIR","XDG_CONFIG_HOME","XDG_CACHE_HOME").contains(key.toUpperCase(Locale.ROOT)));
             process=builder.start();final Process child=process;
             Future<Output> result=reader.submit(()->{
                 FormPreparation report=null;ReviewedApplication.Result submission=null;int total=0;var line=new java.io.ByteArrayOutputStream();

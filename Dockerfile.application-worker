@@ -6,11 +6,13 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/application-browsers
 COPY --from=application_artifact /ai-job-assistant-0.0.1-SNAPSHOT.jar /app/app.jar
 RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-build-retries \
     && sed -i 's|http://archive.ubuntu.com|https://archive.ubuntu.com|g;s|http://security.ubuntu.com|https://security.ubuntu.com|g' /etc/apt/sources.list.d/ubuntu.sources \
-    && java -jar /app/app.jar --install-application-browser \
+    && java -jar /app/app.jar --install-application-driver \
+    && PLAYWRIGHT_DRIVER_DIR=/opt/application-driver java -jar /app/app.jar --install-application-browser \
     && groupadd --gid 10001 application \
     && useradd --uid 10001 --gid 10001 --create-home application \
-    && chmod -R a+rX /opt/application-browsers \
+    && chmod -R a+rX /opt/application-browsers /opt/application-driver \
     && rm -rf /var/lib/apt/lists/*
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+ENV PLAYWRIGHT_DRIVER_DIR=/opt/application-driver XDG_CONFIG_HOME=/tmp/pathwise-config XDG_CACHE_HOME=/tmp/pathwise-cache
 USER 10001:10001
 ENTRYPOINT ["java", "-Xmx384m", "-jar", "/app/app.jar", "--application-execution-worker"]
