@@ -1,4 +1,5 @@
 import {expect, test, Page} from '@playwright/test';
+import {openDiscoveryFilters} from './discovery-controls';
 
 const role = {id:91201,title:'Product Operations Associate',company:'Example Careers',location:'Bengaluru, India',description:'Support operations and improve customer workflows.',isActive:true,applicationUrl:'https://employer.example.test/jobs/operations',skills:['Operations']};
 
@@ -45,7 +46,7 @@ async function openAndReturn(page:Page, inDrawer=false) {
 test('one-action employer handoff preserves search and never records submission on open, focus or dismissal',async({page})=>{
   const state=await setup(page);
   const keyword=page.getByRole('combobox',{name:'Search jobs by role, technology, or company'});
-  await keyword.fill('operations'); await page.getByRole('combobox',{name:'Filter by company'}).fill('Example');
+  await keyword.fill('operations'); await openDiscoveryFilters(page);await page.getByRole('combobox',{name:'Filter by company'}).fill('Example');
   await openAndReturn(page);
   expect(state.reports()).toBe(0);
   await expect(keyword).toHaveValue('operations');

@@ -523,7 +523,7 @@ test("signing into a different account after expiry does not expose the previous
   await dialog.getByLabel("Password", { exact: true }).fill(password);
   await dialog.getByRole("button", { name: /^Sign in/ }).click();
   await expect(dialog).not.toBeVisible();
-  await page.getByRole("navigation",{name:"Product navigation"}).getByRole("button",{name:"Resume Studio",exact:true}).click();
+  await page.getByRole("navigation",{name:"Main navigation"}).getByRole("button",{name:"Resume Studio",exact:true}).click();
   await page.getByRole("button",{name:"Skip tour",exact:true}).click();
   await resumeStep(page,0);
   await expect(page.getByLabel("Resume content", { exact: true })).toHaveValue("");

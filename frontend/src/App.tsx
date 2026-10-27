@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { lazy, Suspense, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, Fragment, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applicationsAPI } from './services/applications';
 import { JobSearchSuggestion, JobSuggestionField, JobUserState, jobsAPI } from './services/jobs';
 import { Application, Job } from './types';
@@ -30,15 +30,16 @@ const navigation: { label: View; icon: string }[] = [
   { label: 'Discover jobs', icon: '⌕' },
   { label: 'Saved jobs', icon: '♡' },
   { label: 'Applications', icon: '▤' },
+  { label: 'Saved searches', icon: '⌁' },
   { label: 'Resumes', icon: '▧' },
   { label: 'Cover letters', icon: '✎' },
   { label: 'Interview prep', icon: '◈' },
-  { label: 'Saved searches', icon: '⌁' },
   { label: 'Profile', icon: '◎' },
   { label: 'Settings', icon: '⚙' },
 ];
 
 const JOBS_PAGE_SIZE = 24;
+const navigationGroups:Record<string,string>={'Discover jobs':'Jobs','Resumes':'Resume','Interview prep':'Prepare','Profile':'Account'};
 
 function getErrorMessage(error: unknown) {
   if (typeof error === 'object' && error !== null && 'response' in error) {
@@ -90,7 +91,7 @@ export default function App() {
     window.addEventListener('popstate',restoreRoute);
     return ()=>window.removeEventListener('popstate',restoreRoute);
   },[view]);
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [preparationJobId,setPreparationJobId]=useState<number|null>(null);
   const [pendingPreparationJobId,setPendingPreparationJobId]=useState<number|null>(null);
   const [targetJob, setTargetJob] = useState<Job | null>(null);
@@ -583,9 +584,11 @@ export default function App() {
         <div className="workspace-label">YOUR JOB SEARCH</div>
         <nav className="sidebar-nav" aria-label="Main navigation">
           {navigation.map((item) => (
+            <Fragment key={item.label}>
+            {navigationGroups[item.label]&&<div className="nav-section">{navigationGroups[item.label]}</div>}
             <button
-              key={item.label}
               className={`nav-item ${view === item.label ? 'active' : ''}`}
+              data-route={item.label}
               aria-current={view === item.label ? 'page' : undefined}
               onClick={() => setView(item.label)}
             >
@@ -594,6 +597,7 @@ export default function App() {
               <span>{item.label==='Overview'?'Home':item.label==='Resumes'?'Resume Studio':item.label}</span>
               {item.label === 'Saved jobs' && savedIds.length > 0 && <span className="nav-count">{savedIds.length}</span>}
             </button>
+            </Fragment>
           ))}
         </nav>
 
@@ -630,7 +634,6 @@ export default function App() {
 
         <div className="page-content"><Suspense fallback={<div className="workspace-loading" role="status">Loading your workspace…</div>}>
           {view === 'Applications' && preparationJobId!==null && token ? <ApplicationPreparation key={`${token}-${preparationJobId}`} jobId={preparationJobId} done={()=>{setPreparationJobId(null);void loadApplications();}} tailor={job=>{setTargetJob(job);setView('Resumes');}} /> : view === 'Resumes' ? <ResumeStudio token={token} signIn={openAuth} initialDescription={targetJob?.description || ''} /> : !['Discover jobs', 'Saved jobs'].includes(view) ? <Workspace prepare={prepareApplication} key={view} view={view as WorkspaceView} token={token} signIn={openAuth} navigate={next => setView(next as View)} targetJob={targetJob} discover={filters => { setQuery(filters.keyword || ''); setLocationQuery(filters.location || ''); setCompanyQuery(filters.company || ''); setSkillQuery(filters.skill || ''); setRemoteOnly(Boolean(filters.remote)); setPostedWithinDays(filters.postedWithinDays || ''); setStateFilter('ALL'); setView('Discover jobs'); }} /> : <>
-          <SourceStatus />
           {view === 'Overview' && (
             <>
               <section className="welcome-row">
@@ -733,7 +736,7 @@ export default function App() {
               )
             ) : (
               <>
-                <div className="job-toolbar">
+                <div className="discovery-search-row">
                   <div className="autocomplete-field search-autocomplete">
                     <label className="search-box">
                       <span className="search-icon">⌕</span>
@@ -774,9 +777,50 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                  <div className="autocomplete-field filter-autocomplete location-autocomplete">
+                    <input
+                      role="combobox"
+                      aria-label="Filter by location"
+                      aria-autocomplete="list"
+                      aria-expanded={activeSuggestionField === 'location' && locationSuggestions.length > 0}
+                      aria-controls="location-suggestions"
+                      aria-activedescendant={activeSuggestionField === 'location' && activeSuggestionIndex >= 0
+                        ? `location-suggestion-${activeSuggestionIndex}` : undefined}
+                      value={locationQuery}
+                      onFocus={() => { setActiveSuggestionField('location'); setActiveSuggestionIndex(-1); }}
+                      onBlur={() => { setActiveSuggestionField(null); setActiveSuggestionIndex(-1); }}
+                      onChange={(event) => { setLocationQuery(event.target.value); setLocationSuggestions([]); setActiveSuggestionIndex(-1); }}
+                      onKeyDown={(event) => handleSuggestionKeyDown(event, 'location', locationSuggestions)}
+                      placeholder="Location"
+                    />
+                    {activeSuggestionField === 'location' && locationSuggestions.length > 0 && (
+                      <div className="suggestion-list" id="location-suggestions" role="listbox" aria-label="Location suggestions">
+                        {locationSuggestions.map((suggestion, index) => (
+                          <button
+                            type="button"
+                            role="option"
+                            id={`location-suggestion-${index}`}
+                            aria-selected={index === activeSuggestionIndex}
+                            className="suggestion-option"
+                            key={suggestion.value}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => chooseSuggestion('location', suggestion.value)}
+                          >
+                            <span>{suggestion.value}</span>
+                            <small>{suggestion.matches} jobs</small>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="job-toolbar">
                   <button className={`filter-button ${remoteOnly ? 'filter-active' : ''}`} onClick={() => setRemoteOnly((value) => !value)}>
                     <span>☷</span> Remote friendly <span className="filter-toggle">{remoteOnly ? '✓' : '+'}</span>
                   </button>
+                  <button className="quick-filter" aria-pressed={employmentFilter==='INTERNSHIP'} onClick={()=>setEmploymentFilter(value=>value==='INTERNSHIP'?'':'INTERNSHIP')}>Internships</button>
+                  <button className="quick-filter" aria-pressed={experienceFilter==='ENTRY_LEVEL'} onClick={()=>setExperienceFilter(value=>value==='ENTRY_LEVEL'?'':'ENTRY_LEVEL')}>Entry level</button>
+                  <button className="quick-filter" aria-pressed={postedWithinDays==='7'} onClick={()=>setPostedWithinDays(value=>value==='7'?'':'7')}>Past week</button>
                   {token && <label className="state-filter-label">Show
                     <select value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
                       <option value="ALL">All jobs</option>
@@ -792,7 +836,11 @@ export default function App() {
                   </div>
                   <label className="sort-results">Sort by<select aria-label="Sort results" title="Relevance orders keyword matches and your saved profile terms; it is separate from the fit estimate." value={sortMode} onChange={e=>setSortMode(e.target.value as 'RECENT'|'RELEVANCE')}><option value="RECENT">Newest first</option><option value="RELEVANCE">Relevance</option></select></label>
                 </div>
-                <button className="text-link filter-disclosure" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{filtersOpen ? "Hide filters" : "Show filters"} · Company, location & skills</button>
+                <button className="text-link filter-disclosure" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{filtersOpen ? "Hide filters" : "Show filters"} · Company, skills & preferences</button>
+                {Boolean(companyQuery||skillQuery||sourceFilter||arrangementFilter||employmentFilter||experienceFilter||capabilityFilter||remoteOnly||postedWithinDays||stateFilter!=='ALL')&&<div className="active-search-filters" role="region" aria-label="Active search filters">
+                  {[companyQuery&&`Company: ${companyQuery}`,skillQuery&&`Skill: ${skillQuery}`,sourceFilter&&`Source: ${sourceFilter}`,arrangementFilter&&`Work: ${arrangementFilter.replace(/_/g,' ').toLowerCase()}`,employmentFilter&&`Type: ${employmentFilter.toLowerCase().replace(/_/g,' ')}`,experienceFilter&&`Level: ${experienceFilter.replace(/_/g,' ').toLowerCase()}`,capabilityFilter&&'Application method selected',remoteOnly&&'Remote',postedWithinDays&&`Past ${postedWithinDays} days`,stateFilter!=='ALL'&&`Show: ${stateFilter.toLowerCase().replace(/_/g,' ')}`].filter(Boolean).map(value=><span key={String(value)}>{value}</span>)}
+                  <button className="text-link" onClick={()=>{setCompanyQuery('');setSkillQuery('');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setRemoteOnly(false);setPostedWithinDays('');setStateFilter('ALL');}}>Reset filters</button>
+                </div>}
                 <div className="discovery-filters" id="discovery-filters" hidden={!filtersOpen}>
 <label>Job source<select aria-label="Job source" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="">All sources</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option><option value="jooble">Jooble</option><option value="rss">RSS</option><option value="manual">Manual</option></select></label>
 <label>Work arrangement<select aria-label="Work arrangement" value={arrangementFilter} onChange={e=>setArrangementFilter(e.target.value)}><option value="">Any arrangement</option><option value="ON_SITE">On-site</option><option value="HYBRID">Hybrid</option><option value="REMOTE">Remote</option></select></label>
@@ -826,42 +874,6 @@ export default function App() {
                             key={suggestion.value}
                             onMouseDown={(event) => event.preventDefault()}
                             onClick={() => chooseSuggestion('company', suggestion.value)}
-                          >
-                            <span>{suggestion.value}</span>
-                            <small>{suggestion.matches} jobs</small>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="autocomplete-field filter-autocomplete location-autocomplete">
-                    <input
-                      role="combobox"
-                      aria-label="Filter by location"
-                      aria-autocomplete="list"
-                      aria-expanded={activeSuggestionField === 'location' && locationSuggestions.length > 0}
-                      aria-controls="location-suggestions"
-                      aria-activedescendant={activeSuggestionField === 'location' && activeSuggestionIndex >= 0
-                        ? `location-suggestion-${activeSuggestionIndex}` : undefined}
-                      value={locationQuery}
-                      onFocus={() => { setActiveSuggestionField('location'); setActiveSuggestionIndex(-1); }}
-                      onBlur={() => { setActiveSuggestionField(null); setActiveSuggestionIndex(-1); }}
-                      onChange={(event) => { setLocationQuery(event.target.value); setLocationSuggestions([]); setActiveSuggestionIndex(-1); }}
-                      onKeyDown={(event) => handleSuggestionKeyDown(event, 'location', locationSuggestions)}
-                      placeholder="Location"
-                    />
-                    {activeSuggestionField === 'location' && locationSuggestions.length > 0 && (
-                      <div className="suggestion-list" id="location-suggestions" role="listbox" aria-label="Location suggestions">
-                        {locationSuggestions.map((suggestion, index) => (
-                          <button
-                            type="button"
-                            role="option"
-                            id={`location-suggestion-${index}`}
-                            aria-selected={index === activeSuggestionIndex}
-                            className="suggestion-option"
-                            key={suggestion.value}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => chooseSuggestion('location', suggestion.value)}
                           >
                             <span>{suggestion.value}</span>
                             <small>{suggestion.matches} jobs</small>
@@ -985,11 +997,7 @@ export default function App() {
             )}
           </section>
 
-          <section className="bottom-banner">
-            <div className="banner-icon">✦</div>
-            <div><strong>Keep your shortlist organized.</strong><p>Save roles to compare requirements and return when you are ready.</p></div>
-            <button onClick={() => setView('Saved jobs')}>View shortlist <span>→</span></button>
-          </section>
+          <SourceStatus />
           <details className="external-fallbacks"><summary>Other places to search</summary><p>These sites are external fallbacks. Their listings are not ingested into Pathwise.</p><a href="https://www.linkedin.com/jobs/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://internshala.com/" target="_blank" rel="noopener noreferrer">Internshala ↗</a></details>
           <footer className="page-footer"><span>Employer-sourced listings. You decide the next step.</span><span>Pathwise</span></footer>
           </>}

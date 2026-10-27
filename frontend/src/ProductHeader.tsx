@@ -14,11 +14,11 @@ export default function ProductHeader({home=false, authenticated, name, navigate
     <a href="#Home" className="landing-brand" aria-label="Pathwise home" onClick={e=>{e.preventDefault();navigate('Overview');}}>
       <svg className="animated-brand" viewBox="0 0 32 32" aria-hidden="true"><motion.path d="M5 26 L26 5 M9 5 H26 V22" fill="none" stroke="currentColor" strokeWidth="2" initial={reduced?false:{pathLength:0}} animate={{pathLength:1}} transition={{duration:.55}} /></svg> Pathwise
     </a>
-    <nav aria-label="Product navigation">
-      <button onClick={()=>navigate('Overview')} aria-current={home?'page':undefined}>Home</button>
+    <nav aria-label="Product navigation" className={home?'marketing-navigation':'compact-navigation'}>
+      {home&&<><button onClick={()=>navigate('Overview')} aria-current="page">Home</button>
       <button onClick={()=>navigate('Discover jobs')}>Discover Jobs</button>
-      <button onClick={()=>navigate('Resumes')}>Resume Studio</button>
-      <details className="product-menu"><summary>Workspace <span aria-hidden="true">⌄</span></summary><div>{productRoutes.map(([route,label])=><button key={route} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');navigate(route);}}>{label}</button>)}</div></details>
+      <button onClick={()=>navigate('Resumes')}>Resume Studio</button></>}
+      <details className="product-menu"><summary>{home?'More':'Menu'} <span aria-hidden="true">⌄</span></summary><div>{productRoutes.map(([route,label])=><button key={route} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');navigate(route);}}>{label}</button>)}</div></details>
     </nav>
     {authenticated?<details className="product-menu account-menu"><summary>{name||'My account'} <span aria-hidden="true">⌄</span></summary><div><button onClick={()=>navigate('Profile')}>Profile</button><button onClick={()=>navigate('Settings')}>Settings</button><button onClick={signOut}>Sign out</button></div></details>:<button className="header-sign-in" onClick={signIn}>Sign in ↗</button>}
   </motion.header>;

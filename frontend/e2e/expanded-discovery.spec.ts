@@ -15,7 +15,7 @@ test('expanded authorized India feeds, source status and server-side sorting wor
   await expect(page.locator('.source-grid')).toContainText('Last successful sync:');
   if(!status.configuration.jooble.enabled){await expect(page.locator('.source-grid')).toContainText(status.configuration.jooble.reason);expect(status.configuration.jooble.requestsUsed).toBe(0);}
   await page.locator('.source-status summary').click();
-  const filters=page.getByRole('button',{name:/filters · Company, location/});if(await filters.getAttribute('aria-expanded')==='false')await filters.click();
+  const filters=page.getByRole('button',{name:/filters · Company/});if(await filters.getAttribute('aria-expanded')==='false')await filters.click();
   const ashbyRequest=page.waitForResponse(r=>r.url().includes('/jobs/search?')&&r.url().includes('source=ashby')&&r.status()===200);
   await page.getByLabel('Job source',{exact:true}).selectOption('ashby');await ashbyRequest;
   await expect(page.locator('.job-card').first()).toContainText(/via ashby/i);

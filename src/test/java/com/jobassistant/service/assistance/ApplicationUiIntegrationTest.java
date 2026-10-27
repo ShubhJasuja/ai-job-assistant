@@ -87,6 +87,7 @@ class ApplicationUiIntegrationTest {
             });
             Page page=context.newPage();page.onPageError(error->System.out.println("Fixture page error: "+error));
             try{page.navigate(origin+"/#Discover%20jobs");
+            page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(java.util.regex.Pattern.compile("^Show filters"))).click();
             page.getByRole(AriaRole.COMBOBOX,new Page.GetByRoleOptions().setName("Filter by company")).fill(job.getCompany());
             page.getByRole(AriaRole.COMBOBOX,new Page.GetByRoleOptions().setName("Filter by company")).press("Escape");
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName(job.getTitle()).setExact(true)).click();

@@ -8,6 +8,8 @@ Candidates manually track applications against unstructured descriptions; matchi
 
 ## Current Product Status
 
+See [the feature comparison and interface audit](FEATURE_COMPARISON.md) for the working, partial and missing candidate journeys compared with the public reference product. The report distinguishes implemented functionality from planned features and documents the current interface simplification.
+
 The latest unified-product work is described in [UNIFIED_PRODUCT_PLAN.md](UNIFIED_PRODUCT_PLAN.md), [JOB_SOURCES.md](JOB_SOURCES.md) and [APPLICATION_ASSISTANCE.md](APPLICATION_ASSISTANCE.md). Home is shared by visitors and signed-in accounts. Resume Studio uses four state-preserving panels. Application preparation snapshots reviewed materials; authorized submission adapters are default-off and verified against owned fixtures. Unsupported employers require a human handoff. The newest PROJECT_REVIEW.md entry supersedes historical feature descriptions below.
 
 Reviewed application execution now supports fill-only field reports, exact expiring approval and receipt-verified queued submission. See [implementation and verification](AUTOMATION_IMPLEMENTATION.md) and [isolated worker deployment](deployment/APPLICATION_WORKER.md). No real employer is enabled by default; permission and deployment-host verification are required.

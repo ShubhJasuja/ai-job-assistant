@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {openDiscoveryFilters} from './discovery-controls';
 import {randomUUID} from 'node:crypto';
 import {adminHeaders} from './admin-fixture';
 import {validatePackage} from '../../extension/package.js';
@@ -14,7 +15,7 @@ test('reviewed employer handoff preserves exact materials and never claims submi
   expect(created.ok()).toBeTruthy();const job=await created.json();
   try{
     await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);await page.goto('/#Discover%20jobs');
-    await page.getByRole('combobox',{name:'Filter by company'}).fill(`Fixture ${suffix}`);
+    await openDiscoveryFilters(page);await page.getByRole('combobox',{name:'Filter by company'}).fill(`Fixture ${suffix}`);
     await page.getByRole('combobox',{name:'Filter by company'}).press('Escape');
     await page.getByRole('button',{name:job.title,exact:true}).click();
     await page.getByRole('button',{name:'Prepare application',exact:true}).click();

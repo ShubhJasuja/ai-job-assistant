@@ -1,4 +1,5 @@
 import {resumeStep} from "./resume-flow";
+import {openDiscoveryFilters} from './discovery-controls';
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { adminHeaders } from "./admin-fixture";
@@ -70,6 +71,7 @@ test("India discovery cleans descriptions and local tailoring preserves approved
       token,
     );
     await page.goto("/#Discover%20jobs");
+    await openDiscoveryFilters(page);
     await page
       .getByRole("combobox", { name: "Filter by company" })
       .fill(company);

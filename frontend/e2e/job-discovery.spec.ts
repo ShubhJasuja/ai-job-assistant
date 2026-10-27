@@ -1,4 +1,5 @@
 import { adminHeaders } from "./admin-fixture";
+import {openDiscoveryFilters} from './discovery-controls';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
@@ -45,6 +46,7 @@ test.describe('Pathwise job discovery and tracking', () => {
     }, accessToken);
     await page.goto('/#Discover%20jobs');
     await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button', { name: 'Discover jobs' }).click();
+    await openDiscoveryFilters(page);
     await page.getByRole('combobox', { name: 'Filter by location' }).fill('');
     await page.getByRole('combobox', { name: 'Filter by company' }).fill(company);
     await expect(page.getByRole('button', { name: title })).toBeVisible();

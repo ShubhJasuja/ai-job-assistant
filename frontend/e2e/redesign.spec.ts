@@ -232,13 +232,15 @@ test("workspace pages retain distinct workflows at desktop and mobile sizes", as
   await page
     .getByRole("button", { name: "Discover jobs", exact: true })
     .click();
+  await page.getByRole("button", { name: /Show filters/ }).click();
+  await expect(page.getByRole('combobox',{name:'Filter by company'})).toBeVisible();
   await page.getByRole("button", { name: /Hide filters/ }).click();
   await expect(
-    page.getByRole("combobox", { name: "Filter by location" }),
+    page.getByRole("combobox", { name: "Filter by company" }),
   ).toBeHidden();
   await page.getByRole("button", { name: /Show filters/ }).click();
   await expect(
-    page.getByRole("combobox", { name: "Filter by location" }),
+    page.getByRole("combobox", { name: "Filter by company" }),
   ).toBeVisible();
   await page.screenshot({
     path: "../target/redesign-discovery-desktop.png",
