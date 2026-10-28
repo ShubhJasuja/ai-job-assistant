@@ -19,7 +19,7 @@ public class ApiResourceLimitFilter extends OncePerRequestFilter {
             if(values.length>1 || Arrays.stream(values).anyMatch(v->v.length()>200)) {reject(response,400,"Query values must be single values of at most 200 characters.");return;}
         }
         boolean expensive=path.endsWith("/pdf")||path.endsWith("/tailor")||path.contains("/recalc")||path.endsWith("/refresh")||path.startsWith("/api/v1/application-assistance")&&!"GET".equals(request.getMethod());
-        String category=path.startsWith("/api/v1/auth/")?"auth":expensive?"expensive":"GET".equals(request.getMethod())?"read":"write";
+        String category=path.startsWith("/api/v1/auth/")||path.startsWith("/api/v1/account/")&&!"GET".equals(request.getMethod())?"auth":expensive?"expensive":"GET".equals(request.getMethod())?"read":"write";
         var auth=SecurityContextHolder.getContext().getAuthentication();
         String identity=auth!=null&&auth.isAuthenticated()?"user:"+auth.getName():"ip:"+request.getRemoteAddr();
         int limit=category.equals("auth")?20:category.equals("expensive")?6:category.equals("read")?180:60;

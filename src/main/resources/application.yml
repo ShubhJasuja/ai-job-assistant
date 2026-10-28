@@ -54,6 +54,18 @@ springdoc:
   api-docs:
     path: /v3/api-docs
 
+# Email stays off until a sender and independent encryption key are configured.
+account-mail:
+  enabled: ${ACCOUNT_MAIL_ENABLED:false}
+  from: ${ACCOUNT_MAIL_FROM:}
+  public-origin: ${PUBLIC_APP_ORIGIN:}
+  encryption-key: ${MAIL_ENCRYPTION_KEY:}
+  smtp-host: ${SMTP_HOST:}
+  smtp-port: ${SMTP_PORT:587}
+  smtp-user: ${SMTP_USER:}
+  smtp-password: ${SMTP_PASSWORD:}
+  starttls: ${SMTP_STARTTLS:true}
+
 # Matching engine weights (configurable)
 matching:
   weightSkills: 40

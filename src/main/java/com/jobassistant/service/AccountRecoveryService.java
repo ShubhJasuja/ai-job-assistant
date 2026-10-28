@@ -1,0 +1,78 @@
+package com.jobassistant.service;
+
+import com.jobassistant.entity.*;
+import com.jobassistant.repository.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import java.time.*;
+import java.security.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+@Service
+public class AccountRecoveryService {
+    private final UserRepository users;
+    private final AccountActionTokenRepository tokens;
+    private final AccountMailService mail;
+    private final AuthSessionService sessions;
+    private final PasswordEncoder passwords;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
+    public AccountRecoveryService(UserRepository users,AccountActionTokenRepository tokens,AccountMailService mail,AuthSessionService sessions,PasswordEncoder passwords){
+        this.users=users;this.tokens=tokens;this.mail=mail;this.sessions=sessions;this.passwords=passwords;
+    }
+    @Transactional
+    public void forgot(String email){
+        requireMail();users.findByEmailIgnoreCase(email.trim()).ifPresent(u->queue(u.getId(),"RESET_PASSWORD"));
+    }
+    @Transactional
+    public void requestVerification(Long ownerId){requireMail();queue(ownerId,"VERIFY_EMAIL");}
+    private void queue(Long ownerId,String purpose){
+        var owner=users.findForApplicationCreation(ownerId).orElseThrow();em.refresh(owner);
+        if("VERIFY_EMAIL".equals(purpose)&&owner.getEmailVerifiedAt()!=null)return;
+        // Account-row serialization also makes the cooldown shared across API instances.
+        if(tokens.existsByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minusSeconds(60)))return;
+        tokens.consumeAll(ownerId,purpose,Instant.now());
+        byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
+        String raw=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        var token=new AccountActionToken();token.setTokenHash(hash(raw));token.setUser(owner);token.setPurpose(purpose);
+        token.setCreatedAt(Instant.now());token.setExpiresAt(Instant.now().plus("RESET_PASSWORD".equals(purpose)?Duration.ofMinutes(30):Duration.ofHours(24)));
+        tokens.save(token);
+        String action="RESET_PASSWORD".equals(purpose)?"reset-password":"verify-email";
+        String label="RESET_PASSWORD".equals(purpose)?"Reset your password":"Verify your email address";
+        String body=label+" for Pathwise:\n\n"+mail.origin()+"/#account/"+action+"/"+raw+"\n\nThis link works once and expires "+("RESET_PASSWORD".equals(purpose)?"in 30 minutes":"in 24 hours")+". If you did not request this, ignore this email. Never share this link.";
+        mail.enqueue(owner,label,body,"account:"+token.getTokenHash(),token.getExpiresAt());
+    }
+    @Transactional
+    public void reset(String credential,String password){
+        validatePassword(password);
+        var token=consume(credential,"RESET_PASSWORD");var owner=token.getUser();
+        owner.setPasswordHash(passwords.encode(password));users.save(owner);
+        tokens.consumeAll(owner.getId(),"RESET_PASSWORD",Instant.now());sessions.logoutAll(owner.getId());
+    }
+    @Transactional
+    public void verify(String credential){
+        var token=consume(credential,"VERIFY_EMAIL");token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());
+    }
+    @Transactional
+    public void changePassword(Long ownerId,String currentPassword,String newPassword){
+        validatePassword(newPassword);var owner=users.findForApplicationCreation(ownerId).orElseThrow();em.refresh(owner);
+        if(currentPassword==null||currentPassword.getBytes(StandardCharsets.UTF_8).length>72||!passwords.matches(currentPassword,owner.getPasswordHash()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Current password is incorrect.");
+        owner.setPasswordHash(passwords.encode(newPassword));users.save(owner);
+        tokens.consumeAll(ownerId,"RESET_PASSWORD",Instant.now());sessions.logoutAll(ownerId);
+    }
+    private AccountActionToken consume(String raw,String purpose){
+        if(raw==null||!raw.matches("[A-Za-z0-9_-]{43}"))throw invalid();
+        var token=tokens.findById(hash(raw)).orElseThrow(this::invalid);
+        var owner=users.findForApplicationCreation(token.getUser().getId()).orElseThrow();em.refresh(owner);em.refresh(token);
+        if(!purpose.equals(token.getPurpose())||token.getConsumedAt()!=null||!token.getExpiresAt().isAfter(Instant.now()))throw invalid();
+        token.setConsumedAt(Instant.now());tokens.save(token);return token;
+    }
+    private ResponseStatusException invalid(){return new ResponseStatusException(HttpStatus.BAD_REQUEST,"This link is invalid or expired. Request a new link.");}
+    private void requireMail(){if(!mail.available())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Account email is not configured yet. Contact the site owner.");}
+    public static void validatePassword(String password){if(password==null||password.length()<8||password.getBytes(StandardCharsets.UTF_8).length>72)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use at least 8 characters and at most 72 UTF-8 bytes.");}
+    private String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
+}

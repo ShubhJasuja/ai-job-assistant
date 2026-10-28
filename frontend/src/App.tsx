@@ -227,7 +227,7 @@ export default function App() {
   }
   const returnPrompt = handoff.pending && <EmployerHandoff job={handoff.pending} authenticated={!!token} busy={reportBusy} error={reportError}
     confirm={()=>void confirmEmployerSubmission()} dismiss={()=>{if(handoff.pending)handoff.dismiss(handoff.pending.id);setReportError('');}}/>;
-  useEffect(() => { const expired=()=>{setAuthToken(null);setAuthError('Your session expired. Sign in again to continue.');setAuthOpen(true);};window.addEventListener('pathwise:session-expired',expired);return()=>window.removeEventListener('pathwise:session-expired',expired);}, []);
+  useEffect(() => { const expired=(event:Event)=>{setAuthToken(null);setAuthError((event as CustomEvent<string>).detail||'Your session expired. Sign in again to continue.');setAuthOpen(true);};window.addEventListener('pathwise:session-expired',expired);return()=>window.removeEventListener('pathwise:session-expired',expired);}, []);
   useEffect(()=>{
     const sessionError=(event:Event)=>setToast((event as CustomEvent<string>).detail);
     const accountChange=(event:StorageEvent)=>{if(event.key==='jwt_token'&&!sameAccount(authToken,event.newValue)){setAuthToken(event.newValue);setSelectedJob(null);setPendingState(null);}};
@@ -1071,6 +1071,7 @@ export default function App() {
               {registerMode && <label>Confirm password<input required type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>}
               {authError && <div className="form-error">{authError}</div>}
               <button className="primary-button auth-submit" disabled={authBusy}>{authBusy ? 'One moment...' : registerMode ? 'Create account' : 'Sign in'} <span>→</span></button>
+              {!registerMode&&<a className="text-link" href="#account/forgot">Forgot password?</a>}
             </form>
             <div className="auth-switch">{registerMode ? 'Already have an account?' : 'New to Pathwise?'} <button onClick={() => { setRegisterMode((mode) => !mode); setAuthError(''); }}>{registerMode ? 'Sign in' : 'Create an account'}</button></div>
           </section>

@@ -20,7 +20,7 @@ Use the same-origin `/api` proxy in development and hosted deployments. A separa
 
 The frontend coordinates refresh and authentication with a Web Lock where supported, shares one renewal across simultaneous failed requests within a tab, and binds requests/responses to the original account. Same-owner renewal does not remount editors. Temporary renewal failures retain unsaved edits and permit retry. Sign-out clears local state only after server confirmation.
 
-Access JWTs still reside in localStorage for compatibility with existing workflows. They are short-lived and revocable, but remain exposed to same-origin script compromise. Moving access state into memory with cookie bootstrap, a broader XSS/CSP audit, recovery, verified email, stronger abuse controls and account lifecycle controls remain outstanding. This batch does not certify public-release readiness.
+Access JWTs still reside in localStorage for compatibility with existing workflows. They are short-lived and revocable, but remain exposed to same-origin script compromise. Moving access state into memory with cookie bootstrap, a broader XSS/CSP audit and stronger distributed abuse controls remain outstanding. Recovery, verification and private data controls now have verified local workflows; see ACCOUNT_LIFECYCLE.md. Public deployment and real sender activation are deferred by the owner. This does not certify public-release readiness.
 
 ## Verification
 

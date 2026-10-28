@@ -84,7 +84,10 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/actuator/health").permitAll()
+                        // Only the already-authorized export callback redispatches asynchronously.
+                        // Its owner ID was captured before leaving the authenticated request.
+                        .requestMatchers(request -> request.getDispatcherType()==jakarta.servlet.DispatcherType.ASYNC && "/api/v1/account/export".equals(request.getRequestURI())).permitAll()
+                        .requestMatchers("/actuator/health","/actuator/health/readiness","/actuator/health/liveness").permitAll()
                         .requestMatchers("/api/v1/auth/logout-all").authenticated()
                         .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
                         .requestMatchers("/api/v1/job-sources/**", "/api/v1/matches/recalc").hasAuthority("ADMIN")

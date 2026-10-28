@@ -1,4 +1,6 @@
 import {signOut} from './services/api';
+import {AccountSecurity} from './AccountAccess';
+import AccountDataControls from './AccountDataControls';
 import ApplicationTracker from './ApplicationTracker';
 import {
   useCallback,
@@ -1019,7 +1021,7 @@ Close with a brief thank-you."
             </>
           )}
           {view === "Settings" && (
-            <div className="workspace-columns">
+            <div className="workspace-columns settings-columns">
               <article className="workspace-card">
                 <h2>Account & privacy</h2>
                 <p>
@@ -1036,17 +1038,21 @@ Close with a brief thank-you."
                   Edit profile
                 </button>
                 <hr />
+                <AccountSecurity/>
+                <AccountDataControls/>
+                <hr/>
                 <h3>Session</h3>
                 <p>
                   Your session renews securely while you work. You can sign out of this browser or all devices.
                 </p>
-                <button
+                <div className="account-session-actions"><button
                   className="secondary-button"
                   onClick={() => void signOut()}
                 >
                   Sign out
                 </button>
                 <button className="secondary-button" onClick={()=>{if(window.confirm('Sign out of all devices, including this one?'))void signOut(true);}}>Sign out of all devices</button>
+                </div>
               </article>
               <article className="workspace-card">
                 <h2>Workspace capabilities</h2>

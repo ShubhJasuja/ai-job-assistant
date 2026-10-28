@@ -31,6 +31,7 @@ public class User {
     private String passwordHash;
 
     private String name;
+    private java.time.Instant emailVerifiedAt;
     @Builder.Default @Column(nullable=false) private long authVersion=0;
 
     @Builder.Default

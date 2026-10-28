@@ -24,6 +24,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest
 @org.springframework.test.context.ActiveProfiles("test")
 public class PostgresTestcontainerTest {
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.AccountDataService accountData;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.repository.ResumeRepository privateResumes;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.JobSourceIngestionWriter writer;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.repository.JobRepository jobs;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.JobService jobService;
@@ -42,6 +45,22 @@ public class PostgresTestcontainerTest {
         org.junit.jupiter.api.Assertions.assertNull(accountSessions.refresh(first.getRefreshToken()));
         org.junit.jupiter.api.Assertions.assertFalse(accountSessions.accepts(next.getAccessToken(),user.getEmail()));
         var another=accountSessions.issue(user);accountSessions.logoutAll(user.getId());org.junit.jupiter.api.Assertions.assertFalse(accountSessions.accepts(another.getAccessToken(),user.getEmail()));
+    }
+    @Test void privateArchiveAndDeletionRespectPostgresForeignKeysAndOtherOwners()throws Exception{
+        String email="data-"+java.util.UUID.randomUUID()+"@example.test";
+        var owner=users.saveAndFlush(com.jobassistant.entity.User.builder().email(email).passwordHash(passwords.encode("Fixture-Privacy-Password1")).build());
+        var other=users.saveAndFlush(com.jobassistant.entity.User.builder().email("other-"+email).passwordHash("fixture").build());
+        profiles.saveAndFlush(com.jobassistant.entity.CandidateProfile.builder().user(owner).summary("Private profile").build());
+        var original=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(owner).title("Private resume").content("Private stored evidence").isBase(true).build());
+        privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(owner).baseResume(original).title("Private version").content("Private derived evidence").isBase(false).build());
+        var untouched=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(other).title("Other owner").content("Other stored evidence").isBase(true).build());
+        var bytes=new java.io.ByteArrayOutputStream();accountData.export(owner.getId(),bytes);
+        org.assertj.core.api.Assertions.assertThat(bytes.size()).isPositive();long sharedJobs=jobs.count();
+        accountData.delete(owner.getId(),"Fixture-Privacy-Password1","DELETE MY ACCOUNT");
+        org.assertj.core.api.Assertions.assertThat(users.existsById(owner.getId())).isFalse();
+        org.assertj.core.api.Assertions.assertThat(privateResumes.existsById(untouched.getId())).isTrue();
+        org.assertj.core.api.Assertions.assertThat(users.existsById(other.getId())).isTrue();
+        org.assertj.core.api.Assertions.assertThat(jobs.count()).isEqualTo(sharedJobs);
     }
 
     private com.jobassistant.entity.Job queued(String country){
