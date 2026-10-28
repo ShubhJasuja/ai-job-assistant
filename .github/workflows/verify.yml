@@ -14,7 +14,7 @@ jobs:
           cache: maven
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -25,9 +25,17 @@ jobs:
       - run: npm run test:extension
         working-directory: frontend
       - run: docker build -t pathwise-resume-tex:local latex-compiler
-      - run: mvn --batch-mode clean verify -Dspring.profiles.active=test -Dapplication.ui.integration=true
+      - run: mvn --batch-mode clean verify -Dspring.profiles.active=test -Dapplication.ui.integration=true -Dresume.pdf.integration=true
       - run: docker build -f Dockerfile.backend -t pathwise-backend:ci .
       - run: docker build -f Dockerfile.frontend -t pathwise-frontend:ci .
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: ./scripts/Test-ProductionContainers.ps1 -BackendImage pathwise-backend:ci -FrontendImage pathwise-frontend:ci
+        shell: pwsh
+      - run: ./scripts/Test-BackupRestore.ps1
+        shell: pwsh
+      - run: ./scripts/Test-Monitor.ps1
+        shell: pwsh
       - run: docker build --build-context application_artifact=./target -f Dockerfile.application-worker -t pathwise-application-worker:ci .
       - run: ./scripts/Test-ApplicationWorker.ps1 -Image pathwise-application-worker:ci
         shell: pwsh

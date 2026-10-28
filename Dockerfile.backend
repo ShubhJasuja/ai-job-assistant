@@ -6,15 +6,13 @@ FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
 
-# Copy pom.xml first to leverage Docker layer caching for dependencies.
+# Keep the dependency cache separate from the disposable build workspace.
 COPY pom.xml .
-
-# Download dependencies in a separate layer (requires network at build time).
-RUN mvn -B -q dependency:go-offline -DskipTests
 
 # Copy source and compile.
 COPY src src
-RUN mvn -B package -Dmaven.test.skip=true
+RUN --mount=type=cache,id=pathwise-maven,target=/root/.m2,sharing=locked \
+    mvn -B package -Dmaven.test.skip=true
 
 # ---------- runtime stage ----------
 FROM eclipse-temurin:21-jre-alpine AS runtime

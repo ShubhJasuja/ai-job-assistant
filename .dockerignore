@@ -13,3 +13,10 @@
 **/*.log
 **/.idea
 **/.vscode
+**/backups
+**/backup-identity*
+**/backup-signing*.pem
+**/*.agekey
+**/*.dump.age
+**/metadata.json.age
+**/deletions.csv.age

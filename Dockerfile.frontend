@@ -2,7 +2,7 @@
 # Multi-stage build: install deps, build the Vite bundle, serve statically with nginx.
 
 # ---------- build stage ----------
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app/frontend
 

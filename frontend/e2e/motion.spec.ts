@@ -58,7 +58,11 @@ test.describe("Cinematic motion evidence", () => {
             y: getComputedStyle(first).transform,
           });
         }
-        if (!start || time - start < 1800) requestAnimationFrame(tick);
+        // Keep the settled frame even when video capture/main-thread contention
+        // delays the final callback beyond the nominal choreography window.
+        const last=frames.at(-1);
+        const settled=last?.first===1&&last?.second===1;
+        if (!start || time - start < 1800 || (!settled&&time-start<5000)) requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
       Object.assign(window, { motionEvidence: { frames, shifts, longTasks } });

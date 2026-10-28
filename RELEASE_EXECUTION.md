@@ -2,14 +2,16 @@
 
 Authorized 2026-10-28: complete the production and user-experience improvements discussed with the owner. This is a continuing implementation, not a claim that the whole product is finished. Preserve existing private data and human approval controls. Verified batches are delivered on main under the configured owner identity.
 
+Owner clarification: **do not deploy now**. Complete implementation, local/container verification and deployment artifacts; defer public hosting, DNS/certification, real sender activation and externally invited beta runs. Do not request hosting accounts or publish the application during this implementation.
+
 ## Delivery sequence and acceptance
 
 | Workstream | Current state | Completion gate |
 |---|---|---|
 | Revocable account sessions | Verified locally and in production-container HTTP smoke; access-memory migration still open | HttpOnly refresh cookies, hashed single-use credentials, replay/expiry rejection, device/logout-all revocation, trusted-origin guards, renewal preserving unsaved edits, cross-account isolation, PostgreSQL and real browser tests |
-| Recovery and verified email | Pending | Expiring single-use links, generic request responses, rate limits, durable delivery, password reset revoking sessions, account UI and local mail-fixture end-to-end checks; real delivery requires owner configuration |
-| Private data controls | Pending | Owner-scoped complete export, reauthenticated deletion with active-execution safeguards, documented retention and tested deletion without affecting shared jobs or other users |
-| Hosting and operations | Partial existing scaffolds | Repeatable TLS staging deployment, persistent storage, secret checks, backup plus restore drill, health/readiness, alerts, bounded workers and measured load checks |
+| Recovery and verified email | Verified with owned SMTP/browser; sender activation deferred with public deployment | Expiring single-use links, generic request responses, rate limits, durable delivery, password reset revoking sessions, account UI and local mail-fixture end-to-end checks; real delivery requires owner configuration |
+| Private data controls | Verified API/PostgreSQL/browser/restore, including post-snapshot deleted-ID reuse protection | Owner-scoped complete export, reauthenticated deletion with active-execution safeguards, documented retention and tested deletion without affecting shared jobs or other users |
+| Hosting and operations | Local HTTPS, encrypted/signed restore and monitoring verified; load/capacity and remaining worker checks pending; public deployment deferred | Repeatable TLS staging deployment, persistent storage, secret checks, backup plus restore drill, health/readiness, alerts, bounded workers and measured load checks |
 | Resume Studio | Working text/LaTeX core; structured builder pending | Reviewed import, reliable save states/autosave, structured sections, a small polished template set, actual export preview, PDF and editable DOCX, revision/approval safety and hosted export verification |
 | Onboarding and recommendations | Partial profile-based matching | Confirmed resume/profile extraction, reusable preferences/default resume, resume-led ranking before pagination, understandable support/gaps and complete first-session flow |
 | Discovery ingestion | Working 37-board registry; synchronous refresh slow | Incremental background collection, bounded/distributed ownership, measured latency and source failures, closure/deduplication tests, further verified India sources within access allowances |

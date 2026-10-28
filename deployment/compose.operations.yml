@@ -1,0 +1,63 @@
+services:
+  backups:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.operations
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${DB_USER:?}
+      PGDATABASE: ${DB_NAME:?}
+      PGPASSWORD: ${DB_PASSWORD:?}
+      AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Set the backup public recipient key}
+      BACKUP_SIGNING_KEY_FILE: /run/secrets/backup-signing-key.pem
+    volumes:
+      - ${BACKUP_STORAGE_PATH:?Mount a private encrypted off-host-synchronized directory}:/backups
+      - ${BACKUP_SIGNING_KEY_PATH:?Mount the private signing key}:/run/secrets/backup-signing-key.pem:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 32
+    healthcheck:
+      test: [CMD, /opt/pathwise-operations/health.sh]
+      interval: 60s
+      timeout: 5s
+      start_period: 120s
+      retries: 2
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  monitor:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.operations
+    entrypoint: [/opt/pathwise-operations/monitor.sh]
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${DB_USER:?}
+      PGDATABASE: ${DB_NAME:?}
+      PGPASSWORD: ${DB_PASSWORD:?}
+      MONITOR_WEBHOOK_URL: ${MONITOR_WEBHOOK_URL:-}
+    volumes:
+      - ${BACKUP_STORAGE_PATH:?}:/backups:ro
+      - monitoring_state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 32
+    depends_on:
+      frontend:
+        condition: service_started
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  monitoring_state:

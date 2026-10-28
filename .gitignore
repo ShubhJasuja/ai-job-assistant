@@ -15,3 +15,10 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/tsconfig.tsbuildinfo
 *.dump
+backups/
+backup-identity*
+backup-signing*.pem
+*.agekey
+*.dump.age
+metadata.json.age
+deletions.csv.age

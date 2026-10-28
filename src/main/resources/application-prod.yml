@@ -28,6 +28,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Only the loopback/private compose proxy may reach the backend in this layout.
+  forward-headers-strategy: native
   error:
     include-message: NEVER
     include-stacktrace: NEVER
@@ -46,6 +48,13 @@ management:
     health:
       show-details: when-authorized
       roles: ADMIN
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,redis
+        liveness:
+          include: livenessState
 
 springdoc:
   swagger-ui:
@@ -54,6 +63,9 @@ springdoc:
     path: /v3/api-docs
 
 logging:
+  structured:
+    format:
+      console: logstash
   level:
     com.jobassistant: INFO
     org.springframework: WARN
