@@ -28,6 +28,18 @@ import static org.junit.jupiter.api.Assertions.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 public class JobServiceTests {
+    @Test void compensationFiltersApplyBeforePaginationAndNeverIncludeBlankOrUnknownPay(){
+        String company="Pay filter fixture";
+        for(int i=0;i<4;i++)jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("pay-"+i).title("Role "+i).company(company).location("India").employmentType(i==0?"INTERNSHIP":"FULL_TIME").salaryDisplay(i<2?"INR 20,000/month":i==2?" ":null).build());
+        var disclosed=new JobFeedFilters(null,null,null,null,"RECENT","DISCLOSED");
+        var first=service.recentPage(null,company,null,null,null,true,null,0,1,null,disclosed);
+        assertEquals(2,first.totalElements());assertTrue(first.hasNext());
+        var next=service.recentPage(null,company,null,null,null,true,null,1,1,null,disclosed);
+        assertEquals(1,next.items().size());assertFalse(next.hasNext());assertNotEquals(first.items().getFirst().getId(),next.items().getFirst().getId());
+        var internships=service.recentPage(null,company,null,null,null,true,null,0,24,null,new JobFeedFilters(null,null,null,null,"RECENT","INTERNSHIP_WITH_PAY"));
+        assertEquals(1,internships.totalElements());assertEquals("INTERNSHIP",internships.items().getFirst().getEmploymentType());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.recentPage(null,company,null,null,null,true,null,0,24,null,new JobFeedFilters(null,null,null,null,"RECENT","FAKE")));
+    }
     @Test void precisePublicationSortsSameDayAndRollingWindowsExcludeCreationAndUnknownDates(){
         var now=java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);var company="Precise publication fixture";
         Job newest=jobRepository.saveAndFlush(Job.builder().source("test").sourceJobId("precise-new").title("Newest").company(company).location("India").postedDate(now.atOffset(java.time.ZoneOffset.UTC).toLocalDate()).publishedAt(now.minusSeconds(600)).publicationBasis("PUBLISHED").salaryDisplay("₹15,000/month").build());

@@ -17,6 +17,8 @@ spring:
   flyway:
     enabled: false
 job-sources:
+  compensation:
+    enabled: false
   jooble:
     enabled: false
     api-key: ''

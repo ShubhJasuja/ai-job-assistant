@@ -6,6 +6,8 @@ Employment filtering recognizes explicit provider formats such as `FULL_TIME`, `
 
 ## Configured public feeds
 
+The 2026-10-28 expansion adds 24 verified employer boards (37 total defaults). See [the evidence registry](JOB_SOURCE_REGISTRY.md). Existing private environment overrides replace defaults and must include the new boards to enable them. Salary enrichment now uses a separate durable queue with a shared daily allowance; see [compensation contracts](JOB_METADATA.md).
+
 - Greenhouse: existing verified boards retained, including Razorpay, plus Tide and Groww.
 - Lever: Meesho, CRED and Paytm public posting sites, verified before configuration.
 - Ashby: Notion and Sarvam AI public per-board posting APIs, including actual India listings.
@@ -13,7 +15,7 @@ Employment filtering recognizes explicit provider formats such as `FULL_TIME`, `
 
 Configuration uses `GREENHOUSE_BOARDS`, `LEVER_SITES`, `ASHBY_BOARDS` and `RSS_FEEDS`. Board entries follow the existing `identifier=Display name` convention. Never guess identifiers. PhonePe's previously considered Greenhouse board returned 404 and was excluded.
 
-The scheduler polls every five minutes after the initial delay. Successful sources use their configured cadence (default six hours; RSS three hours), while failed sources become eligible again after fifteen minutes. `job-sources.source-intervals-ms` supports individual cadence overrides. A running refresh rejects overlap. Health persists in `job_source_syncs`, including attempts, last success and consecutive failures. Public `/api/v1/public/job-sources` exposes redacted status; the discovery source panel distinguishes failures, disabled connectors and last successful synchronization. Restricted operational details remain admin-only.
+The scheduler polls every five minutes after the initial delay. Successful sources use their configured cadence (default one hour; RSS three hours), while failed sources become eligible again after fifteen minutes. `job-sources.source-intervals-ms` supports individual cadence overrides. A running refresh rejects overlap. Health persists in `job_source_syncs`, including attempts, last success and consecutive failures. Public `/api/v1/public/job-sources` exposes redacted status; the discovery source panel distinguishes failures, disabled connectors and last successful synchronization. Restricted operational details remain admin-only.
 
 The administrative manual-refresh request allows up to ten minutes, matching the bounded local verification client. Large refreshes are still synchronous and can take several minutes; an asynchronous operations queue and distributed ownership remain deployment work. Ordinary discovery remains separately paged and does not wait for a refresh.
 

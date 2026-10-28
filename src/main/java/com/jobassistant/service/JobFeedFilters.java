@@ -5,13 +5,19 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import java.util.*;
 
-public record JobFeedFilters(String source,String arrangement,String experience,String capability,String sort) {
+public record JobFeedFilters(String source,String arrangement,String experience,String capability,String sort,String pay) {
+    public JobFeedFilters(String source,String arrangement,String experience,String capability,String sort){this(source,arrangement,experience,capability,sort,null);}
     public JobFeedFilters(String source,String arrangement,String experience,String capability){this(source,arrangement,experience,capability,"RECENT");}
     public boolean relevance(){if(sort!=null&&!List.of("RECENT","RELEVANCE").contains(sort))throw invalid();return "RELEVANCE".equals(sort);}
     public static final JobFeedFilters EMPTY=new JobFeedFilters(null,null,null,null);
     public Specification<Job> specification(){return specification(null);}
     public Specification<Job> specification(com.jobassistant.service.assistance.ApplicationAdapterRegistry adapters){return (root,query,b)->{
         List<jakarta.persistence.criteria.Predicate> p=new ArrayList<>();
+        if(pay!=null&&!pay.isBlank()){
+            if(!List.of("DISCLOSED","INTERNSHIP_WITH_PAY").contains(pay))throw invalid();
+            p.add(b.and(b.isNotNull(root.get("salaryDisplay")),b.notEqual(b.trim(root.get("salaryDisplay")),"")));
+            if("INTERNSHIP_WITH_PAY".equals(pay))p.add(b.or(b.equal(b.upper(root.get("employmentType")),"INTERNSHIP"),b.equal(b.upper(root.get("employmentType")),"INTERN")));
+        }
         if(source!=null&&!source.isBlank()){
             if(!source.matches("[a-z0-9_-]{1,80}"))throw invalid();
             var origins=query.subquery(Long.class);var origin=origins.from(com.jobassistant.entity.JobOrigin.class);origins.select(origin.get("id")).where(b.equal(origin.get("job"),root),b.equal(origin.get("source"),source),b.isTrue(origin.get("available")));

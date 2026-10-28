@@ -25,9 +25,6 @@ public class GreenhouseJobSource implements JobSource {
     private final RestClient client = JobSourceHttpClient.create();
     private final ObjectMapper mapper;
     private final JobSourceHealthRegistry health;
-    private GreenhousePayEnrichment payEnrichment;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void configurePayEnrichment(GreenhousePayEnrichment enrichment){this.payEnrichment=enrichment;}
 
     public GreenhouseJobSource(JobSourceProperties properties, JobSkillNormalizer skills, ObjectMapper mapper) {
         this(properties,skills,mapper,new JobSourceHealthRegistry());
@@ -102,7 +99,6 @@ public class GreenhouseJobSource implements JobSource {
         if (!properties.getGreenhouseBoards().isEmpty() && successfulBoards == 0 && failedBoards > 0) {
             throw new IllegalStateException("No configured Greenhouse board could be fetched");
         }
-        if(payEnrichment!=null)payEnrichment.enrich(jobs);
         return new JobSourceFetchResult(jobs, complete && failedBoards == 0
                 && successfulBoards == properties.getGreenhouseBoards().size(),
                 !properties.getGreenhouseBoards().isEmpty(),completed);

@@ -19,6 +19,9 @@ public class JobSourceIngestionWriter {
     private final JobRepository repository;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     private com.jobassistant.repository.JobOriginRepository origins;
+    private CompensationTaskStore compensation;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void configureCompensation(CompensationTaskStore compensation){this.compensation=compensation;}
     @org.springframework.beans.factory.annotation.Autowired
     public void configureOrigins(com.jobassistant.repository.JobOriginRepository origins){this.origins=origins;}
 
@@ -32,6 +35,7 @@ public class JobSourceIngestionWriter {
         int updated = 0;
         int skipped = 0;
         int observed = 0;
+        List<Job> payTasks=new java.util.ArrayList<>();
         LocalDateTime observedAt = LocalDateTime.now();
         for (Job job : fetched) {
             if (job == null || job.getTitle() == null || job.getTitle().isBlank()
@@ -56,6 +60,12 @@ public class JobSourceIngestionWriter {
             Job existing = origin==null?repository.findBySourceAndSourceJobId(source, job.getSourceJobId()).orElse(null):origin.getJob();
             String key=CanonicalPostingKey.of(job.getApplicationUrl());
             if(existing==null&&key!=null)existing=repository.findByCanonicalPostingKey(key).orElse(null);
+            // Serialize with the salary worker before reading retained pay. Refresh avoids writing an old
+            // Hibernate snapshot over compensation saved while this inventory transaction was fetching rows.
+            if(existing!=null&&entityManager!=null&&"greenhouse".equals(existing.getSource())){
+                entityManager.lock(existing,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+                entityManager.refresh(existing);
+            }
             if (existing == null) {
                 job.setCanonicalPostingKey(key);
                 existing=repository.save(job);
@@ -75,9 +85,11 @@ public class JobSourceIngestionWriter {
                 origin.setAuthoritative(java.util.Set.of("greenhouse","lever","ashby").contains(source));
                 origin.setAvailable(true);origin.setLastSeenAt(observedAt);origin.setApplicationUrl(job.getApplicationUrl());origins.save(origin);
             }
+            if(compensation!=null&&"greenhouse".equals(existing.getSource())&&existing.getSalaryDisplay()==null)payTasks.add(existing);
             // Bound Hibernate dirty checking during the following origin lookup; retain one atomic refresh transaction.
-            if(entityManager!=null&&++observed%100==0){entityManager.flush();entityManager.clear();}
+            if(entityManager!=null&&++observed%100==0){entityManager.flush();if(compensation!=null)payTasks.forEach(compensation::enqueue);payTasks.clear();entityManager.clear();}
         }
+        if(compensation!=null&&!payTasks.isEmpty()){repository.flush();payTasks.forEach(compensation::enqueue);}
         logger.info("Job source {} refresh complete: fetched={}, added={}, updated={}, skipped={}",
                 sourceName, fetched.size(), added, updated, skipped);
         return new JobSourceRefreshSummary(sourceName, fetched.size(), added, updated, skipped, skipped == 0);
@@ -95,6 +107,8 @@ public class JobSourceIngestionWriter {
     }
 
     private void updateExisting(Job existing, Job incoming, LocalDateTime observedAt) {
+        if(incoming.getSalaryDisplay()!=null||!java.util.Objects.equals(existing.getSourceUpdatedAt(),incoming.getSourceUpdatedAt())
+                ||!java.util.Objects.equals(existing.getDescription(),incoming.getDescription()))existing.setCompensationCheckedAt(null);
         existing.setTitle(incoming.getTitle());
         existing.setCompany(incoming.getCompany());
         existing.setLocation(incoming.getLocation());
@@ -103,6 +117,7 @@ public class JobSourceIngestionWriter {
         existing.setCountryCode(incoming.getCountryCode());existing.setDescriptionSnippet(incoming.isDescriptionSnippet());
         if(!"greenhouse".equals(incoming.getSource())||incoming.isCompensationChecked()||incoming.getSalaryDisplay()!=null
                 ||!java.util.Objects.equals(existing.getSourceUpdatedAt(),incoming.getSourceUpdatedAt())
+                ||!java.util.Objects.equals(existing.getDescription(),incoming.getDescription())
                 ||java.util.Objects.equals(existing.getSalaryDisplay(),JobCompensation.description(existing.getDescription())))
             existing.setSalaryDisplay(incoming.getSalaryDisplay());
         existing.setExperienceLevel(incoming.getExperienceLevel());

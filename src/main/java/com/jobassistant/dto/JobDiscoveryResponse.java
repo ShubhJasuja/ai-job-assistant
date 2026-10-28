@@ -33,6 +33,7 @@ public class JobDiscoveryResponse {
     private List<String> missingSkills;
     private String userState;
     private String salaryDisplay;
+    private java.time.Instant compensationCheckedAt;
     private java.time.Instant publishedAt;
     private java.time.Instant sourceCreatedAt;
     private String publicationBasis;
@@ -51,6 +52,7 @@ public class JobDiscoveryResponse {
         var metadata=JobResponse.from(job);
         response.setProvenance(metadata.getProvenance());
         response.setSalaryDisplay(metadata.getSalaryDisplay());response.setExperienceLevel(metadata.getExperienceLevel());
+        response.setCompensationCheckedAt(metadata.getCompensationCheckedAt());
         response.setLastCheckedAt(metadata.getLastCheckedAt());response.setApplicationCapability(metadata.getApplicationCapability());
         response.setTitle(job.getTitle());
         response.setCompany(job.getCompany());

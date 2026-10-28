@@ -54,6 +54,7 @@ public class Job {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private List<JobOrigin> origins=new ArrayList<>();
     @Column(name="salary_display",length=1000) private String salaryDisplay;
+    private java.time.Instant compensationCheckedAt;
     @Transient @lombok.ToString.Exclude private boolean compensationChecked;
     @Column(name="experience_level",length=80) private String experienceLevel;
     @Column(name="last_checked_at") private LocalDateTime lastCheckedAt;

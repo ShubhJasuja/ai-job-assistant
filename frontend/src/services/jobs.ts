@@ -17,6 +17,7 @@ export interface JobSearchFilters {
   arrangement?:string;
   experience?:string;
   capability?:string;
+  pay?:string;
   sort?:'RECENT'|'RELEVANCE';
 }
 

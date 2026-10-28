@@ -67,16 +67,19 @@ matching:
 # comma-separated list of "board-slug=Company Name" values in GREENHOUSE_BOARDS.
 # Lever/RSS connectors remain opt-in; RSS values use "https://feed-url|Company Name".
 job-sources:
-  greenhouse-pay-requests-per-refresh: ${GREENHOUSE_PAY_REQUESTS_PER_REFRESH:12}
-  greenhouse-boards: ${GREENHOUSE_BOARDS:stripe=Stripe,anthropic=Anthropic,datadog=Datadog,cloudflare=Cloudflare,mongodb=MongoDB,razorpaysoftwareprivatelimited=Razorpay,tide=Tide,groww=Groww}
-  lever-sites: ${LEVER_SITES:meesho=Meesho,cred=CRED,paytm=Paytm}
+  compensation:
+    enabled: ${COMPENSATION_ENRICHMENT_ENABLED:true}
+    daily-request-limit: ${COMPENSATION_DAILY_REQUEST_LIMIT:500}
+    poll-ms: ${COMPENSATION_POLL_MS:5000}
+  greenhouse-boards: ${GREENHOUSE_BOARDS:stripe=Stripe,anthropic=Anthropic,datadog=Datadog,cloudflare=Cloudflare,mongodb=MongoDB,razorpaysoftwareprivatelimited=Razorpay,tide=Tide,groww=Groww,india=AQR India,kraftonindia=KRAFTON India,sigmoid=Sigmoid,tegnaindia=TEGNA India,karat=Karat,karya=Karya,techgrovebybanyansoftware=TechGrove by Banyan Software,guidepoint=Guidepoint,skildai-careers=Skild AI,capco=Capco,alphasenseindia=AlphaSense India,verantos=Verantos,addepar1=Addepar,orioninnovationnaukri=Orion Innovation,blueconic=BlueConic,formaaiinc3=Forma.ai India Campus,clearwater=Clearwater,formaaiinc=Forma.ai,instawork=Instawork}
+  lever-sites: ${LEVER_SITES:meesho=Meesho,cred=CRED,paytm=Paytm,dnb=Dun & Bradstreet,ion=ION Group,levelai=Level AI,cprime=Cprime,paytmpayments=Paytm Payments Services}
   rss-feeds: ${RSS_FEEDS:}
   ashby-boards: ${ASHBY_BOARDS:notion=Notion,sarvam=Sarvam AI}
   source-intervals-ms:
     jooble: ${JOOBLE_REFRESH_INTERVAL_MS:86400000}
-    greenhouse: ${GREENHOUSE_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
-    lever: ${LEVER_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
-    ashby: ${ASHBY_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}}
+    greenhouse: ${GREENHOUSE_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:3600000}}
+    lever: ${LEVER_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:3600000}}
+    ashby: ${ASHBY_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:3600000}}
     rss: ${RSS_REFRESH_INTERVAL_MS:${JOB_SOURCE_REFRESH_INTERVAL_MS:10800000}}
   scheduler-poll-ms: ${JOB_SOURCE_SCHEDULER_POLL_MS:300000}
   jooble:
@@ -89,7 +92,7 @@ job-sources:
     queries: ${JOOBLE_QUERIES:internship,fresher,accountant,sales}
     stale-days: ${JOOBLE_STALE_DAYS:14}
   initial-delay-ms: ${JOB_SOURCE_INITIAL_DELAY_MS:60000}
-  refresh-interval-ms: ${JOB_SOURCE_REFRESH_INTERVAL_MS:21600000}
+  refresh-interval-ms: ${JOB_SOURCE_REFRESH_INTERVAL_MS:3600000}
 
 # AI configuration (disabled by default)
 # Set AI_ENABLED=true and AI_API_KEY via env to activate OpenAI.

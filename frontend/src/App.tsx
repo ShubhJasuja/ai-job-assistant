@@ -105,6 +105,7 @@ export default function App() {
   const [employmentFilter,setEmploymentFilter]=useState('');
   const [experienceFilter,setExperienceFilter]=useState('');
   const [capabilityFilter,setCapabilityFilter]=useState('');
+  const [payFilter,setPayFilter]=useState('');
   const [sortMode,setSortMode]=useState<'RECENT'|'RELEVANCE'>('RECENT');
   const [postedWithinDays, setPostedWithinDays] = useState('');
   const [fullName, setFullName] = useState('');
@@ -240,7 +241,7 @@ export default function App() {
     try {
       const filters = {
         keyword: query.trim() || undefined,
-        source:sourceFilter||undefined,arrangement:arrangementFilter||undefined,employmentType:employmentFilter||undefined,experience:experienceFilter||undefined,capability:capabilityFilter||undefined,sort:sortMode,
+        source:sourceFilter||undefined,arrangement:arrangementFilter||undefined,employmentType:employmentFilter||undefined,experience:experienceFilter||undefined,capability:capabilityFilter||undefined,sort:sortMode,pay:payFilter||undefined,
         postedWithinDays: postedWithinDays ? Number(postedWithinDays) : undefined,
         company: companyQuery.trim() || undefined,
         location: locationQuery.trim() || undefined,
@@ -274,7 +275,7 @@ export default function App() {
         else setLoading(false);
       }
     }
-  }, [token, companyQuery, locationQuery, query, remoteOnly, skillQuery, stateFilter, view, postedWithinDays,sourceFilter,arrangementFilter,employmentFilter,experienceFilter,capabilityFilter,sortMode]);
+  }, [token, companyQuery, locationQuery, query, remoteOnly, skillQuery, stateFilter, view, postedWithinDays,sourceFilter,arrangementFilter,employmentFilter,experienceFilter,capabilityFilter,sortMode,payFilter]);
 
   async function loadApplications() {
     setApplicationsLoading(true);
@@ -825,6 +826,7 @@ export default function App() {
                   <button className="quick-filter" aria-pressed={employmentFilter==='INTERNSHIP'} onClick={()=>setEmploymentFilter(value=>value==='INTERNSHIP'?'':'INTERNSHIP')}>Internships</button>
                   <button className="quick-filter" aria-pressed={experienceFilter==='ENTRY_LEVEL'} onClick={()=>setExperienceFilter(value=>value==='ENTRY_LEVEL'?'':'ENTRY_LEVEL')}>Entry level</button>
                   <button className="quick-filter" aria-pressed={postedWithinDays==='7'} onClick={()=>setPostedWithinDays(value=>value==='7'?'':'7')}>Past week</button>
+                    <button className="quick-filter" aria-pressed={payFilter==='DISCLOSED'} onClick={()=>setPayFilter(value=>value==='DISCLOSED'?'':'DISCLOSED')}>Salary disclosed</button>
                   {token && <label className="state-filter-label">Show
                     <select value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
                       <option value="ALL">All jobs</option>
@@ -841,11 +843,12 @@ export default function App() {
                   <label className="sort-results">Sort by<select aria-label="Sort results" title="Relevance orders keyword matches and your saved profile terms; it is separate from the fit estimate." value={sortMode} onChange={e=>setSortMode(e.target.value as 'RECENT'|'RELEVANCE')}><option value="RECENT">Newest first</option><option value="RELEVANCE">Relevance</option></select></label>
                 </div>
                 <button className="text-link filter-disclosure" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{filtersOpen ? "Hide filters" : "Show filters"} · Company, skills & preferences</button>
-                {Boolean(companyQuery||skillQuery||sourceFilter||arrangementFilter||employmentFilter||experienceFilter||capabilityFilter||remoteOnly||postedWithinDays||stateFilter!=='ALL')&&<div className="active-search-filters" role="region" aria-label="Active search filters">
-                  {[companyQuery&&`Company: ${companyQuery}`,skillQuery&&`Skill: ${skillQuery}`,sourceFilter&&`Source: ${sourceFilter}`,arrangementFilter&&`Work: ${arrangementFilter.replace(/_/g,' ').toLowerCase()}`,employmentFilter&&`Type: ${employmentFilter.toLowerCase().replace(/_/g,' ')}`,experienceFilter&&`Level: ${experienceFilter.replace(/_/g,' ').toLowerCase()}`,capabilityFilter&&'Application method selected',remoteOnly&&'Remote',postedWithinDays&&`Past ${postedWithinDays} days`,stateFilter!=='ALL'&&`Show: ${stateFilter.toLowerCase().replace(/_/g,' ')}`].filter(Boolean).map(value=><span key={String(value)}>{value}</span>)}
-                  <button className="text-link" onClick={()=>{setCompanyQuery('');setSkillQuery('');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setRemoteOnly(false);setPostedWithinDays('');setStateFilter('ALL');}}>Reset filters</button>
+                {Boolean(companyQuery||skillQuery||sourceFilter||arrangementFilter||employmentFilter||experienceFilter||capabilityFilter||payFilter||remoteOnly||postedWithinDays||stateFilter!=='ALL')&&<div className="active-search-filters" role="region" aria-label="Active search filters">
+                  {[companyQuery&&`Company: ${companyQuery}`,skillQuery&&`Skill: ${skillQuery}`,sourceFilter&&`Source: ${sourceFilter}`,arrangementFilter&&`Work: ${arrangementFilter.replace(/_/g,' ').toLowerCase()}`,employmentFilter&&`Type: ${employmentFilter.toLowerCase().replace(/_/g,' ')}`,experienceFilter&&`Level: ${experienceFilter.replace(/_/g,' ').toLowerCase()}`,capabilityFilter&&'Application method selected',payFilter&&(payFilter==='DISCLOSED'?'Salary disclosed':'Internship pay disclosed'),remoteOnly&&'Remote',postedWithinDays&&`Past ${postedWithinDays} days`,stateFilter!=='ALL'&&`Show: ${stateFilter.toLowerCase().replace(/_/g,' ')}`].filter(Boolean).map(value=><span key={String(value)}>{value}</span>)}
+                  <button className="text-link" onClick={()=>{setCompanyQuery('');setSkillQuery('');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setPayFilter('');setRemoteOnly(false);setPostedWithinDays('');setStateFilter('ALL');}}>Reset filters</button>
                 </div>}
                 <div className="discovery-filters" id="discovery-filters" hidden={!filtersOpen}>
+<label>Compensation<select aria-label="Compensation" value={payFilter} onChange={e=>setPayFilter(e.target.value)}><option value="">Any pay availability</option><option value="DISCLOSED">Salary disclosed</option><option value="INTERNSHIP_WITH_PAY">Internship pay disclosed</option></select></label>
 <label>Job source<select aria-label="Job source" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="">All sources</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option><option value="jooble">Jooble</option><option value="rss">RSS</option><option value="manual">Manual</option></select></label>
 <label>Work arrangement<select aria-label="Work arrangement" value={arrangementFilter} onChange={e=>setArrangementFilter(e.target.value)}><option value="">Any arrangement</option><option value="ON_SITE">On-site</option><option value="HYBRID">Hybrid</option><option value="REMOTE">Remote</option></select></label>
 <label>Employment type<select aria-label="Employment type" value={employmentFilter} onChange={e=>setEmploymentFilter(e.target.value)}><option value="">All employment types</option><option value="FULL_TIME">Full time</option><option value="PART_TIME">Part time</option><option value="INTERNSHIP">Internship</option><option value="CONTRACT">Contract</option></select></label>
@@ -920,8 +923,8 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                  {(companyQuery || locationQuery || skillQuery || sourceFilter || arrangementFilter || employmentFilter || experienceFilter || capabilityFilter || stateFilter !== 'ALL') &&
-                    <button className="clear-filters-button" onClick={() => { setCompanyQuery(''); setLocationQuery(''); setSkillQuery(''); setStateFilter('ALL');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter(''); }}>Clear filters</button>}
+                  {(companyQuery || locationQuery || skillQuery || sourceFilter || arrangementFilter || employmentFilter || experienceFilter || capabilityFilter || payFilter || stateFilter !== 'ALL') &&
+                    <button className="clear-filters-button" onClick={() => { setCompanyQuery(''); setLocationQuery(''); setSkillQuery(''); setStateFilter('ALL');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setPayFilter(''); }}>Clear filters</button>}
                 </div>
 
                 {loadError ? (

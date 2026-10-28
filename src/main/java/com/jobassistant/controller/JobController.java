@@ -70,10 +70,11 @@ public class JobController {
             @RequestParam(required=false) String experience,
             @RequestParam(required=false) String capability,
             @RequestParam(defaultValue="RECENT") String sort,
+            @RequestParam(required=false) String pay,
             @RequestParam(defaultValue = "24") int limit) {
         validatePageWindow(offset, limit);
         return ResponseEntity.ok(jobService.recentPage(
-                keyword, company, location, remote, employmentType, active, skill, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort)));
+                keyword, company, location, remote, employmentType, active, skill, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort,pay)));
     }
 
     private void validatePageWindow(int offset, int limit) {

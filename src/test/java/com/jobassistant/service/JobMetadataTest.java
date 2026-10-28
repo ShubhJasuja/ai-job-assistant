@@ -10,6 +10,13 @@ import java.time.*;
 import static org.assertj.core.api.Assertions.*;
 
 class JobMetadataTest {
+    @Test void indianEmployerPayFormatsAreRetainedWithoutCurrencyOrPeriodConversion(){
+        for(String text:new String[]{"Stipend: Rs. 20,000 per month.","Salary: 6–8 LPA.","CTC: 10 lakhs per annum.","Monthly stipend: rupees 15000."})
+            assertThat(JobCompensation.description(text)).isEqualTo(text);
+        assertThat(JobCompensation.description("We have 10 lakh users and offer competitive salary.")).isNull();
+        assertThat(JobCompensation.description("Tell us your salary expectations: 8 LPA.")).isNull();
+        assertThat(JobCompensation.description("Compensation includes an equipment allowance of Rs. 20,000.")).isNull();
+    }
     @Test void adjacentPayHeadingAndRangeRetainPeriodGeographyEstimateAndOteContext(){
         assertThat(JobCompensation.description("The reasonably estimated yearly salary for this role is:\n\nUSD 50,000–USD 70,000\n\nAbout us")).isEqualTo("The reasonably estimated yearly salary for this role is: USD 50,000–USD 70,000");
         assertThat(JobCompensation.description("Base salary in Canada is:\nCAD 50,000–CAD 70,000")).contains("Canada","CAD 50,000");
@@ -25,6 +32,12 @@ class JobMetadataTest {
         assertThat(JobCompensation.description("We offer competitive compensation and strong benefits.")).isNull();
     }
     private final ObjectMapper mapper=new ObjectMapper();
+    @Test void allZeroStructuredRangesAreUnavailableButExplicitEmployerWordingIsPreserved() throws Exception {
+        assertThat(JobCompensation.lever(mapper.readTree("{\"salaryRange\":{\"min\":0,\"max\":0,\"currency\":\"INR\",\"interval\":\"per-year-salary\"}}"))).isNull();
+        assertThat(JobCompensation.greenhouse(mapper.readTree("{\"pay_input_ranges\":[{\"min_cents\":0,\"max_cents\":0,\"currency_type\":\"INR\"}]}"))).isNull();
+        assertThat(JobCompensation.lever(mapper.readTree("{\"salaryRange\":{\"min\":0,\"max\":15000,\"currency\":\"INR\",\"interval\":\"month\"}}"))).contains("15,000/month");
+        assertThat(JobCompensation.description("Stipend: INR 0/month; this is an unpaid internship.")).contains("unpaid internship");
+    }
     @Test void preservesOffsetsAndDistinguishesDateOnlyMalformedAndFuturePublication(){
         Job job=Job.builder().build();JobPublication.apply(job,"2026-10-20T00:15:00+05:30");
         assertThat(job.getPublishedAt()).isEqualTo(Instant.parse("2026-10-19T18:45:00Z"));assertThat(job.getPostedDate()).hasToString("2026-10-19");

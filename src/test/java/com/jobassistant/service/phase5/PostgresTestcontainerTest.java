@@ -32,6 +32,118 @@ public class PostgresTestcontainerTest {
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.repository.WorkspaceItemRepository items;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.ProviderRequestBudget budgets;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.transaction.PlatformTransactionManager transactions;
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.CompensationTaskStore compensation;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    private com.jobassistant.entity.Job queued(String country){
+        var job=jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId("fixture:"+Math.abs(java.util.UUID.randomUUID().getMostSignificantBits())).title("Analyst").company("Queue fixture").location(country).countryCode(country).description("Original description").build());
+        compensation.enqueue(job);return job;
+    }
+    private void resetQueue(){
+        // Only this disposable Testcontainers database; never the development catalog.
+        db.update("UPDATE job_compensation_tasks SET next_attempt_at=CURRENT_TIMESTAMP+INTERVAL '30 days'");
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second',requests_used=0,request_day=CURRENT_DATE");
+    }
+    @Test void concurrentCompensationClaimsReserveOneSharedSlotAndIngestionRollbackLeavesNoTask() throws Exception {
+        resetQueue();queued("IN");queued("IN");
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var one=pool.submit(()->{start.await();return compensation.claim();});
+            var two=pool.submit(()->{start.await();return compensation.claim();});start.countDown();
+            int claims=(one.get(10,java.util.concurrent.TimeUnit.SECONDS).isPresent()?1:0)+(two.get(10,java.util.concurrent.TimeUnit.SECONDS).isPresent()?1:0);
+            org.junit.jupiter.api.Assertions.assertEquals(1,claims);
+        }
+        String id="rollback:"+Math.abs(java.util.UUID.randomUUID().getMostSignificantBits());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{
+            writer.persist("greenhouse",java.util.List.of(com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId(id).title("Analyst").company("Rollback fixture").location("India").build()));
+            throw new IllegalStateException("Fixture rollback");
+        }));
+        org.junit.jupiter.api.Assertions.assertTrue(jobs.findBySourceAndSourceJobId("greenhouse",id).isEmpty());
+        org.junit.jupiter.api.Assertions.assertEquals(0,db.queryForObject("SELECT count(*) FROM job_compensation_tasks WHERE source_job_id=?",Integer.class,id));
+    }
+    @Test void compensationQueuePrioritizesIndiaPersistsNegativeCacheAndEnforcesDailyBudget(){
+        resetQueue();var overseas=queued("US");var india=queued("IN");
+        var task=compensation.claim().orElseThrow();org.junit.jupiter.api.Assertions.assertEquals(india.getId(),task.jobId());
+        org.junit.jupiter.api.Assertions.assertTrue(compensation.claim().isEmpty());
+        compensation.complete(task,new com.jobassistant.service.GreenhousePayEnrichment.Detail(null,true,"NOT_DISCLOSED",null));
+        org.junit.jupiter.api.Assertions.assertTrue(db.queryForObject("SELECT next_attempt_at>CURRENT_TIMESTAMP+INTERVAL '23 hours' FROM job_compensation_tasks WHERE job_id=?",Boolean.class,india.getId()));
+        compensation.enqueue(india);org.junit.jupiter.api.Assertions.assertEquals(1,db.queryForObject("SELECT attempts FROM job_compensation_tasks WHERE job_id=?",Integer.class,india.getId()));
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second',requests_used=500");
+        org.junit.jupiter.api.Assertions.assertTrue(compensation.claim().isEmpty());
+        db.update("UPDATE job_compensation_limits SET request_day=CURRENT_DATE-1");
+        org.junit.jupiter.api.Assertions.assertEquals(overseas.getId(),compensation.claim().orElseThrow().jobId());
+        org.junit.jupiter.api.Assertions.assertEquals(1,db.queryForObject("SELECT requests_used FROM job_compensation_limits",Integer.class));
+    }
+    @Test void compensationCannotApplyStaleLeaseOrChangedDescriptionAndPersistsRateLimit(){
+        resetQueue();var job=queued("IN");var old=compensation.claim().orElseThrow();
+        job.setDescription("Changed without source timestamp");jobs.saveAndFlush(job);compensation.enqueue(job);
+        compensation.complete(old,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 100/year",true,"DISCLOSED",null));
+        org.junit.jupiter.api.Assertions.assertNull(jobs.findById(job.getId()).orElseThrow().getSalaryDisplay());
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second'");
+        var fresh=compensation.claim().orElseThrow();compensation.complete(fresh,new com.jobassistant.service.GreenhousePayEnrichment.Detail(null,false,"RATE_LIMITED",java.time.Duration.ofHours(2)));
+        org.junit.jupiter.api.Assertions.assertTrue(db.queryForObject("SELECT next_request_at>CURRENT_TIMESTAMP+INTERVAL '119 minutes' FROM job_compensation_limits",Boolean.class));
+        org.junit.jupiter.api.Assertions.assertNull(db.queryForObject("SELECT checked_at FROM job_compensation_tasks WHERE job_id=?",java.sql.Timestamp.class,job.getId()));
+    }
+    @Test void expiredCompensationLeaseIsRecoverableAndOldWorkerCannotOverwriteNewResult(){
+        resetQueue();var job=queued("IN");var old=compensation.claim().orElseThrow();
+        db.update("UPDATE job_compensation_tasks SET lease_until=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE job_id=?",job.getId());
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second'");
+        var fresh=compensation.claim().orElseThrow();compensation.complete(old,new com.jobassistant.service.GreenhousePayEnrichment.Detail("OLD",true,"DISCLOSED",null));
+        compensation.complete(fresh,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 20,000/month",true,"DISCLOSED",null));
+        org.junit.jupiter.api.Assertions.assertEquals("INR 20,000/month",jobs.findById(job.getId()).orElseThrow().getSalaryDisplay());
+    }
+    @Test void inventoryRetainsWorkerPayAndResetsEvidenceWhenDescriptionChanges(){
+        resetQueue();var job=queued("IN");var task=compensation.claim().orElseThrow();
+        compensation.complete(task,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 20,000/month",true,"DISCLOSED",null));
+        var incoming=com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId(job.getSourceJobId()).title("Analyst").company("Queue fixture").location("IN").description("Original description").build();
+        writer.persist("greenhouse",java.util.List.of(incoming));
+        var unchanged=jobs.findById(job.getId()).orElseThrow();org.junit.jupiter.api.Assertions.assertEquals("INR 20,000/month",unchanged.getSalaryDisplay());org.junit.jupiter.api.Assertions.assertNotNull(unchanged.getCompensationCheckedAt());
+        incoming.setDescription("Changed employer description");writer.persist("greenhouse",java.util.List.of(incoming));
+        var changed=jobs.findById(job.getId()).orElseThrow();org.junit.jupiter.api.Assertions.assertNull(changed.getSalaryDisplay());org.junit.jupiter.api.Assertions.assertNull(changed.getCompensationCheckedAt());
+        org.junit.jupiter.api.Assertions.assertTrue(db.queryForObject("SELECT next_attempt_at<=CURRENT_TIMESTAMP AND checked_at IS NULL FROM job_compensation_tasks WHERE job_id=?",Boolean.class,job.getId()));
+    }
+    @Test void positiveDetailEvidenceBecomesEligibleAgainAndWithdrawnPayIsCleared(){
+        resetQueue();var job=queued("IN");var first=compensation.claim().orElseThrow();
+        compensation.complete(first,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 20,000/month",true,"DISCLOSED",null));
+        db.update("UPDATE job_compensation_tasks SET next_attempt_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE job_id=?",job.getId());
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second'");
+        var recheck=compensation.claim().orElseThrow();org.junit.jupiter.api.Assertions.assertEquals(job.getId(),recheck.jobId());
+        compensation.complete(recheck,new com.jobassistant.service.GreenhousePayEnrichment.Detail(null,true,"NOT_DISCLOSED",null));
+        var stored=jobs.findById(job.getId()).orElseThrow();org.junit.jupiter.api.Assertions.assertNull(stored.getSalaryDisplay());org.junit.jupiter.api.Assertions.assertNotNull(stored.getCompensationCheckedAt());
+    }
+    @Test void currentInventoryDisclosureTakesPrecedenceOverAnOlderDetailObservation(){
+        resetQueue();var job=queued("IN");var first=compensation.claim().orElseThrow();
+        compensation.complete(first,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 20,000/month",true,"DISCLOSED",null));
+        var incoming=com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId(job.getSourceJobId()).title("Analyst").company("Queue fixture").location("IN").description("Original description").salaryDisplay("INR 30,000/month").build();
+        writer.persist("greenhouse",java.util.List.of(incoming));
+        db.update("UPDATE job_compensation_tasks SET next_attempt_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE job_id=?",job.getId());
+        db.update("UPDATE job_compensation_limits SET next_request_at=CURRENT_TIMESTAMP-INTERVAL '1 second'");
+        org.junit.jupiter.api.Assertions.assertTrue(compensation.claim().isEmpty());
+        var stored=jobs.findById(job.getId()).orElseThrow();org.junit.jupiter.api.Assertions.assertEquals("INR 30,000/month",stored.getSalaryDisplay());
+    }
+    @Test void aLeaseThatExpiresWhileCompletionWaitsForTheInventoryLockCannotApply() throws Exception {
+        resetQueue();var job=queued("IN");var task=compensation.claim().orElseThrow();
+        try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+            var started=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<?>> completion=new java.util.concurrent.atomic.AtomicReference<>();
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{
+                db.queryForList("SELECT id FROM jobs WHERE id=? FOR UPDATE",Long.class,job.getId());
+                completion.set(pool.submit(()->{started.countDown();compensation.complete(task,new com.jobassistant.service.GreenhousePayEnrichment.Detail("INR 20,000/month",true,"DISCLOSED",null));}));
+                try{if(!started.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("Completion never started");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
+                // The blocked completion transaction has already started; expiry is committed independently.
+                long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                while(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT id FROM jobs WHERE id=%FOR UPDATE')",Boolean.class))){
+                    if(System.nanoTime()>deadline)throw new IllegalStateException("Completion did not wait for the job lock");
+                    db.execute("SELECT pg_stat_clear_snapshot()");
+                    java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(10));
+                }
+                var outside=new org.springframework.transaction.support.TransactionTemplate(transactions);outside.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                outside.executeWithoutResult(other->db.update("UPDATE job_compensation_tasks SET lease_until=clock_timestamp()-INTERVAL '1 millisecond' WHERE job_id=?",job.getId()));
+            });
+            completion.get().get(10,java.util.concurrent.TimeUnit.SECONDS);
+        }
+        org.junit.jupiter.api.Assertions.assertNull(jobs.findById(job.getId()).orElseThrow().getSalaryDisplay());
+    }
 
     @Test void precisePublicationAndPayRoundTripThroughPostgresAndPublicProjection(){
         String fixture=java.util.UUID.randomUUID().toString();var instant=java.time.Instant.now().minusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
@@ -81,6 +193,7 @@ public class PostgresTestcontainerTest {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("job-sources.compensation.enabled", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
     }

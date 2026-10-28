@@ -8,6 +8,8 @@ Candidates manually track applications against unstructured descriptions; matchi
 
 ## Current Product Status
 
+Discovery has 37 verified employer-board defaults, hourly company-feed eligibility, a durable rate-limited compensation queue, and server-side disclosed-pay filters. [Source registry](JOB_SOURCE_REGISTRY.md) and [compensation contracts](JOB_METADATA.md) explain coverage, daily budgets and remaining limits. No paid aggregator is enabled.
+
 Discovery now preserves precise source publication times, separates creation/update/check dates, and surfaces disclosed pay in cards and job details. See [publication and compensation contracts](JOB_METADATA.md) for provider support, conservative description extraction, bounded Greenhouse enrichment, date-window semantics and limitations.
 
 See [the feature comparison and interface audit](FEATURE_COMPARISON.md) for the working, partial and missing candidate journeys compared with the public reference product. The report distinguishes implemented functionality from planned features and documents the current interface simplification.

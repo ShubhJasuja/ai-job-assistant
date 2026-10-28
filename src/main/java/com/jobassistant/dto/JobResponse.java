@@ -31,6 +31,7 @@ public class JobResponse {
     private java.time.LocalDateTime updatedAt;
     private List<String> skills;
     private String salaryDisplay;
+    private java.time.Instant compensationCheckedAt;
     private java.time.Instant publishedAt;
     private java.time.Instant sourceCreatedAt;
     private String publicationBasis;
@@ -49,6 +50,7 @@ public class JobResponse {
         dto.setCountryCode(job.getCountryCode());dto.setDescriptionSnippet(job.isDescriptionSnippet());
         dto.setProvenance(job.getOrigins().stream().map(o->new Origin(o.getSource(),o.getSourceJobId(),o.getApplicationUrl(),o.isAvailable(),o.isAuthoritative(),o.getFirstSeenAt(),o.getLastSeenAt())).toList());
         dto.setSalaryDisplay(job.getSalaryDisplay());
+        dto.setCompensationCheckedAt(job.getCompensationCheckedAt());
         dto.setExperienceLevel(job.getExperienceLevel());
         dto.setLastCheckedAt(job.getLastCheckedAt()!=null?job.getLastCheckedAt():job.getLastSeenAt());
         dto.setApplicationCapability(Boolean.TRUE.equals(job.getIsActive())&&job.getApplicationUrl()!=null&&!job.getApplicationUrl().isBlank()?"EXTERNAL_APPLY":"UNAVAILABLE");

@@ -12,7 +12,7 @@ public final class JobCompensation {
     public static String description(String description){
         if(description==null)return null;
         var label=java.util.regex.Pattern.compile("(?i)\\b(?:salary|stipend|base pay|pay range|compensation|ctc)\\b");
-        var money=java.util.regex.Pattern.compile("(?i)(?:[$€£₹]\\s*\\d|\\b(?:INR|USD|EUR|GBP|CAD|AUD|SGD)\\s*\\d|\\d[\\d,.]*\\s*(?:INR|USD|EUR|GBP|CAD|AUD|SGD)\\b)");
+        var money=java.util.regex.Pattern.compile("(?i)(?:[$€£₹]\\s*\\d|\\b(?:INR|USD|EUR|GBP|CAD|AUD|SGD)\\s*\\d|\\d[\\d,.]*\\s*(?:INR|USD|EUR|GBP|CAD|AUD|SGD)\\b|\\b(?:Rs\\.?|rupees)\\s*\\d|\\b\\d[\\d,.]*(?:\\s*[-–]\\s*\\d[\\d,.]*)?\\s*(?:LPA\\b|lakhs?\\s+per\\s+annum\\b))");
         String[] lines=description.split("\\n");List<String> blocks=new ArrayList<>();List<String> qualifiers=new ArrayList<>();
         for(int i=0;i<lines.length;i++){
             String line=lines[i].trim();int next=i+1;while(next<lines.length&&lines[next].isBlank())next++;
@@ -71,6 +71,8 @@ public final class JobCompensation {
         BigDecimal low=amount(min,cents),high=amount(max,cents);
         if((!min.isMissingNode()&&!min.isNull()&&low==null)||(!max.isMissingNode()&&!max.isNull()&&high==null))return null;
         if(low==null&&high==null||!currency.matches("[A-Z]{3}")||low!=null&&high!=null&&low.compareTo(high)>0)return null;
+        // Some ATS feeds use all-zero ranges as placeholders. They do not establish a paid or unpaid offer.
+        if((low==null||low.signum()==0)&&(high==null||high.signum()==0))return null;
         try{Currency.getInstance(currency);}catch(RuntimeException invalid){return null;}
         String symbol=currency.equals("INR")?"₹":currency+" ";
         String value=low==null?"Up to "+symbol+number(high,currency):high==null?"From "+symbol+number(low,currency):low.compareTo(high)==0?symbol+number(low,currency):symbol+number(low,currency)+"–"+symbol+number(high,currency);

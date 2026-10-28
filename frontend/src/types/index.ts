@@ -18,6 +18,7 @@ export interface Job {
   ingestedAt?: string | null;
   isActive?: boolean;
   lastCheckedAt?:string|null;
+  compensationCheckedAt?:string|null;
   salaryDisplay?:string|null;
   experienceLevel?:string|null;
   applicationCapability?:string;
