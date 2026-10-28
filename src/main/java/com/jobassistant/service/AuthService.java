@@ -23,24 +23,25 @@ public class AuthService {
     private final UserRepository userRepository;
     private final CandidateProfileRepository profileRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final AuthSessionService sessions;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     public AuthService(UserRepository userRepository,
                        CandidateProfileRepository profileRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService,
-                       AuthenticationManager authenticationManager) {
+                       AuthenticationManager authenticationManager,AuthSessionService sessions) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
+        this.sessions=sessions;
     }
 
     @Transactional
     public AuthResponse register(AuthRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        request.setEmail(request.getEmail().trim().toLowerCase(java.util.Locale.ROOT));
+        if (userRepository.existsByEmailIgnoreCase(request.getEmail())) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Email already registered");
         }
 
@@ -62,23 +63,19 @@ public class AuthService {
                 .build();
         profileRepository.save(profile);
 
-        String accessToken = jwtService.generateAccessToken(saved);
-        String refreshToken = jwtService.generateRefreshToken(saved);
-
-        return new AuthResponse(accessToken, refreshToken);
+        return sessions.issue(saved);
     }
 
+    @Transactional
     public AuthResponse login(AuthRequest request) {
+        User user = userRepository.findByEmailIgnoreCase(request.getEmail().trim())
+                .orElseThrow(() -> new org.springframework.security.authentication.BadCredentialsException("Invalid email or password"));
+        user=userRepository.findForApplicationCreation(user.getId()).orElseThrow();
+        entityManager.refresh(user);
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                new UsernamePasswordAuthenticationToken(user.getEmail(), request.getPassword())
         );
 
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        String accessToken = jwtService.generateAccessToken(user);
-        String refreshToken = jwtService.generateRefreshToken(user);
-
-        return new AuthResponse(accessToken, refreshToken);
+        return sessions.issue(user);
     }
 }

@@ -1,3 +1,4 @@
+import {sameAccount,signOut} from './services/api';
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, Fragment, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applicationsAPI } from './services/applications';
@@ -217,7 +218,7 @@ export default function App() {
     setReportBusy(true); setReportError('');
     try {
       const result = await applicationsAPI.reportApplied(job.id);
-      if (localStorage.getItem('jwt_token') !== token) return;
+      if (!sameAccount(localStorage.getItem('jwt_token'),token)) return;
       updateLocalJobState(job, 'APPLIED'); handoff.dismiss(job.id);
       setToast(result.submissionConfirmed ? 'An employer confirmation is already recorded in your tracker.' : result.submissionMethod==='USER_REPORTED' ? 'Recorded as user-reported. No employer receipt has been verified.' : 'This application is already in your tracker.');
       void loadApplications();
@@ -227,6 +228,12 @@ export default function App() {
   const returnPrompt = handoff.pending && <EmployerHandoff job={handoff.pending} authenticated={!!token} busy={reportBusy} error={reportError}
     confirm={()=>void confirmEmployerSubmission()} dismiss={()=>{if(handoff.pending)handoff.dismiss(handoff.pending.id);setReportError('');}}/>;
   useEffect(() => { const expired=()=>{setAuthToken(null);setAuthError('Your session expired. Sign in again to continue.');setAuthOpen(true);};window.addEventListener('pathwise:session-expired',expired);return()=>window.removeEventListener('pathwise:session-expired',expired);}, []);
+  useEffect(()=>{
+    const sessionError=(event:Event)=>setToast((event as CustomEvent<string>).detail);
+    const accountChange=(event:StorageEvent)=>{if(event.key==='jwt_token'&&!sameAccount(authToken,event.newValue)){setAuthToken(event.newValue);setSelectedJob(null);setPendingState(null);}};
+    window.addEventListener('pathwise:session-error',sessionError);window.addEventListener('storage',accountChange);
+    return()=>{window.removeEventListener('pathwise:session-error',sessionError);window.removeEventListener('storage',accountChange);};
+  },[authToken]);
   const jobsRef = useRef(jobs);
   const jobCountRef = useRef(jobs.length);
 
@@ -495,7 +502,7 @@ export default function App() {
       if (registerMode && password !== confirmPassword) throw new Error('Passwords do not match.');
       const result = await jobsAPI.authenticate(email, password, registerMode, { name: fullName, preferredRole, location: homeLocation });
       localStorage.setItem('jwt_token', result.accessToken);
-      if (result.refreshToken) localStorage.setItem('refresh_token', result.refreshToken);
+      localStorage.removeItem('refresh_token');
       setAuthToken(result.accessToken);
       setAuthOpen(false);
       setPassword('');
@@ -576,9 +583,9 @@ export default function App() {
   return (
     <div className={`app-shell ${landing ? 'show-landing' : ''}`}>
       <a className="skip-link" href={landing ? '#landing-content' : '#workspace-content'}>Skip to content</a>
-      {landing && <Suspense fallback={<div className="landing-loading" role="status">↗ Pathwise</div>}><Landing token={token} accountName={accountName} navigate={next=>setView(next as View)} signOut={()=>{localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');window.location.hash='Home';window.location.reload();}} enter={() => setView('Discover jobs')} signIn={() => { setRegisterMode(false); openAuth(); }} /></Suspense>}
+      {landing && <Suspense fallback={<div className="landing-loading" role="status">↗ Pathwise</div>}><Landing token={token} accountName={accountName} navigate={next=>setView(next as View)} signOut={()=>void signOut()} enter={() => setView('Discover jobs')} signIn={() => { setRegisterMode(false); openAuth(); }} /></Suspense>}
       {!landing && <div>
-      <ProductHeader authenticated={!!token} name={accountName} navigate={next=>setView(next as View)} signIn={openAuth} signOut={()=>{localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');window.location.hash='Home';window.location.reload();}} />
+      <ProductHeader authenticated={!!token} name={accountName} navigate={next=>setView(next as View)} signIn={openAuth} signOut={()=>void signOut()} />
       {!selectedJob && !authOpen && returnPrompt}
       <aside className="sidebar">
         <a className="brand" href="#Overview" onClick={e => { e.preventDefault(); setView('Overview'); }} aria-label="Pathwise home">
@@ -615,7 +622,7 @@ export default function App() {
         <div className="sidebar-footer">
           <span className="avatar avatar-small">{token?initials(accountName):'P'}</span>
           <span className="profile-copy"><strong>{token ? accountName || 'My account' : 'Explore Pathwise'}</strong><small>{token ? 'Account connected' : 'Personal job search'}</small></span>
-          <button className="more-button" aria-label="Account options" onClick={token ? () => { localStorage.removeItem('jwt_token'); localStorage.removeItem('refresh_token'); window.location.reload(); } : openAuth}>
+          <button className="more-button" aria-label="Account options" onClick={token ? () => void signOut() : openAuth}>
             {token ? '↪' : '···'}
           </button>
         </div>

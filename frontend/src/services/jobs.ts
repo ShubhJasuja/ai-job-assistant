@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api,withSessionLock } from './api';
 import { Job, JobMatch, JobStats } from '../types';
 
 export interface JobSearchFilters {
@@ -69,7 +69,7 @@ export const jobsAPI = {
   refreshSources: () =>
     api.post<JobRefreshSummary>('/job-sources/refresh', undefined, { timeout: 600000 }).then((r) => r.data),
   authenticate: (email: string, password: string, register: boolean, profile?: {name: string; preferredRole: string; location: string}) =>
-    api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password, ...(register ? profile : {}) }).then((r) => r.data),
+    withSessionLock(()=>api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password, ...(register ? profile : {}) }).then((r) => {localStorage.setItem('jwt_token',r.data.accessToken);localStorage.removeItem('refresh_token');return r.data;})),
 };
 
 export const matchAPI = {

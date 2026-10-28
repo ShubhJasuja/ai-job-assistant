@@ -16,6 +16,7 @@ import static org.mockito.Mockito.*;
 @WebMvcTest(JobSourceController.class)
 @Import({SecurityConfig.class,JwtAuthenticationFilter.class})
 class GlobalOperationsAuthorizationTest {
+    @MockBean private com.jobassistant.service.AuthSessionService authSessions;
     @Autowired MockMvc mvc;
     @MockBean JwtService jwt;
     @MockBean UserRepository users;

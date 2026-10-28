@@ -2,8 +2,8 @@ package com.jobassistant.dto;
 
 /**
  * DTO for authentication response.
- * Contains the JWT access token and the refresh token.
- * The client stores both and sends the access token with every subsequent request.
+ * Service grant. Controllers move the refresh credential into an HttpOnly cookie;
+ * public JSON contains only the short-lived access token.
  */
 public class AuthResponse {
 

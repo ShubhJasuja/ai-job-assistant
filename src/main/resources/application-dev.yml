@@ -1,3 +1,5 @@
+auth:
+  cookie-secure: false
 spring:
   jpa:
     show-sql: ${HIBERNATE_SHOW_SQL:false}

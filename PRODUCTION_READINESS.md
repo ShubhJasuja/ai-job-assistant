@@ -2,6 +2,8 @@
 
 Public release remains blocked. This is a verified incremental hardening batch, not completion of the entire supplied audit or a penetration-test certification.
 
+Latest execution status is tracked in RELEASE_EXECUTION.md. The 2026-10-28 account-session batch implements refresh rotation, replay rejection, server-side sign-out, global revocation and HttpOnly refresh storage; see ACCOUNT_SECURITY.md and the newest PROJECT_REVIEW.md entry. Earlier session findings below are historical. Email verification/recovery, memory-only access-token storage, broader abuse protection and the remaining product/operational gates are still open.
+
 ## Confirmed and addressed in this batch
 
 | Audit | Evidence / change | Acceptance |

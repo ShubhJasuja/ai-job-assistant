@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(InterviewPreparationController.class)
 public class InterviewPreparationControllerTest {
 
+    @MockBean private com.jobassistant.service.AuthSessionService authSessions;
     @Autowired private MockMvc mvc;
     @MockBean private InterviewPreparationService service;
     @MockBean private CurrentUserService currentUserService;

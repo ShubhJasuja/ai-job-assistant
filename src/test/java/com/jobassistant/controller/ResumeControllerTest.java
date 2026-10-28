@@ -25,6 +25,7 @@ import com.jobassistant.security.JwtService;
 @WebMvcTest(ResumeController.class)
 public class ResumeControllerTest {
 
+    @MockBean private com.jobassistant.service.AuthSessionService authSessions;
     @Autowired private MockMvc mvc;
     @MockBean private ResumeService resumeService;
     @MockBean private CurrentUserService currentUserService;

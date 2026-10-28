@@ -23,7 +23,10 @@ class SecurityConfigCorsTest {
         assertEquals("https://pathwise.example.com",
                 configuration.checkOrigin("https://pathwise.example.com"));
         assertNull(configuration.checkOrigin("https://untrusted.example"));
-        assertFalse(Boolean.TRUE.equals(configuration.getAllowCredentials()));
+        assertTrue(Boolean.TRUE.equals(configuration.getAllowCredentials()));
+        configuration.validateAllowCredentials();
+        CorsConfiguration wildcard=new SecurityConfig("*").corsConfigurationSource().getCorsConfiguration(new MockHttpServletRequest("OPTIONS","/api/v1/auth/refresh"));
+        assertThrows(IllegalArgumentException.class,wildcard::validateAllowCredentials);
         assertTrue(configuration.getAllowedMethods().contains("GET"));
         assertTrue(configuration.getAllowedHeaders().contains("Authorization"));
     }

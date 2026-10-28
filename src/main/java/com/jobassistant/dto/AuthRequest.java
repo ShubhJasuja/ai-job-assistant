@@ -12,9 +12,11 @@ public class AuthRequest {
 
     @NotBlank(message = "Email is required")
     @Email(message = "Email should be valid")
+    @jakarta.validation.constraints.Size(max=254)
     private String email;
 
     @NotBlank(message = "Password is required")
+    @jakarta.validation.constraints.Size(max=72)
     private String password;
     @jakarta.validation.constraints.Size(max=120)
     private String name;

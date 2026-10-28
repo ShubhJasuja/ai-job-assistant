@@ -33,7 +33,20 @@ try {
     $page=Invoke-RestMethod 'http://127.0.0.1:18088/api/v1/jobs/search?limit=1' -TimeoutSec 10
     if($null -eq $page.totalElements){throw 'Same-origin API proxy failed.'}
     $body=@{email='smoke@example.test';password='Synthetic-Smoke-Password1';name='Smoke user'} | ConvertTo-Json
-    $auth=Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/auth/register' -Method Post -Body $body -ContentType 'application/json'
+    $registration=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/register' -Method Post -Body $body -ContentType 'application/json'
+    $auth=$registration.Content | ConvertFrom-Json
+    $setCookie=($registration.Headers['Set-Cookie'] -join '; ')
+    foreach($attribute in @('HttpOnly','Secure','SameSite=Strict','Path=/api/v1/auth')){if(!$setCookie.Contains($attribute)){throw "Session cookie is missing $attribute."}}
+    if($auth.refreshToken){throw 'Refresh credential was exposed in JSON.'}
+    $cookie=$setCookie.Split(';')[0]
+    # Header-level HTTP smoke only: real Secure-cookie behavior still requires TLS staging.
+    $rotated=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/refresh' -Method Post -Body '{}' -ContentType 'application/json' -Headers @{Origin='https://pathwise.example';Cookie=$cookie}
+    if($rotated.StatusCode -ne 200){throw 'Same-origin refresh proxy failed.'}
+    $replay=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/refresh' -Method Post -Body '{}' -ContentType 'application/json' -Headers @{Origin='https://pathwise.example';Cookie=$cookie} -SkipHttpErrorCheck
+    if($replay.StatusCode -ne 401){throw 'Used refresh credential was accepted.'}
+    $revoked=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/profile' -Headers @{Authorization="Bearer $($auth.accessToken)"} -SkipHttpErrorCheck
+    if($revoked.StatusCode -ne 401){throw 'Replayed session still has access.'}
+    $auth=Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/auth/login' -Method Post -Body $body -ContentType 'application/json'
     $headers=@{Authorization="Bearer $($auth.accessToken)"}
     $denied=Invoke-WebRequest 'http://127.0.0.1:18080/api/v1/job-sources/refresh' -Method Post -Headers $headers -SkipHttpErrorCheck
     if($denied.StatusCode -ne 403){throw "Expected ordinary-user denial 403; received $($denied.StatusCode)."}
@@ -44,7 +57,7 @@ try {
     if(!$docs.openapi){throw 'OpenAPI generation failed.'}
     docker exec $backend curl --fail --silent --output /dev/null http://localhost:8080/actuator/health
     if($LASTEXITCODE -ne 0){throw 'Container health executable failed.'}
-    Write-Output 'Production container smoke passed: fresh migrations, health privacy, same-origin API, USER denial and ADMIN OpenAPI.'
+    Write-Output 'Production container smoke passed: fresh migrations, health privacy, same-origin API/cookie rotation/replay revocation, USER denial and ADMIN OpenAPI. TLS browser staging remains required.'
 } finally {
     foreach($container in $created){docker rm -f $container | Out-Null}
     docker network rm $network | Out-Null

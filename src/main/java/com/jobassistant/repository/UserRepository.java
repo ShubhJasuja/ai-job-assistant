@@ -30,4 +30,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * More efficient than loading the full entity just to check existence.
      */
     boolean existsByEmail(String email);
+    boolean existsByEmailIgnoreCase(String email);
+    Optional<User> findByEmailIgnoreCase(String email);
 }

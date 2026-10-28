@@ -1,3 +1,5 @@
+auth:
+  cookie-secure: false
 spring:
   datasource:
     # Each Spring context owns its schema; evicting another context must not drop it.

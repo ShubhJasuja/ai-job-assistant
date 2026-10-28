@@ -31,6 +31,7 @@ public class User {
     private String passwordHash;
 
     private String name;
+    @Builder.Default @Column(nullable=false) private long authVersion=0;
 
     @Builder.Default
     @Column(nullable = false, length = 16)

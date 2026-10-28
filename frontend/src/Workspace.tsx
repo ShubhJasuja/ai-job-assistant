@@ -1,3 +1,4 @@
+import {signOut} from './services/api';
 import ApplicationTracker from './ApplicationTracker';
 import {
   useCallback,
@@ -1037,19 +1038,15 @@ Close with a brief thank-you."
                 <hr />
                 <h3>Session</h3>
                 <p>
-                  Access tokens expire after 15 minutes. Sign in again when your
-                  session expires.
+                  Your session renews securely while you work. You can sign out of this browser or all devices.
                 </p>
                 <button
                   className="secondary-button"
-                  onClick={() => {
-                    localStorage.removeItem("jwt_token");
-                    localStorage.removeItem("refresh_token");
-                    window.location.reload();
-                  }}
+                  onClick={() => void signOut()}
                 >
                   Sign out
                 </button>
+                <button className="secondary-button" onClick={()=>{if(window.confirm('Sign out of all devices, including this one?'))void signOut(true);}}>Sign out of all devices</button>
               </article>
               <article className="workspace-card">
                 <h2>Workspace capabilities</h2>

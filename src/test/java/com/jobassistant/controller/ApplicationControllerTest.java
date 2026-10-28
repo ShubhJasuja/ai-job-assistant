@@ -27,6 +27,7 @@ import com.jobassistant.security.JwtService;
 @WebMvcTest(ApplicationController.class)
 public class ApplicationControllerTest {
 
+    @MockBean private com.jobassistant.service.AuthSessionService authSessions;
     @Autowired private MockMvc mvc;
     @MockBean private ApplicationService applicationService;
     @MockBean private com.jobassistant.service.ApplicationReportingService reporting;

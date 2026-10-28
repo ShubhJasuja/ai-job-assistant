@@ -39,12 +39,17 @@ public class JwtService {
      * Generates a JWT access token for the given user.
      */
     public String generateAccessToken(User user) {
+        return generateAccessToken(user,null);
+    }
+    public String generateAccessToken(User user,String sessionId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("tokenType", "access");
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());
         claims.put("name", user.getName());
         claims.put("role", user.getRole());
+        claims.put("authVersion",user.getAuthVersion());
+        if(sessionId!=null)claims.put("sid",sessionId);
 
         return generateToken(claims, user.getEmail(), jwtExpiration);
     }
@@ -65,6 +70,7 @@ public class JwtService {
     private String generateToken(Map<String, Object> claims, String subject, long expirationMs) {
         return Jwts.builder()
                 .claims(claims)
+                .id(java.util.UUID.randomUUID().toString())
                 .subject(subject)
                 .issuedAt(new Date(System.currentTimeMillis()))
                 .expiration(new Date(System.currentTimeMillis() + expirationMs))

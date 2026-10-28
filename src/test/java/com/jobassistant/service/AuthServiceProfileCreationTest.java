@@ -28,7 +28,7 @@ public class AuthServiceProfileCreationTest {
     @Mock private UserRepository userRepository;
     @Mock private CandidateProfileRepository profileRepository;
     @Mock private PasswordEncoder passwordEncoder;
-    @Mock private JwtService jwtService;
+    @Mock private AuthSessionService sessions;
     @Mock private AuthenticationManager authenticationManager;
 
     @InjectMocks
@@ -37,11 +37,10 @@ public class AuthServiceProfileCreationTest {
     @Test
     void registerCreatesUserAndProfile() {
         User savedUser = User.builder().id(3L).email("reg@test.local").passwordHash("h").build();
-        when(userRepository.existsByEmail("reg@test.local")).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCase("reg@test.local")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
         when(passwordEncoder.encode(any())).thenReturn("h");
-        when(jwtService.generateAccessToken(savedUser)).thenReturn("a");
-        when(jwtService.generateRefreshToken(savedUser)).thenReturn("r");
+        when(sessions.issue(savedUser)).thenReturn(new com.jobassistant.dto.AuthResponse("a","r"));
         when(profileRepository.save(any(CandidateProfile.class))).thenAnswer(i -> {
             CandidateProfile p = i.getArgument(0);
             p.setId(1L); // simulate DB assign
@@ -60,7 +59,7 @@ public class AuthServiceProfileCreationTest {
 
     @Test
     void duplicateRegistrationFails() {
-        when(userRepository.existsByEmail("dup@test.local")).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCase("dup@test.local")).thenReturn(true);
         assertThrows(RuntimeException.class, () -> {
             var req = new com.jobassistant.dto.AuthRequest();
             req.setEmail("dup@test.local");
@@ -74,11 +73,10 @@ public class AuthServiceProfileCreationTest {
     @Test
     void profileAssociatedWithCorrectUser() {
         User user = User.builder().id(7L).email("assoc@test.local").passwordHash("h").build();
-        when(userRepository.existsByEmail("assoc@test.local")).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCase("assoc@test.local")).thenReturn(false);
         when(userRepository.save(any())).thenReturn(user);
         when(passwordEncoder.encode(any())).thenReturn("h");
-        when(jwtService.generateAccessToken(user)).thenReturn("a");
-        when(jwtService.generateRefreshToken(user)).thenReturn("r");
+        when(sessions.issue(user)).thenReturn(new com.jobassistant.dto.AuthResponse("a","r"));
 
         var req = new com.jobassistant.dto.AuthRequest();
         req.setEmail("assoc@test.local");

@@ -10,8 +10,9 @@ import java.net.URI;
 @Profile("prod")
 public class ProductionConfigurationGuard {
     public ProductionConfigurationGuard(@Value("${jwt.secret:}") String secret,
-            @Value("${app.cors.allowed-origins:}") String origins) {
+            @Value("${app.cors.allowed-origins:}") String origins,@Value("${auth.cookie-secure:true}") boolean secureCookie) {
         validate(secret, origins);
+        if(!secureCookie)throw new IllegalStateException("Production session cookies require HTTPS and Secure=true.");
     }
     static void validate(String secret, String origins) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 48

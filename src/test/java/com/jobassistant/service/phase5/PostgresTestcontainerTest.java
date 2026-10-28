@@ -34,6 +34,15 @@ public class PostgresTestcontainerTest {
     @org.springframework.beans.factory.annotation.Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.CompensationTaskStore compensation;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.AuthSessionService accountSessions;
+    @Test void refreshRotationAndReplayAreDurableOnPostgres(){
+        var user=users.saveAndFlush(com.jobassistant.entity.User.builder().email("session-"+java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
+        var first=accountSessions.issue(user);var next=accountSessions.refresh(first.getRefreshToken());
+        org.junit.jupiter.api.Assertions.assertNotNull(next);org.junit.jupiter.api.Assertions.assertTrue(accountSessions.accepts(next.getAccessToken(),user.getEmail()));
+        org.junit.jupiter.api.Assertions.assertNull(accountSessions.refresh(first.getRefreshToken()));
+        org.junit.jupiter.api.Assertions.assertFalse(accountSessions.accepts(next.getAccessToken(),user.getEmail()));
+        var another=accountSessions.issue(user);accountSessions.logoutAll(user.getId());org.junit.jupiter.api.Assertions.assertFalse(accountSessions.accepts(another.getAccessToken(),user.getEmail()));
+    }
 
     private com.jobassistant.entity.Job queued(String country){
         var job=jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId("fixture:"+Math.abs(java.util.UUID.randomUUID().getMostSignificantBits())).title("Analyst").company("Queue fixture").location(country).countryCode(country).description("Original description").build());
