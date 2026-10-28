@@ -49,11 +49,21 @@ public class AuthSessionService {
     }
     private AuthRefreshToken find(String credential){return credential==null||!credential.matches("[A-Za-z0-9_-]{64}")?null:tokens.findById(hash(credential)).orElse(null);}
     @Transactional
-    public void logout(String credential,String sessionId){
-        var token=find(credential);String id=token==null?sessionId:token.getSession().getId();if(id==null)return;
-        var session=sessions.findById(id).orElse(null);if(session==null)return;
-        users.findForApplicationCreation(session.getUser().getId()).orElseThrow();entityManager.refresh(session);
-        session.setRevokedAt(Instant.now());sessions.save(session);
+    public boolean logout(String credential,String sessionId,Long authenticatedOwner){
+        var token=find(credential);
+        var cookieSession=token==null?null:token.getSession();
+        var bearerSession=sessionId==null?null:sessions.findById(sessionId).orElse(null);
+        Long owner=authenticatedOwner!=null?authenticatedOwner:cookieSession==null?null:cookieSession.getUser().getId();
+        var affected=new java.util.TreeMap<String,AuthSession>();
+        if(cookieSession!=null)affected.put(cookieSession.getId(),cookieSession);
+        if(bearerSession!=null)affected.put(bearerSession.getId(),bearerSession);
+        for(var session:affected.values())if(!java.util.Objects.equals(owner,session.getUser().getId()))return false;
+        if(owner==null||affected.isEmpty())return true;
+        users.findForApplicationCreation(owner).orElseThrow();
+        for(var session:affected.values()){
+            entityManager.refresh(session);session.setRevokedAt(Instant.now());sessions.save(session);
+        }
+        return true;
     }
     @Transactional
     public void logoutAll(Long userId){var user=users.findForApplicationCreation(userId).orElseThrow();user.setAuthVersion(user.getAuthVersion()+1);users.save(user);sessions.revokeAll(userId,Instant.now());}

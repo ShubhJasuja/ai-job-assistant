@@ -83,4 +83,14 @@ class AccountSessionIntegrationTest {
         assertThat(sessions.findByUserIdAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtAsc(user.getId(),java.time.Instant.now())).hasSize(20);
         profile(access(first),401);profile(latest.getAccessToken(),200);
     }
+    @Test void mixedAccountCookieAndBearerCannotRevokeOrClearTheOtherAccount()throws Exception{
+        var first=register();email="other-"+UUID.randomUUID()+"@example.test";var other=register();
+        mvc.perform(req(post("/api/v1/auth/logout")).cookie(cookie(other)).header("Authorization","Bearer "+access(first)).content("{}")).andExpect(status().isConflict()).andExpect(header().doesNotExist("Set-Cookie"));
+        profile(access(first),200);profile(access(other),200);refresh(cookie(other),200);
+    }
+    @Test void sameOwnerReloginLogoutRevokesBothPresentedSessionsButNotOtherDevices()throws Exception{
+        var first=register();var current=login();var otherDevice=login();
+        mvc.perform(req(post("/api/v1/auth/logout")).cookie(cookie(current)).header("Authorization","Bearer "+access(first)).content("{}")).andExpect(status().isNoContent());
+        profile(access(first),401);profile(access(current),401);profile(access(otherDevice),200);
+    }
 }

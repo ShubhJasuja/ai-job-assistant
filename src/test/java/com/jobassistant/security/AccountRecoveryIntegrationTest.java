@@ -88,9 +88,13 @@ class AccountRecoveryIntegrationTest {
         return response.isBlank()?json.createObjectNode():json.readTree(response);
     }
     private String link(String action)throws Exception{
-        assertThat(mail.deliverOne()).isTrue();String raw=inbox.poll(5,TimeUnit.SECONDS);assertThat(raw).isNotNull();
-        var mime=new MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
-        var matcher=Pattern.compile("/#account/"+action+"/([A-Za-z0-9_-]{43})").matcher((String)mime.getContent());assertThat(matcher.find()).isTrue();return matcher.group(1);
+        for(int i=0;i<25;i++){
+            assertThat(mail.deliverOne()).isTrue();String raw=inbox.poll(5,TimeUnit.SECONDS);if(raw==null)continue;
+            var mime=new MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
+            if(!mime.getAllRecipients()[0].toString().equals(email))continue;
+            var matcher=Pattern.compile("/#account/"+action+"/([A-Za-z0-9_-]{43})").matcher((String)mime.getContent());if(matcher.find())return matcher.group(1);
+        }
+        throw new AssertionError("The owned mailbox did not receive this account action.");
     }
     private void privateStatus(String token,int status)throws Exception{mvc.perform(get("/api/v1/account/security").header("Authorization","Bearer "+token)).andExpect(status().is(status));}
 
@@ -134,6 +138,15 @@ class AccountRecoveryIntegrationTest {
     @Test void changingPasswordRequiresCurrentPasswordAndRevokesSessions()throws Exception{
         grant("/account/password",Map.of("currentPassword","incorrect","password","Changed-Fixture-Password2"),400);privateStatus(access,200);
         grant("/account/password",Map.of("currentPassword","Original-Fixture-Password1","password","Changed-Fixture-Password2"),200);privateStatus(access,401);
+    }
+    @Test void recoveryHasASharedFiveRequestsPerDayBoundWithGenericResponses()throws Exception{
+        var owner=users.findByEmail(email).orElseThrow();
+        for(int i=0;i<7;i++){
+            for(var token:tokens.findAll())if(token.getUser().getId().equals(owner.getId())){token.setCreatedAt(Instant.now().minusSeconds(120));tokens.saveAndFlush(token);}
+            grant("/auth/password/forgot",Map.of("email",email),200);
+        }
+        assertThat(tokens.countByUserIdAndPurposeAndCreatedAtAfter(owner.getId(),"RESET_PASSWORD",Instant.now().minusSeconds(86400))).isEqualTo(5);
+        assertThat(emails.findAll().stream().filter(m->m.getUser().getId().equals(owner.getId())&&m.getState().equals("PENDING"))).hasSize(1);
     }
     @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="application.ui.integration",matches="true")
     void actualBrowserAndMailboxCompleteRecoveryAndVerification()throws Exception{

@@ -11,6 +11,7 @@ test('Settings downloads a private ZIP and deletes only the reauthenticated fixt
   const owner=await account(page);
   const otherResponse=await request.post(`${root}/auth/register`,{data:{email:`untouched-${randomUUID()}@example.test`,password:owner.password,name:'Untouched fixture'}});expect(otherResponse.ok()).toBeTruthy();const otherToken=(await otherResponse.json()).accessToken as string;
   await page.goto('/#Settings');await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+  await page.evaluate(email=>localStorage.setItem('pathwise.resume-tour.v1.'+email,'seen'),owner.email);
   const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download my data',exact:true}).click();const download=await pending;
   expect(download.suggestedFilename()).toBe('pathwise-account.zip');const file=await download.path();expect(file).toBeTruthy();const zip=await readFile(file!);
   expect(zip.readUInt32LE(0)).toBe(0x04034b50);expect(zip.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]))).toBeGreaterThan(0);
@@ -18,6 +19,7 @@ test('Settings downloads a private ZIP and deletes only the reauthenticated fixt
   await page.getByRole('button',{name:'Permanently delete account',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Current password is incorrect.'})).toBeVisible();
   await page.getByLabel('Current password',{exact:true}).last().fill(owner.password);await page.getByRole('button',{name:'Permanently delete account',exact:true}).click();
   await expect(page.getByRole('button',{name:'Sign in ↗',exact:true})).toBeVisible();
+  expect(await page.evaluate(email=>localStorage.getItem('pathwise.resume-tour.v1.'+email),owner.email)).toBeNull();
   expect((await request.get(`${root}/profile`,{headers:{Authorization:`Bearer ${owner.token}`}})).status()).toBe(401);
   expect((await request.get(`${root}/profile`,{headers:{Authorization:`Bearer ${otherToken}`}})).status()).toBe(200);
 });

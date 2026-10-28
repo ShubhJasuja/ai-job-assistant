@@ -67,7 +67,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthFilter) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthFilter,org.springframework.beans.factory.ObjectProvider<DistributedRequestLimiter> distributed) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .exceptionHandling(errors -> errors
@@ -101,7 +101,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(new AuthOriginFilter(allowedOrigins),JwtAuthenticationFilter.class)
-                .addFilterAfter(new ApiResourceLimitFilter(), JwtAuthenticationFilter.class)
+                .addFilterAfter(new ApiResourceLimitFilter(distributed.getIfAvailable()), JwtAuthenticationFilter.class)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()));
 
         return http.build();

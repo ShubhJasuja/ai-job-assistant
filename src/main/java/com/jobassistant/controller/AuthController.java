@@ -42,12 +42,13 @@ public class AuthController {
     }
     @PostMapping(value="/logout",consumes="application/json")
     public ResponseEntity<Void> logout(@CookieValue(name="pathwise_refresh",required=false) String refresh,jakarta.servlet.http.HttpServletRequest request){
-        String sid=null;var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String sid=null;Long owner=null;var auth=org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if(auth!=null&&auth.getPrincipal() instanceof org.springframework.security.core.userdetails.UserDetails){
+            owner=current.getCurrentUserId();
             String header=request.getHeader("Authorization");if(header!=null&&header.startsWith("Bearer "))try{sid=jwt.extractClaim(header.substring(7),c->c.get("sid",String.class));}catch(RuntimeException expired){/* The refresh credential still identifies its own session. */}
         }
-        if(sid==null&&refresh==null&&auth!=null&&auth.getPrincipal() instanceof org.springframework.security.core.userdetails.UserDetails)sessions.logoutAll(current.getCurrentUserId());
-        else sessions.logout(refresh,sid);
+        if(sid==null&&refresh==null&&owner!=null)sessions.logoutAll(owner);
+        else if(!sessions.logout(refresh,sid,owner))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Your account changed in another tab. Refresh before signing out.");
         return ResponseEntity.noContent().header("Set-Cookie",cookie("",0)).build();
     }
     @PostMapping(value="/logout-all",consumes="application/json")

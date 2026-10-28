@@ -1,4 +1,4 @@
-import {sameAccount,signOut} from './services/api';
+import {accountKey,getAccessToken,sameAccount,signOut} from './services/api';
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, Fragment, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applicationsAPI } from './services/applications';
@@ -76,10 +76,10 @@ function initials(company?: string) {
 
 export default function App() {
   const [landing, setLanding] = useState(() => !window.location.hash || ['#home', '#overview', '#product', '#how-it-works'].includes(window.location.hash.toLowerCase()));
-  const [view, changeView] = useState<View>(() => { let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { /* Invalid URL falls back to discovery. */ } const next = navigation.find(n => n.label.toLowerCase() === route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs'; return localStorage.getItem('jwt_token') || ['Overview','Discover jobs','Saved jobs'].includes(next) ? next : 'Discover jobs'; });
+  const [view, changeView] = useState<View>(() => { let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { /* Invalid URL falls back to discovery. */ } const next = navigation.find(n => n.label.toLowerCase() === route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs'; return getAccessToken() || ['Overview','Discover jobs','Saved jobs'].includes(next) ? next : 'Discover jobs'; });
   const [requestedView, setRequestedView] = useState<View | null>(null);
   function setView(next: View) {
-    if (!localStorage.getItem('jwt_token') && !['Overview', 'Discover jobs', 'Saved jobs'].includes(next)) { setRequestedView(next); setRegisterMode(false); setAuthOpen(true); return; }
+    if (!getAccessToken() && !['Overview', 'Discover jobs', 'Saved jobs'].includes(next)) { setRequestedView(next); setRegisterMode(false); setAuthOpen(true); return; }
     const event = new Event('pathwise:navigate', { cancelable: true });
     if (window.dispatchEvent(event)) { setSelectedJob(null); setPreparationJobId(null); setLanding(next === 'Overview'); changeView(next); const hash=next==='Overview'?'Home':encodeURIComponent(next); if(window.location.hash !== `#${hash}`) window.history.pushState(null, '', `#${hash}`); window.scrollTo({top:0,behavior:'instant'}); }
   }
@@ -90,7 +90,7 @@ export default function App() {
       const next = navigation.find(n=>n.label.toLowerCase()===route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs';
       if (!window.dispatchEvent(new Event('pathwise:navigate',{cancelable:true}))) { window.history.pushState(null,'',`#${encodeURIComponent(view)}`); return; }
       setSelectedJob(null);
-      if (!localStorage.getItem('jwt_token') && !['Overview','Discover jobs','Saved jobs'].includes(next)) { setRequestedView(next);setAuthOpen(true);return; }
+      if (!getAccessToken() && !['Overview','Discover jobs','Saved jobs'].includes(next)) { setRequestedView(next);setAuthOpen(true);return; }
       changeView(next);
       setLanding(false);
     };
@@ -134,7 +134,7 @@ export default function App() {
   const [skillQuery, setSkillQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [remoteOnly, setRemoteOnly] = useState(false);
-  const [authToken, setAuthToken] = useState(() => localStorage.getItem('jwt_token'));
+  const [authToken, setAuthToken] = useState(() => getAccessToken());
   const isAdmin = (() => { try { return authToken ? JSON.parse(atob(authToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'ADMIN' : false; } catch { return false; } })();
   const [accountName, setAccountName] = useState('');
   useEffect(() => {
@@ -177,7 +177,7 @@ export default function App() {
   function openJob(job:Job){setJobPanel('role');setSelectedJob(job);}
 
   useEffect(() => {
-    if (localStorage.getItem('jwt_token')) return;
+    if (getAccessToken()) return;
     let route='';try{route=decodeURIComponent(window.location.hash.slice(1)).toLowerCase();}catch{return;}
     const next=navigation.find(n=>n.label.toLowerCase()===route||route==='resume studio'&&n.label==='Resumes')?.label;
     if(next&&!['Overview','Discover jobs','Saved jobs'].includes(next)){setRequestedView(next);setAuthOpen(true);}
@@ -218,7 +218,7 @@ export default function App() {
     setReportBusy(true); setReportError('');
     try {
       const result = await applicationsAPI.reportApplied(job.id);
-      if (!sameAccount(localStorage.getItem('jwt_token'),token)) return;
+      if (!sameAccount(getAccessToken(),token)) return;
       updateLocalJobState(job, 'APPLIED'); handoff.dismiss(job.id);
       setToast(result.submissionConfirmed ? 'An employer confirmation is already recorded in your tracker.' : result.submissionMethod==='USER_REPORTED' ? 'Recorded as user-reported. No employer receipt has been verified.' : 'This application is already in your tracker.');
       void loadApplications();
@@ -230,9 +230,9 @@ export default function App() {
   useEffect(() => { const expired=(event:Event)=>{setAuthToken(null);setAuthError((event as CustomEvent<string>).detail||'Your session expired. Sign in again to continue.');setAuthOpen(true);};window.addEventListener('pathwise:session-expired',expired);return()=>window.removeEventListener('pathwise:session-expired',expired);}, []);
   useEffect(()=>{
     const sessionError=(event:Event)=>setToast((event as CustomEvent<string>).detail);
-    const accountChange=(event:StorageEvent)=>{if(event.key==='jwt_token'&&!sameAccount(authToken,event.newValue)){setAuthToken(event.newValue);setSelectedJob(null);setPendingState(null);}};
-    window.addEventListener('pathwise:session-error',sessionError);window.addEventListener('storage',accountChange);
-    return()=>{window.removeEventListener('pathwise:session-error',sessionError);window.removeEventListener('storage',accountChange);};
+    const accountChange=(event:Event)=>{const next=(event as CustomEvent<string|null>).detail;if(!sameAccount(authToken,next)){setAuthToken(next);setSelectedJob(null);setPendingState(null);setPreparationJobId(null);setApplications([]);setJobs([]);setTotalJobCount(0);}};
+    window.addEventListener('pathwise:session-error',sessionError);window.addEventListener('pathwise:account-changed',accountChange);
+    return()=>{window.removeEventListener('pathwise:session-error',sessionError);window.removeEventListener('pathwise:account-changed',accountChange);};
   },[authToken]);
   const jobsRef = useRef(jobs);
   const jobCountRef = useRef(jobs.length);
@@ -501,8 +501,6 @@ export default function App() {
     try {
       if (registerMode && password !== confirmPassword) throw new Error('Passwords do not match.');
       const result = await jobsAPI.authenticate(email, password, registerMode, { name: fullName, preferredRole, location: homeLocation });
-      localStorage.setItem('jwt_token', result.accessToken);
-      localStorage.removeItem('refresh_token');
       setAuthToken(result.accessToken);
       setAuthOpen(false);
       setPassword('');
@@ -645,7 +643,7 @@ export default function App() {
         </header>
 
         <div className="page-content"><Suspense fallback={<div className="workspace-loading" role="status">Loading your workspace…</div>}>
-          {view === 'Applications' && preparationJobId!==null && token ? <ApplicationPreparation key={`${token}-${preparationJobId}`} jobId={preparationJobId} done={()=>{setPreparationJobId(null);void loadApplications();}} tailor={job=>{setTargetJob(job);setView('Resumes');}} /> : view === 'Resumes' ? <ResumeStudio token={token} signIn={openAuth} initialDescription={targetJob?.description || ''} /> : !['Discover jobs', 'Saved jobs'].includes(view) ? <Workspace prepare={prepareApplication} key={view} view={view as WorkspaceView} token={token} signIn={openAuth} navigate={next => setView(next as View)} targetJob={targetJob} discover={filters => { setQuery(filters.keyword || ''); setLocationQuery(filters.location || ''); setCompanyQuery(filters.company || ''); setSkillQuery(filters.skill || ''); setRemoteOnly(Boolean(filters.remote)); setPostedWithinDays(filters.postedWithinDays || ''); setStateFilter('ALL'); setView('Discover jobs'); }} /> : <>
+          {view === 'Applications' && preparationJobId!==null && token ? <ApplicationPreparation key={`${token}-${preparationJobId}`} jobId={preparationJobId} done={()=>{setPreparationJobId(null);void loadApplications();}} tailor={job=>{setTargetJob(job);setView('Resumes');}} /> : view === 'Resumes' ? <ResumeStudio token={token} signIn={openAuth} initialDescription={targetJob?.description || ''} /> : !['Discover jobs', 'Saved jobs'].includes(view) ? <Workspace prepare={prepareApplication} key={view+":"+accountKey(token)} view={view as WorkspaceView} token={token} signIn={openAuth} navigate={next => setView(next as View)} targetJob={targetJob} discover={filters => { setQuery(filters.keyword || ''); setLocationQuery(filters.location || ''); setCompanyQuery(filters.company || ''); setSkillQuery(filters.skill || ''); setRemoteOnly(Boolean(filters.remote)); setPostedWithinDays(filters.postedWithinDays || ''); setStateFilter('ALL'); setView('Discover jobs'); }} /> : <>
           {view === 'Overview' && (
             <>
               <section className="welcome-row">

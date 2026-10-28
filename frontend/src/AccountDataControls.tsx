@@ -1,5 +1,5 @@
 import {FormEvent,useState} from 'react';
-import {api} from './services/api';
+import {api,clearAccessToken,forgetAccountPreferences} from './services/api';
 
 export default function AccountDataControls(){
   const [password,setPassword]=useState('');const [confirmation,setConfirmation]=useState('');
@@ -13,7 +13,7 @@ export default function AccountDataControls(){
     const response=await api.get('/account/export',{responseType:'blob',timeout:120000});const url=URL.createObjectURL(response.data);const link=document.createElement('a');link.href=url;link.download='pathwise-account.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice('Your account archive is ready. Keep it private.');
   }catch(error){setError(await failure(error));}finally{setBusy('');}}
   async function remove(event:FormEvent){event.preventDefault();setBusy('delete');setError('');try{
-    await api.post('/account/delete',{password,confirmation});localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');window.location.hash='Home';window.location.reload();
+    await api.post('/account/delete',{password,confirmation});forgetAccountPreferences();clearAccessToken();window.location.hash='Home';window.location.reload();
   }catch(error){setError(await failure(error));}finally{setBusy('');}}
   return <section className="account-security"><h3>Your data</h3><p>Download your stored profile, resumes, drafts, notes and activity. Passwords and authentication secrets are excluded.</p>
     <button type="button" className="secondary-button" disabled={!!busy} onClick={()=>void download()}>{busy==='export'?'Preparing archive…':'Download my data'}</button>

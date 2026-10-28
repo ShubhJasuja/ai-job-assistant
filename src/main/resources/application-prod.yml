@@ -25,6 +25,8 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      connect-timeout: 2s
+      timeout: 2s
 
 server:
   port: ${SERVER_PORT:8080}
@@ -52,7 +54,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,redis
+          include: readinessState,db,redis,distributedLimits
         liveness:
           include: livenessState
 
@@ -80,3 +82,6 @@ jwt:
 # Hosted API processes enqueue only. Run execution in the separate bounded worker role.
 application-assistance:
   execute-tasks: false
+
+request-limits:
+  distributed-enabled: true

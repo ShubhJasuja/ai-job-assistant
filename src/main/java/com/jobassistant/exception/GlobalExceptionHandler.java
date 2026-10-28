@@ -33,6 +33,10 @@ public class GlobalExceptionHandler {
         logger.error("Unexpected Exception Occurred", ex);
         return buildErrorResponse(new Exception("An unexpected server error occurred. Contact support with the correlation ID."), HttpStatus.INTERNAL_SERVER_ERROR, request);
     }
+    @ExceptionHandler(java.util.concurrent.RejectedExecutionException.class)
+    public ResponseEntity<ErrorResponse> handleBusy(java.util.concurrent.RejectedExecutionException ex,HttpServletRequest request){
+        return buildErrorResponse(new Exception("This service is busy. Please retry shortly."),HttpStatus.SERVICE_UNAVAILABLE,request);
+    }
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleConflict(Exception ex, HttpServletRequest request) {

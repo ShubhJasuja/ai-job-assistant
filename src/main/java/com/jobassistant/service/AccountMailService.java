@@ -43,6 +43,8 @@ public class AccountMailService {
     }
     public boolean available(){return enabled;}
     public String origin(){return origin;}
+    @Transactional
+    public void cancelConsumedLinks(Long owner){emails.cancelConsumedLinks(owner);}
 
     @Transactional
     public void enqueue(User owner,String subject,String body,String deduplicationKey,Instant expiresAt){

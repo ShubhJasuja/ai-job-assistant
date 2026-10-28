@@ -34,7 +34,9 @@ public class AccountRecoveryService {
         if("VERIFY_EMAIL".equals(purpose)&&owner.getEmailVerifiedAt()!=null)return;
         // Account-row serialization also makes the cooldown shared across API instances.
         if(tokens.existsByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minusSeconds(60)))return;
+        if(tokens.countByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minus(Duration.ofDays(1)))>=5)return;
         tokens.consumeAll(ownerId,purpose,Instant.now());
+        mail.cancelConsumedLinks(ownerId);
         byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
         String raw=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         var token=new AccountActionToken();token.setTokenHash(hash(raw));token.setUser(owner);token.setPurpose(purpose);
@@ -50,11 +52,11 @@ public class AccountRecoveryService {
         validatePassword(password);
         var token=consume(credential,"RESET_PASSWORD");var owner=token.getUser();
         owner.setPasswordHash(passwords.encode(password));users.save(owner);
-        tokens.consumeAll(owner.getId(),"RESET_PASSWORD",Instant.now());sessions.logoutAll(owner.getId());
+        tokens.consumeAll(owner.getId(),"RESET_PASSWORD",Instant.now());mail.cancelConsumedLinks(owner.getId());sessions.logoutAll(owner.getId());
     }
     @Transactional
     public void verify(String credential){
-        var token=consume(credential,"VERIFY_EMAIL");token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());
+        var token=consume(credential,"VERIFY_EMAIL");token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());mail.cancelConsumedLinks(token.getUser().getId());
     }
     @Transactional
     public void changePassword(Long ownerId,String currentPassword,String newPassword){
@@ -62,7 +64,7 @@ public class AccountRecoveryService {
         if(currentPassword==null||currentPassword.getBytes(StandardCharsets.UTF_8).length>72||!passwords.matches(currentPassword,owner.getPasswordHash()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Current password is incorrect.");
         owner.setPasswordHash(passwords.encode(newPassword));users.save(owner);
-        tokens.consumeAll(ownerId,"RESET_PASSWORD",Instant.now());sessions.logoutAll(ownerId);
+        tokens.consumeAll(ownerId,"RESET_PASSWORD",Instant.now());mail.cancelConsumedLinks(ownerId);sessions.logoutAll(ownerId);
     }
     private AccountActionToken consume(String raw,String purpose){
         if(raw==null||!raw.matches("[A-Za-z0-9_-]{43}"))throw invalid();

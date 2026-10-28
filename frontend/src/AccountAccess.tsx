@@ -1,5 +1,5 @@
-import {FormEvent,useEffect,useState} from 'react';
-import {api} from './services/api';
+import {FormEvent,useCallback,useEffect,useState} from 'react';
+import {api,clearAccessToken} from './services/api';
 
 export function accountRoute(){return window.location.hash.startsWith('#account/');}
 function message(error:unknown){return (error as {response?:{data?:{message?:string}}}).response?.data?.message||'Could not complete this request. Please try again.';}
@@ -10,7 +10,8 @@ export default function AccountAccess(){
   const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [available,setAvailable]=useState<boolean|null>(null);
   const mode=route[0];const token=route[1]||'';
-  useEffect(()=>{document.title='Account security · Pathwise';window.history.replaceState(null,'',`#account/${mode}`);void api.get<{accountEmail:boolean}>('/auth/capabilities').then(r=>setAvailable(r.data.accountEmail)).catch(()=>setAvailable(false));},[mode]);
+  const loadCapabilities=useCallback(()=>{setError('');void api.get<{accountEmail:boolean}>('/auth/capabilities').then(r=>setAvailable(r.data.accountEmail)).catch(()=>setError('Email availability could not be checked. Please retry.'));},[]);
+  useEffect(()=>{document.title='Account security · Pathwise';window.history.replaceState(null,'',`#account/${mode}`);if(mode==='forgot')loadCapabilities();},[mode,loadCapabilities]);
   async function submit(event:FormEvent){
     event.preventDefault();setError('');setBusy(true);
     try{
@@ -30,6 +31,7 @@ export default function AccountAccess(){
           <label>New password<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <label>Confirm new password<input required type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)}/></label></>:null}
         {error&&<p role="alert" className="form-error">{error}</p>}
+        {mode==='forgot'&&available===null&&error&&<button type="button" className="secondary-button" onClick={loadCapabilities}>Check email availability again</button>}
         {mode==='forgot'&&available===false&&<p role="status">Email recovery is not configured by the site owner yet. You can change your password in Settings while signed in.</p>}
         {!['forgot','reset-password','verify-email'].includes(mode)?<p role="alert">This account link is not supported.</p>:<button className="primary-button" disabled={busy||mode==='forgot'&&available!==true||mode!=='forgot'&&!token}>{busy?'Working…':mode==='forgot'?'Send reset link':mode==='verify-email'?'Verify email address':'Update password'}</button>}
         {mode!=='forgot'&&!token&&<p role="alert">Open the complete link from your email. If it expired, request another.</p>}
@@ -46,7 +48,7 @@ export function AccountSecurity(){
   async function verify(){setBusy(true);setError('');try{setNotice((await api.post('/account/email/verification',{})).data.message);}catch(e){setError(message(e));}finally{setBusy(false);}}
   async function change(event:FormEvent){event.preventDefault();setError('');setBusy(true);try{
     if(password!==confirm){setError('Passwords do not match.');return;}
-    await api.post('/account/password',{currentPassword:current,password});localStorage.removeItem('jwt_token');localStorage.removeItem('refresh_token');
+    await api.post('/account/password',{currentPassword:current,password});clearAccessToken();
     window.dispatchEvent(new CustomEvent('pathwise:session-expired',{detail:'Your password was updated. Sign in again.'}));
   }catch(e){setError(message(e));}finally{setBusy(false);}}
   return <section className="account-security"><h3>Email & password</h3>
