@@ -1,7 +1,11 @@
 export interface AutofillPackage {
   schemaVersion: number;
-  draftId: number;
-  revision: number;
+  draftId?: number;
+  revision?: number;
+  exportId?: string;
+  profileRevision?: number;
+  resumeId?: number;
+  resumeRevision?: number;
   payloadHash: string;
   destination: string;
   employer: string;

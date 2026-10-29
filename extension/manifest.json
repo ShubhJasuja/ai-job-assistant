@@ -1,11 +1,30 @@
 {
   "manifest_version": 3,
   "name": "Pathwise Autofill",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "120",
   "description": "Review and fill your selected job application in your own browser. Final submission stays with you.",
-  "permissions": ["activeTab", "scripting"],
-  "background": {"service_worker": "background.js", "type": "module"},
-  "action": {"default_title": "Fill this application with Pathwise"},
-  "content_security_policy": {"extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"}
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "http://127.0.0.1/*",
+      "https://localhost/*",
+      "https://127.0.0.1/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Fill this application with Pathwise"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqsmKFt6Modtto0IG+TrF/y2S7u20h9XEDJ5IkLTh74GYWLDNAn55ClDNlerMtv2f5BT288njWiLtoBhS09RjrETs9dw3uhtMq14dcFdZB4EPb//tXKQ9ALFKNkPV1+D+6g16/2LKAzcF8BjjBKq/8JjN82NHP032aA7RamtAJyKNqBASlB8P2qZj/L9L68smBCY0cWpE5knTzx6Wjq7ev17A4Ky6p29su+cGVXumkEq45ck1g0iqcMxjUefADgRPfGh09m2JcKZD6BlxShwMq1AW2TK9VwEoo3I72GiwjTSbVEch1Q7SjUR0wh7M6k0wa0yLAPX6jsVKP5W7sn+mdQIDAQAB"
 }

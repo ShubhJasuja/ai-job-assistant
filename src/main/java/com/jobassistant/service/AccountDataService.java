@@ -31,7 +31,7 @@ public class AccountDataService {
             table(zip,"account","select id,email,name,role,created_at,updated_at,email_verified_at from users where id=?",owner);
             table(zip,"profile","select * from candidate_profiles where user_id=?",owner);
             for(String table:List.of("educations","experiences","projects","skills","preferences"))table(zip,table,"select * from "+table+" where profile_id in (select id from candidate_profiles where user_id=?)",owner);
-            for(String table:List.of("resumes","workspace_items","applications","application_drafts","job_user_states","job_matches","cover_letters","interview_preparation","application_identities","notification_preferences","notification_search_cursors","notification_deliveries"))table(zip,table,"select * from "+table+" where user_id=?",owner);
+            for(String table:List.of("resumes","workspace_items","applications","application_drafts","job_user_states","job_matches","cover_letters","interview_preparation","application_identities","notification_preferences","notification_search_cursors","notification_deliveries","browser_autofill_exports"))table(zip,table,"select * from "+table+" where user_id=?",owner);
             table(zip,"application_events","select * from application_events where application_id in (select id from applications where user_id=?)",owner);
             table(zip,"application_preparation_events","select * from application_preparation_events where draft_id in (select id from application_drafts where user_id=?)",owner);
             table(zip,"application_execution_tasks","select * from application_execution_tasks where draft_id in (select id from application_drafts where user_id=?)",owner);

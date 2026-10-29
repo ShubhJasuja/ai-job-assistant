@@ -4,13 +4,24 @@ This extension fills supported applications in the browser tab you can actually 
 
 ## Install once in Chrome or Edge
 
-1. In Pathwise, open a job → Prepare application → save and review your details/documents.
+1. In Pathwise, open Profile and confirm your application details and default resume.
 2. Download the browser extension from the Browser autofill panel and extract the ZIP into a permanent folder. Alternatively use this repository's `extension` folder directly.
 3. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, choose **Load unpacked**, and select the folder containing `manifest.json`. Pin **Pathwise Autofill** to the toolbar. Reload the extension there after source updates.
 
 The in-app browser does not install third-party browser extensions. Open the employer application in Chrome or Edge where you installed Pathwise Autofill. Managed browsers may restrict unpacked extensions. This source distribution is not a published store listing.
 
-## Fill an application
+## Connect and fill an application
+
+1. Open the employer application in Chrome/Edge and click the pinned Pathwise extension.
+2. Choose **Connect Pathwise**, using your Pathwise website address. In the opened Pathwise tab, sign in if needed, review the displayed account/default resume and authorize the session once.
+3. Keep that tab and the extension review window open. Choose **Get details for this application**. Pathwise supplies the confirmed details and actual saved PDF; the extension inspects the form without changing it.
+4. Review the proposed fields, provide unknown answers yourself, then authorize **Fill selected fields**. Check the employer page and submit it yourself when ready.
+
+The connection lasts at most 30 minutes and ends when either page closes, the account changes, or you disconnect. Each form needs separate fill approval. Changing confirmed details/default content requires fresh review. No normal package download/import or application-preparation wizard is required. Settings → Browser autofill shows owner-scoped browser-reported activity; that is not an employer submission receipt.
+
+Connections use a one-use random link and Chrome's external messaging port. Account credentials remain in the signed-in website, never in the extension or employer page. Only the configured Pathwise origin can connect. Local builds allow loopback addresses; set `PATHWISE_PUBLIC_ORIGIN=https://your-domain.example` when packaging a public build. This replaces those local matches with the exact public origin. The manifest public key stabilizes the unpacked extension ID; it is not a published store signature. Store distribution still requires the owner's publisher setup.
+
+## Optional saved-preparation file fallback
 
 1. Review candidate details, screening answers and the exact saved resume in Pathwise. Optional details include explicit given/family names and phone country; these are never inferred from your full name or the job's location.
 2. Authorize **Download browser autofill package**. The private JSON includes your exact selected attachment, destination and values, expires after 30 minutes and contains no login token.
@@ -28,7 +39,7 @@ The first adapters target hosted `job-boards.greenhouse.io`, `boards.greenhouse.
 
 The URL must match the exported destination, including job identity and meaningful query parameters. Only known attribution parameters and fragment navigation are ignored. Changed forms or revised details require a fresh inspection. A fill authorization is consumed once and never authorizes submission. Candidate names, country, experience, gender, salary, sponsorship and legal answers are not guessed.
 
-The shipping manifest uses only `activeTab` and `scripting`: no persistent host access, browsing history, cookies, storage permission, remote scripts, analytics, backend credentials or external network client. Chrome grants active-tab access when you invoke the toolbar action ([Chrome documentation](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)). All extension scripts are packaged locally; form inspection/filling runs in an isolated extension world.
+The shipping manifest uses only `activeTab` and `scripting`: no persistent host access, browsing history, cookies, storage permission, remote scripts, analytics, backend credentials or external network client. An explicit `externally_connectable` website allowlist enables the reviewed session port; it does not grant employer host access. Chrome grants active-tab access when you invoke the toolbar action ([Chrome documentation](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab)). All extension scripts are packaged locally; form inspection/filling runs in an isolated extension world.
 
 ## Development verification
 

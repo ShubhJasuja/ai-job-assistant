@@ -1,6 +1,7 @@
 export async function validatePackage(value) {
   const text = item => typeof item === 'string' && item.length <= 5000;
-  if (!value || value.schemaVersion !== 1 || !text(value.destination) || !text(value.employer) || !text(value.jobTitle) || !/^[a-f0-9]{64}$/.test(value.payloadHash)) throw Error('Choose a Pathwise application package exported from your saved review.');
+  if (!value || ![1,2].includes(value.schemaVersion) || !text(value.destination) || !text(value.employer) || !text(value.jobTitle) || !/^[a-f0-9]{64}$/.test(value.payloadHash)) throw Error('Choose reviewed application details from Pathwise.');
+  if(value.schemaVersion===2&&(!/^[a-f0-9-]{36}$/.test(value.exportId)||[value.profileRevision,value.resumeId,value.resumeRevision].some(number=>!Number.isSafeInteger(number)||number<0)))throw Error('The connected resume snapshot is invalid.');
   const url = new URL(value.destination);
   if (url.protocol !== 'https:' || url.username || url.password || url.port && url.port !== '443') throw Error('The reviewed destination must use public HTTPS.');
   const expires = Date.parse(value.expiresAt);
@@ -18,7 +19,7 @@ export async function validatePackage(value) {
   if (!bytes.length || bytes.length > 8000000 || digest !== resume.sha256) throw Error('The saved attachment integrity check failed.');
   if (value.coverLetter != null && (typeof value.coverLetter !== 'string' || value.coverLetter.length > 50000)) throw Error('The cover letter exceeds the supported 50,000-character limit.');
   const detailKeys = ['given_name','family_name','phone_country','location','linkedin','github','portfolio','education','experience','skills'];
-  return {schemaVersion:1,draftId:value.draftId,revision:value.revision,payloadHash:value.payloadHash,destination:value.destination,employer:value.employer,jobTitle:value.jobTitle,expiresAt:value.expiresAt,
+  return {schemaVersion:value.schemaVersion,...(value.schemaVersion===2?{exportId:value.exportId,profileRevision:value.profileRevision,resumeId:value.resumeId,resumeRevision:value.resumeRevision}:{draftId:value.draftId,revision:value.revision}),payloadHash:value.payloadHash,destination:value.destination,employer:value.employer,jobTitle:value.jobTitle,expiresAt:value.expiresAt,
     candidate:{name:candidate.name,email:candidate.email,phone:candidate.phone,details:Object.fromEntries(Object.entries(candidate.details).filter(([key])=>detailKeys.includes(key)))},
     resume:{name:resume.name,contentType:resume.contentType,base64:resume.base64,sha256:resume.sha256},coverLetter:value.coverLetter??null,answers:{...value.answers}};
 }

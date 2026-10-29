@@ -25,6 +25,7 @@ test('reviewed employer handoff preserves exact materials and never claims submi
     await page.getByLabel('Resume attachment',{exact:true}).selectOption(`r:${resume.id}`);
     await page.getByRole('button',{name:'Save and review application →'}).click();
     await expect(page.getByRole('heading',{name:'Review the exact application'})).toBeVisible();await expect(page.locator('.preparation-document').first()).toHaveText(original);
+    await page.getByText('Export a saved preparation · optional fallback',{exact:true}).click();
     const packageButton=page.getByRole('button',{name:'Download browser autofill package'});await expect(packageButton).toBeDisabled();
     await page.getByLabel('I reviewed these details and authorize exporting this application for browser autofill.').check();
     const packageDownload=page.waitForEvent('download');await packageButton.click();const exportedDownload=await packageDownload;expect(exportedDownload.suggestedFilename()).toBe('pathwise-application.json');

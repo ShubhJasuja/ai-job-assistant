@@ -5,6 +5,7 @@ import {AccountSecurity} from './AccountAccess';
 import AccountDataControls from './AccountDataControls';
 import ApplicationTracker from './ApplicationTracker';
 import ApplicationProfile from './ApplicationProfile';
+import BrowserAssistance from './BrowserAssistance';
 import {
   useCallback,
   useEffect,
@@ -936,6 +937,7 @@ Close with a brief thank-you."
                 </button>
                 <hr />
                 <AccountSecurity/>
+                <BrowserAssistance/>
                 <AccountDataControls/>
                 <hr/>
                 <h3>Session</h3>

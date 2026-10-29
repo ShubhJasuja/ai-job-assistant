@@ -26,6 +26,9 @@ services:
   redis:
     mem_limit: 128m
   frontend:
+    build:
+      args:
+        PATHWISE_PUBLIC_ORIGIN: https://${APP_DOMAIN:?Set the public DNS hostname}
     mem_limit: 128m
 volumes:
   edge_data:

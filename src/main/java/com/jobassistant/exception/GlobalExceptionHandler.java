@@ -65,7 +65,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleStatusException(
             org.springframework.web.server.ResponseStatusException ex, HttpServletRequest request) {
-        return buildErrorResponse(ex, HttpStatus.valueOf(ex.getStatusCode().value()), request);
+        return buildErrorResponse(new IllegalArgumentException(ex.getReason()==null?"This request could not be completed.":ex.getReason()), HttpStatus.valueOf(ex.getStatusCode().value()), request);
     }
 
     private ResponseEntity<ErrorResponse> buildErrorResponse(Exception ex, HttpStatus status, HttpServletRequest request) {

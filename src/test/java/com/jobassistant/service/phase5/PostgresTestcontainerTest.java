@@ -71,8 +71,10 @@ public class PostgresTestcontainerTest {
         db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",owner.getId(),"Private application identity",email,"{}","[]",original.getId());
         db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",other.getId(),"Other application identity","other-"+email,"{}","[]",untouched.getId());
         for(var candidate:java.util.List.of(owner,other)){db.update("INSERT INTO notification_preferences(user_id,frequency,reminders,time_zone,next_run_at,next_search_at) VALUES(?,'OFF',false,'UTC',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",candidate.getId());db.update("INSERT INTO notification_deliveries(id,user_id,event_key,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)",java.util.UUID.randomUUID().toString(),candidate.getId(),"privacy-fixture");}
+        for(var candidate:java.util.List.of(owner,other))db.update("INSERT INTO browser_autofill_exports(id,user_id,resume_id,profile_revision,resume_revision,payload_hash,destination_hash,destination_host,destination_path,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",java.util.UUID.randomUUID().toString(),candidate.getId(),candidate==owner?original.getId():untouched.getId(),0,0,"a".repeat(64),"b".repeat(64),"job-boards.greenhouse.io","/owned/jobs/123");
         var bytes=new java.io.ByteArrayOutputStream();accountData.export(owner.getId(),bytes);
         org.assertj.core.api.Assertions.assertThat(bytes.size()).isPositive();long sharedJobs=jobs.count();
+        try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))){String audit=null;for(java.util.zip.ZipEntry entry;(entry=zip.getNextEntry())!=null;)if(entry.getName().equals("browser_autofill_exports.ndjson"))audit=new String(zip.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);org.assertj.core.api.Assertions.assertThat(audit).contains("\"user_id\":"+owner.getId()).doesNotContain("\"user_id\":"+other.getId());}
         accountData.delete(owner.getId(),"Fixture-Privacy-Password1","DELETE MY ACCOUNT");
         org.assertj.core.api.Assertions.assertThat(users.existsById(owner.getId())).isFalse();
         org.assertj.core.api.Assertions.assertThat(privateResumes.existsById(untouched.getId())).isTrue();
@@ -82,6 +84,8 @@ public class PostgresTestcontainerTest {
         org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM application_identities WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM notification_deliveries WHERE user_id=?",Integer.class,owner.getId())).isZero();
         org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM notification_preferences WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM browser_autofill_exports WHERE user_id=?",Integer.class,owner.getId())).isZero();
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM browser_autofill_exports WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
     }
 
     private com.jobassistant.entity.Job queued(String country){

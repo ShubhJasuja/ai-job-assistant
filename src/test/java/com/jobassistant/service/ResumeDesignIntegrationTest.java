@@ -15,6 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
 class ResumeDesignIntegrationTest {
     @Autowired MockMvc mvc;@Autowired ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+    @org.springframework.boot.test.mock.mockito.SpyBean ResumeDocumentRenderer renderer;
     private String owner,other;
     @BeforeEach void accounts()throws Exception{owner=register();other=register();}
     private String register()throws Exception{
@@ -54,5 +56,18 @@ class ResumeDesignIntegrationTest {
     @Test void invalidStructuresAndAnonymousExportAreRejected()throws Exception{
         mvc.perform(post("/api/v1/resumes").header("Authorization","Bearer "+owner).contentType("application/json").content(json.writeValueAsString(request("",0)))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/resumes/1/document/pdf").param("revision","0")).andExpect(status().isUnauthorized());
+    }
+    @Test void changingAnOriginalDuringRenderingRejectsItsStaleExport()throws Exception{
+        var resume=create();long id=resume.get("id").asLong();
+        org.mockito.Mockito.doAnswer(call->{db.update("update resumes set revision=revision+1 where id=?",id);return call.callRealMethod();}).when(renderer).pdf(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        mvc.perform(get("/api/v1/resumes/"+id+"/document/pdf").param("revision",resume.get("revision").asText()).header("Authorization","Bearer "+owner)).andExpect(status().isConflict());
+    }
+    @Test void revokingReviewDuringRenderingRejectsTheVersionExport()throws Exception{
+        var resume=create();String text=resume.get("content").asText();
+        var version=json.readTree(mvc.perform(post("/api/v1/workspace/items").header("Authorization","Bearer "+owner).contentType("application/json").content(json.writeValueAsBytes(Map.of("kind","RESUME_VERSION","title","Reviewed version","resumeId",resume.get("id").asLong(),"content",text,"expectedOriginalContent",text)))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        long id=version.get("id").asLong();
+        version=json.readTree(mvc.perform(post("/api/v1/workspace/items/"+id+"/approve").header("Authorization","Bearer "+owner).contentType("application/json").content(json.writeValueAsBytes(Map.of("content",text,"revision",version.get("revision").asLong())))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        org.mockito.Mockito.doAnswer(call->{db.update("update workspace_items set reviewed=false,revision=revision+1 where id=?",id);return call.callRealMethod();}).when(renderer).pdf(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+        mvc.perform(get("/api/v1/resume-studio/versions/"+id+"/pdf").param("revision",version.get("revision").asText()).header("Authorization","Bearer "+owner)).andExpect(status().isConflict());
     }
 }

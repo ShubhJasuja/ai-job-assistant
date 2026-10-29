@@ -19,6 +19,7 @@ public class ResumeService {
     private final CurrentUserService currentUserService;
     private final UserRepository userRepository;
     @org.springframework.beans.factory.annotation.Autowired private ResumeDeletionGuard deletionGuard;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     public ResumeService(ResumeRepository resumeRepo, CurrentUserService currentUserService,
                          UserRepository userRepository) {
@@ -59,6 +60,8 @@ public class ResumeService {
         Long userId = currentUserService.getCurrentUserId();
         Resume r = resumeRepo.findById(id)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found"));
+        // An export reads twice in one web request; OpenEntityManagerInView can retain the first snapshot.
+        if(entityManager!=null)try{entityManager.refresh(r);}catch(jakarta.persistence.EntityNotFoundException deleted){throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found");}
         if (r.getUser() == null || !r.getUser().getId().equals(userId)) {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Resume not found");
         }

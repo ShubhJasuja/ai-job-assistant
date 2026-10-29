@@ -15,6 +15,8 @@ COPY scripts/package-pdf-assets.mjs /app/scripts/package-pdf-assets.mjs
 COPY extension/ /app/extension/
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ARG PATHWISE_PUBLIC_ORIGIN=""
+ENV PATHWISE_PUBLIC_ORIGIN=$PATHWISE_PUBLIC_ORIGIN
 RUN npm run build
 
 # ---------- runtime stage ----------

@@ -14,10 +14,12 @@ import java.util.*;
 public class ResumeExportController {
     private final WorkspaceItemRepository items;private final CurrentUserService current;private final ResumePdfService pdf;private final TransactionTemplate transactions;
     @org.springframework.beans.factory.annotation.Autowired private ResumeDocumentRenderer renderer;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     public ResumeExportController(WorkspaceItemRepository items,CurrentUserService current,ResumePdfService pdf,org.springframework.transaction.PlatformTransactionManager manager){this.items=items;this.current=current;this.pdf=pdf;this.transactions=new TransactionTemplate(manager);}
     record Snapshot(String originalSource,String source,String content,String original,Long revision,String design) {}
     private Snapshot read(Long id,Long revision) {
         return transactions.execute(status->{var item=items.findByIdAndUserId(id,current.getCurrentUserId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found"));
+            try{entityManager.refresh(item);}catch(jakarta.persistence.EntityNotFoundException deleted){throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found");}
             if(item.getKind()!=WorkspaceItem.Kind.RESUME_VERSION)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found");
             if(!Objects.equals(revision,item.getRevision()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Version changed. Reopen it before export.");
             if(!item.isReviewed())throw new ResponseStatusException(HttpStatus.CONFLICT,"Review and approve this saved version before export.");
