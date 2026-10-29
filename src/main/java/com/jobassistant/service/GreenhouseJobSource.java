@@ -47,12 +47,16 @@ public class GreenhouseJobSource implements JobSource {
 
     @Override
     public JobSourceFetchResult fetchResult() {
-        List<Job> jobs = new ArrayList<>();
+        List<Job> retained=new ArrayList<>();return scan(retained::addAll,retained);
+    }
+    @Override public JobSourceFetchResult fetchIncrementally(java.util.function.Consumer<List<Job>> sink){return scan(sink,List.of());}
+    private JobSourceFetchResult scan(java.util.function.Consumer<List<Job>> sink,List<Job> retained){
         int successfulBoards = 0;
         int failedBoards = 0;
         boolean complete = !properties.getGreenhouseBoards().isEmpty();
         java.util.Set<String> completed=new java.util.HashSet<>();
         for (String configuredBoard : properties.getGreenhouseBoards()) {
+            List<Job> jobs=new ArrayList<>();
             String[] boardConfig = configuredBoard.split("=", 2);
             String boardId = boardConfig[0].trim();
             String company = boardConfig.length == 2 ? boardConfig[1].trim() : boardId;
@@ -95,11 +99,12 @@ public class GreenhouseJobSource implements JobSource {
                 logger.warn("Greenhouse board fetch failed for board {} ({})",
                         boardId, failureType(exception));
             }
+            sink.accept(jobs);
         }
         if (!properties.getGreenhouseBoards().isEmpty() && successfulBoards == 0 && failedBoards > 0) {
             throw new IllegalStateException("No configured Greenhouse board could be fetched");
         }
-        return new JobSourceFetchResult(jobs, complete && failedBoards == 0
+        return new JobSourceFetchResult(retained, complete && failedBoards == 0
                 && successfulBoards == properties.getGreenhouseBoards().size(),
                 !properties.getGreenhouseBoards().isEmpty(),completed);
     }

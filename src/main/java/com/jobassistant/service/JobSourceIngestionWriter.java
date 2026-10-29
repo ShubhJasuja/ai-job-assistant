@@ -20,6 +20,8 @@ public class JobSourceIngestionWriter {
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     private com.jobassistant.repository.JobOriginRepository origins;
     private CompensationTaskStore compensation;
+    private JobIngestionLeaseStore leases;
+    @org.springframework.beans.factory.annotation.Autowired public void configureLeases(JobIngestionLeaseStore leases){this.leases=leases;}
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     public void configureCompensation(CompensationTaskStore compensation){this.compensation=compensation;}
     @org.springframework.beans.factory.annotation.Autowired
@@ -27,6 +29,17 @@ public class JobSourceIngestionWriter {
 
     public JobSourceIngestionWriter(JobRepository repository) {
         this.repository = repository;
+    }
+
+    @Transactional(timeout=30)
+    public JobSourceRefreshSummary persistFenced(JobIngestionLeaseStore.Lease lease,List<Job> jobs){
+        if(jobs.size()>200)throw new IllegalArgumentException("Inventory batches are limited to 200 listings.");
+        leases.fence(lease);var result=persist(lease.source(),jobs);leases.progress(lease,result);return result;
+    }
+    @Transactional(timeout=30)
+    public int reconcileFenced(JobIngestionLeaseStore.Lease lease,java.util.Set<String> partitions,LocalDateTime cutoff,boolean all){
+        leases.fence(lease);if(all)return deactivateNotSeenSince(lease.source(),cutoff);
+        int closed=0;for(String partition:partitions)closed+=deactivatePartitionNotSeenSince(lease.source(),partition,cutoff);return closed;
     }
 
     @Transactional
@@ -40,7 +53,9 @@ public class JobSourceIngestionWriter {
         for (Job job : fetched) {
             if (job == null || job.getTitle() == null || job.getTitle().isBlank()
                     || job.getCompany() == null || job.getCompany().isBlank()
-                    || job.getSourceJobId() == null || job.getSourceJobId().isBlank()) {
+                    || job.getSourceJobId() == null || job.getSourceJobId().isBlank()
+                    ||job.getTitle().length()>512||job.getCompany().length()>255||job.getSourceJobId().length()>255
+                    ||tooLong(job.getLocation(),4000)||tooLong(job.getApplicationUrl(),1024)||tooLong(job.getEmploymentType(),50)||tooLong(job.getSalaryDisplay(),1000)) {
                 logger.warn("Skipping incomplete job from source {}", sourceName);
                 skipped++;
                 continue;
@@ -52,6 +67,7 @@ public class JobSourceIngestionWriter {
                 continue;
             }
             String source = sourceName;
+            if(job.getLocation()==null||job.getLocation().isBlank())job.setLocation("Location unspecified");
             JobText.normalizeMetadata(job);
             job.setSource(source);
             job.setLastSeenAt(observedAt);
@@ -156,4 +172,5 @@ public class JobSourceIngestionWriter {
             ||!java.util.Objects.equals(a.getSalaryDisplay(),b.getSalaryDisplay())||!java.util.Objects.equals(a.getExperienceLevel(),b.getExperienceLevel())||!java.util.Objects.equals(a.getCountryCode(),b.getCountryCode())||a.isDescriptionSnippet()!=b.isDescriptionSnippet()
             ||!Boolean.TRUE.equals(a.getIsActive())||!a.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet()).equals(b.getJobSkills().stream().map(JobSkill::getSkill_name).collect(java.util.stream.Collectors.toSet()));
     }
+    private static boolean tooLong(String value,int maximum){return value!=null&&value.length()>maximum;}
 }

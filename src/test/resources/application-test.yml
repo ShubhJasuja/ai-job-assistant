@@ -31,6 +31,7 @@ job-sources:
   rss-feeds: []
   ashby-boards: []
   schedule-enabled: false
+  queue-initial-delay-ms: 2147483647
   initial-delay-ms: 2147483647
   refresh-interval-ms: 2147483647
 ai:

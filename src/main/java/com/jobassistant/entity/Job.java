@@ -33,19 +33,19 @@ public class Job {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false,length=512)
     private String title;
 
     @Column(nullable = false)
     private String company;
 
-    @Column(nullable = false)
+    @Column(nullable = false,length=4000)
     private String location;
 
     @Enumerated(EnumType.STRING)
     private RemoteStatus remoteStatus;
 
-    private String employmentType; // FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT
+    @Column(length=50) private String employmentType; // FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT
     @Column(length=2) private String countryCode;
     @Builder.Default @Column(nullable=false) private boolean descriptionSnippet=false;
     @Column(name="canonical_posting_key",length=600) private String canonicalPostingKey;
@@ -62,11 +62,11 @@ public class Job {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "application_url")
+    @Column(name = "application_url",length=1024)
     private String applicationUrl;
 
     /** Source identifier, e.g. "mock", "rss_hackernews". Part of the dedup key. */
-    @Column(name = "source", nullable = false)
+    @Column(name = "source", nullable = false,length=100)
     private String source;
 
     /** The job's own ID within its source. Part of the dedup key. */

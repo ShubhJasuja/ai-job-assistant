@@ -1011,7 +1011,7 @@ export default function App() {
             )}
           </section>
 
-          <SourceStatus />
+          <SourceStatus admin={isAdmin} />
           <details className="external-fallbacks"><summary>Other places to search</summary><p>These sites are external fallbacks. Their listings are not ingested into Pathwise.</p><a href="https://www.linkedin.com/jobs/" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a><a href="https://internshala.com/" target="_blank" rel="noopener noreferrer">Internshala ↗</a></details>
           <footer className="page-footer"><span>Employer-sourced listings. You decide the next step.</span><span>Pathwise</span></footer>
           </>}

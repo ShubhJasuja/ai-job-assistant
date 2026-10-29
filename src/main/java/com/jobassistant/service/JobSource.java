@@ -16,4 +16,8 @@ public interface JobSource {
     default JobSourceFetchResult fetchResult() {
         return new JobSourceFetchResult(fetch(), true);
     }
+    /** Publish each available board/page without waiting for the remaining inventory. */
+    default JobSourceFetchResult fetchIncrementally(java.util.function.Consumer<List<Job>> sink){
+        var result=fetchResult();sink.accept(result.jobs());return result;
+    }
 }

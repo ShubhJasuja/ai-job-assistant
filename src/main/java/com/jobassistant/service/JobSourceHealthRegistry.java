@@ -30,15 +30,18 @@ public class JobSourceHealthRegistry {
     public void register(String source) {
         sources.putIfAbsent(source, new SourceStatus("UNKNOWN", 0, null, null, null));
     }
-    public void recordDisabled(String source){sources.compute(source,(name,previous)->new SourceStatus("DISABLED",0,Instant.now(),previous==null?null:previous.lastSuccessAt(),null));persist(source);}
+    private void refresh(String source){if(repository!=null)repository.findById(source).ifPresent(s->sources.put(source,new SourceStatus(s.getStatus(),s.getConsecutiveFailures(),s.getLastAttemptAt(),s.getLastSuccessAt(),s.getFailureType())));}
+    public void recordDisabled(String source){refresh(source);sources.compute(source,(name,previous)->new SourceStatus("DISABLED",0,Instant.now(),previous==null?null:previous.lastSuccessAt(),null));persist(source);}
 
     public void recordSuccess(String source) {
+        refresh(source);
         sources.compute(source, (name, previous) ->
                 new SourceStatus("UP", 0, Instant.now(), Instant.now(), null));
         persist(source);
     }
 
     public void recordFailure(String source, String failureType) {
+        refresh(source);
         sources.compute(source, (name, previous) -> new SourceStatus(
                 "DOWN",
                 previous == null ? 1 : previous.consecutiveFailures() + 1,
@@ -49,6 +52,7 @@ public class JobSourceHealthRegistry {
     }
 
     public void recordIncomplete(String source) {
+        refresh(source);
         sources.compute(source, (name, previous) -> new SourceStatus(
                 "DEGRADED",
                 previous == null ? 1 : previous.consecutiveFailures() + 1,
@@ -59,7 +63,9 @@ public class JobSourceHealthRegistry {
     }
 
     public Map<String, SourceStatus> snapshot() {
-        return Map.copyOf(sources);
+        var latest=new java.util.HashMap<>(sources);
+        if(repository!=null)repository.findAll().forEach(s->latest.put(s.getSource(),new SourceStatus(s.getStatus(),s.getConsecutiveFailures(),s.getLastAttemptAt(),s.getLastSuccessAt(),s.getFailureType())));
+        return Map.copyOf(latest);
     }
 
     public record SourceStatus(

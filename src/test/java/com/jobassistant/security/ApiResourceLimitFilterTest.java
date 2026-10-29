@@ -18,7 +18,8 @@ class ApiResourceLimitFilterTest {
         var filter=new ApiResourceLimitFilter(store);
         filter.doFilter(new MockHttpServletRequest("POST","/api/v1/resumes/extract"),new MockHttpServletResponse(),new MockFilterChain());
         filter.doFilter(new MockHttpServletRequest("GET","/api/v1/account/export"),new MockHttpServletResponse(),new MockFilterChain());
-        org.mockito.Mockito.verify(store,org.mockito.Mockito.times(2)).admit(org.mockito.ArgumentMatchers.startsWith("expensive:"),org.mockito.ArgumentMatchers.eq(6));
+        filter.doFilter(new MockHttpServletRequest("POST","/api/v1/job-sources/refresh/start"),new MockHttpServletResponse(),new MockFilterChain());
+        org.mockito.Mockito.verify(store,org.mockito.Mockito.times(3)).admit(org.mockito.ArgumentMatchers.startsWith("expensive:"),org.mockito.ArgumentMatchers.eq(6));
     }
     @Test void unavailableSharedStoreBlocksMutationsButAllowsBoundedReadsAndRevocation()throws Exception{
         var store=org.mockito.Mockito.mock(DistributedRequestLimiter.class);

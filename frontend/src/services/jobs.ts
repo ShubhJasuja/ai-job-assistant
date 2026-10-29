@@ -66,8 +66,19 @@ export const jobsAPI = {
   }) => api.post<Job>('/jobs', job).then((r) => r.data),
   updateState: (id: number, state: JobUserState) =>
     api.put<Job>(`/discovery/${id}/state`, { state }).then((r) => r.data),
-  refreshSources: () =>
-    api.post<JobRefreshSummary>('/job-sources/refresh', undefined, { timeout: 600000 }).then((r) => r.data),
+  refreshSources: async () => {
+    type Refresh={requestId:string;state:string;summary:JobRefreshSummary|null};
+    let request=(await api.post<Refresh>('/job-sources/refresh/start')).data;
+    for(let attempt=0;attempt<400;attempt++){
+      if(request.state==='SUCCEEDED'&&request.summary)return request.summary;
+      if(request.state==='FAILED')throw new Error('The catalog refresh stopped. Saved batches remain available; retry the refresh.');
+      await new Promise(resolve=>window.setTimeout(resolve,1500));
+      const next=(await api.get<Refresh>('/job-sources/refresh/status')).data;
+      if(next.requestId!==request.requestId)throw new Error('A newer catalog refresh is running. Reopen source health for its result.');
+      request=next;
+    }
+    throw new Error('Collection continues in the background. You can keep using Pathwise and return to source health later.');
+  },
   authenticate: (email: string, password: string, register: boolean, profile?: {name: string; preferredRole: string; location: string}) =>
     withSessionLock(()=>api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password, ...(register ? profile : {}) }).then((r) => {setAccessToken(r.data.accessToken,true);return r.data;})),
 };

@@ -24,13 +24,20 @@ public class LeverJobSource implements JobSource {
     private static final Pattern SITE_ID = Pattern.compile("[A-Za-z0-9_-]{1,100}");
     private final JobSourceProperties properties;
     private final JobSkillNormalizer skills;
-    private final RestClient client = JobSourceHttpClient.create();
+    private final RestClient client;
     private final ObjectMapper mapper;
+    private final JobSourceHealthRegistry health;
 
     public LeverJobSource(JobSourceProperties properties, JobSkillNormalizer skills, ObjectMapper mapper) {
+        this(properties,skills,mapper,new JobSourceHealthRegistry(),JobSourceHttpClient.create());
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public LeverJobSource(JobSourceProperties properties,JobSkillNormalizer skills,ObjectMapper mapper,JobSourceHealthRegistry health){this(properties,skills,mapper,health,JobSourceHttpClient.create());}
+    LeverJobSource(JobSourceProperties properties,JobSkillNormalizer skills,ObjectMapper mapper,JobSourceHealthRegistry health,RestClient client){
         this.properties = properties;
         this.skills = skills;
         this.mapper = mapper;
+        this.health=health;this.client=client;
     }
 
     @Override
@@ -43,11 +50,16 @@ public class LeverJobSource implements JobSource {
 
     @Override
     public JobSourceFetchResult fetchResult() {
-        List<Job> jobs = new ArrayList<>();
+        List<Job> retained=new ArrayList<>();return scan(retained::addAll,retained);
+    }
+    @Override public JobSourceFetchResult fetchIncrementally(java.util.function.Consumer<List<Job>> sink){return scan(sink,List.of());}
+    private JobSourceFetchResult scan(java.util.function.Consumer<List<Job>> sink,List<Job> retained){
+        java.util.Set<String> completed=new java.util.HashSet<>();
         int successfulSites = 0;
         int failedSites = 0;
         boolean complete = !properties.getLeverSites().isEmpty();
         for (String configuredSite : properties.getLeverSites()) {
+            List<Job> jobs=new ArrayList<>();boolean siteComplete=true;
             String[] siteConfig = configuredSite.split("=", 2);
             String siteId = siteConfig[0].trim();
             String company = siteConfig.length == 2 ? siteConfig[1].trim() : siteId;
@@ -72,6 +84,7 @@ public class LeverJobSource implements JobSource {
                     String body = JobSourceHttpClient.get(client, uri);
                     JsonNode postings = mapper.readTree(body);
                     if (postings == null || !postings.isArray()) {
+                        siteComplete=false;
                         complete = false;
                         logger.warn("Lever returned an invalid postings page for site {}", siteId);
                         break;
@@ -81,8 +94,9 @@ public class LeverJobSource implements JobSource {
                         try {
                             Job job = toJob(postings.get(index), siteId, company);
                             if (job != null) jobs.add(job);
-                            else complete = false;
+                            else {complete = false;siteComplete=false;}
                         } catch (RuntimeException exception) {
+                            siteComplete=false;
                             complete = false;
                             logger.warn("Skipping malformed Lever listing for site {} at index {} ({})",
                                     siteId, skip + index, exception.getClass().getSimpleName());
@@ -92,10 +106,12 @@ public class LeverJobSource implements JobSource {
                     if (postings.size() < PAGE_SIZE) break;
                 }
                 if (skip >= PAGE_SIZE * MAX_PAGES) {
+                    siteComplete=false;
                     complete = false;
                     logger.warn("Lever pagination limit reached for site {}; remaining listings were not fetched", siteId);
                 }
             } catch (Exception exception) {
+                siteComplete=false;
                 failedSites++;
                 failureCounted = true;
                 complete = false;
@@ -107,13 +123,17 @@ public class LeverJobSource implements JobSource {
                 failedSites++;
                 complete = false;
             }
+            if(successfulSite&&siteComplete){completed.add(siteId);health.recordSuccess("lever:"+siteId);}
+            else if(successfulSite)health.recordIncomplete("lever:"+siteId);
+            else health.recordFailure("lever:"+siteId,"InventoryUnavailable");
+            sink.accept(jobs);
         }
         if (!properties.getLeverSites().isEmpty() && successfulSites == 0 && failedSites > 0) {
             throw new IllegalStateException("No configured Lever site could be fetched");
         }
-        return new JobSourceFetchResult(jobs, complete && failedSites == 0
+        return new JobSourceFetchResult(retained, complete && failedSites == 0
                 && successfulSites == properties.getLeverSites().size(),
-                !properties.getLeverSites().isEmpty());
+                !properties.getLeverSites().isEmpty(),completed);
     }
 
     Job toJob(JsonNode posting, String siteId, String company) {

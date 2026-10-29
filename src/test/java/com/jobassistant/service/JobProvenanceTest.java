@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @DataJpaTest @ActiveProfiles("test") @Import(JobSourceIngestionWriter.class)
 class JobProvenanceTest {
+    @org.springframework.boot.test.mock.mockito.MockBean JobIngestionLeaseStore leases;
     @Autowired JobSourceIngestionWriter writer;@Autowired JobRepository jobs;@Autowired JobOriginRepository origins;
     final String url="https://jobs.ashbyhq.com/employer/00000000-0000-0000-0000-000000000001/application";
     Job posting(String source,String id,String destination,String description){return Job.builder().source(source).sourceJobId(id).title("Finance analyst").company("Example").location("Hyderabad, India").description(description).applicationUrl(destination).build();}

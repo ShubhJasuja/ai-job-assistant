@@ -21,8 +21,13 @@ public class AshbyJobSource implements JobSource {
     public String getSourceName(){return "ashby";}
     public List<Job> fetch(){return fetchResult().jobs();}
     public JobSourceFetchResult fetchResult(){
-        List<Job> jobs=new ArrayList<>();Set<String> completed=new HashSet<>();
+        List<Job> retained=new ArrayList<>();return scan(retained::addAll,retained);
+    }
+    public JobSourceFetchResult fetchIncrementally(java.util.function.Consumer<List<Job>> sink){return scan(sink,List.of());}
+    private JobSourceFetchResult scan(java.util.function.Consumer<List<Job>> sink,List<Job> retained){
+        Set<String> completed=new HashSet<>();
         for(String config:properties.getAshbyBoards()){
+            List<Job> jobs=new ArrayList<>();
             String[] parts=config.split("=",2);String board=parts[0].trim();String company=parts.length==2?parts[1].trim():board;
             if(!board.matches("[A-Za-z0-9_-]{1,100}")||company.isBlank())continue;
             try{
@@ -44,8 +49,9 @@ public class AshbyJobSource implements JobSource {
                 }
                 if(valid){completed.add(board);health.recordSuccess("ashby:"+board);}else health.recordIncomplete("ashby:"+board);
             }catch(Exception e){health.recordFailure("ashby:"+board,e instanceof org.springframework.web.client.RestClientResponseException r?"HTTP "+r.getStatusCode().value():e.getClass().getSimpleName());}
+            sink.accept(jobs);
         }
-        return new JobSourceFetchResult(jobs,!properties.getAshbyBoards().isEmpty()&&completed.size()==properties.getAshbyBoards().size(),!properties.getAshbyBoards().isEmpty(),completed);
+        return new JobSourceFetchResult(retained,!properties.getAshbyBoards().isEmpty()&&completed.size()==properties.getAshbyBoards().size(),!properties.getAshbyBoards().isEmpty(),completed);
     }
     private String employment(String value){return switch(value.toLowerCase(Locale.ROOT)){case "fulltime"->"FULL_TIME";case "parttime"->"PART_TIME";case "intern"->"INTERNSHIP";case "contract"->"CONTRACT";default->null;};}
     private String salary(JsonNode listing){String value=listing.path("compensation").path("compensationTierSummary").asText("");return value.isBlank()?null:value.substring(0,Math.min(1000,value.length()));}

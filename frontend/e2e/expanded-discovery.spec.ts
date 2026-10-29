@@ -11,10 +11,10 @@ test('expanded authorized India feeds, source status and server-side sorting wor
   for(const source of ['greenhouse','lever','ashby'])expect(status.sources[source].status).toBe('UP');
   await page.goto('/#Discover%20jobs');
   await expect(page.locator('.job-card').first()).toBeVisible();
-  await page.locator('.source-status summary').click();
-  await expect(page.locator('.source-grid')).toContainText('Last successful sync:');
-  if(!status.configuration.jooble.enabled){await expect(page.locator('.source-grid')).toContainText(status.configuration.jooble.reason);expect(status.configuration.jooble.requestsUsed).toBe(0);}
-  await page.locator('.source-status summary').click();
+  await page.locator('.source-status > summary').click();
+  await expect(page.locator('.source-status > .source-grid')).toContainText('Last successful sync:');
+  if(!status.configuration.jooble.enabled){await expect(page.locator('.source-status > .source-grid')).toContainText(status.configuration.jooble.reason);expect(status.configuration.jooble.requestsUsed).toBe(0);}
+  await page.locator('.source-status > summary').click();
   const filters=page.getByRole('button',{name:/filters · Company/});if(await filters.getAttribute('aria-expanded')==='false')await filters.click();
   const ashbyRequest=page.waitForResponse(r=>r.url().includes('/jobs/search?')&&r.url().includes('source=ashby')&&r.status()===200);
   await page.getByLabel('Job source',{exact:true}).selectOption('ashby');await ashbyRequest;
@@ -31,8 +31,8 @@ test('expanded authorized India feeds, source status and server-side sorting wor
   expect(await page.getByLabel('Sort results').evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await page.screenshot({path:'../target/expanded-discovery-mobile.png',fullPage:false});
   await page.route('**/api/v1/public/job-sources',route=>route.fulfill({json:{...status,sources:{...status.sources,greenhouse:{...status.sources.greenhouse,status:'DOWN',lastFailureType:'HTTP 429',consecutiveFailures:1}}}}));
-  await page.reload();await page.locator('.source-status summary').click();
-  await expect(page.locator('.source-grid')).toContainText('Last failure: HTTP 429');
-  await expect(page.locator('.source-status summary')).toContainText('checks need attention');
+  await page.reload();await page.locator('.source-status > summary').click();
+  await expect(page.locator('.source-status > .source-grid')).toContainText('Last failure: HTTP 429');
+  await expect(page.locator('.source-status > summary')).toContainText('checks need attention');
   expect(errors).toEqual([]);
 });

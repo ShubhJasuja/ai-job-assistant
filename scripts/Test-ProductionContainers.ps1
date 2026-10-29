@@ -78,6 +78,12 @@ try {
     $env:TLS_SMOKE_BASE_URL='https://localhost:18443'
     Push-Location (Join-Path (Split-Path -Parent $PSScriptRoot) 'frontend')
     try{node checks/tls-session.mjs;if($LASTEXITCODE -ne 0){throw 'Owned TLS browser verification failed.'}}finally{Pop-Location;Remove-Item Env:TLS_SMOKE_BASE_URL -ErrorAction SilentlyContinue}
+    $previousExtensionSite=$env:PATHWISE_EXTENSION_SITE
+    try {
+        $env:PATHWISE_EXTENSION_SITE='https://localhost:18443'
+        node --test --test-name-pattern 'connected defaults' (Join-Path $root 'extension/test/autofill.test.mjs')
+        if($LASTEXITCODE -ne 0){throw 'Owned HTTPS connected-extension verification failed.'}
+    } finally {if($null -eq $previousExtensionSite){Remove-Item Env:PATHWISE_EXTENSION_SITE -ErrorAction SilentlyContinue}else{$env:PATHWISE_EXTENSION_SITE=$previousExtensionSite}}
     Write-Output 'Production container smoke passed: fresh migrations, health privacy, same-origin API/cookie rotation/replay revocation, USER denial, ADMIN OpenAPI and actual HTTPS browser cookies. Public DNS/CA deployment remains required.'
 } finally {
     foreach($container in $created){docker rm -f $container | Out-Null}

@@ -1,0 +1,967 @@
+{
+  "description": "Verified public employer boards, not partnerships or a guarantee of current inventory. Null verification fields denote the previously configured registry documented in JOB_SOURCE_REGISTRY.md.",
+  "feeds": [
+    {
+      "provider": "greenhouse",
+      "board": "stripe",
+      "company": "Stripe",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "anthropic",
+      "company": "Anthropic",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "datadog",
+      "company": "Datadog",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "cloudflare",
+      "company": "Cloudflare",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "mongodb",
+      "company": "MongoDB",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "razorpaysoftwareprivatelimited",
+      "company": "Razorpay",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "tide",
+      "company": "Tide",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "groww",
+      "company": "Groww",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "india",
+      "company": "AQR India",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "kraftonindia",
+      "company": "KRAFTON India",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "sigmoid",
+      "company": "Sigmoid",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "tegnaindia",
+      "company": "TEGNA India",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "karat",
+      "company": "Karat",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "karya",
+      "company": "Karya",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "techgrovebybanyansoftware",
+      "company": "TechGrove by Banyan Software",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "guidepoint",
+      "company": "Guidepoint",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "skildai-careers",
+      "company": "Skild AI",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "capco",
+      "company": "Capco",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "alphasenseindia",
+      "company": "AlphaSense India",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "verantos",
+      "company": "Verantos",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "addepar1",
+      "company": "Addepar",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "orioninnovationnaukri",
+      "company": "Orion Innovation",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "blueconic",
+      "company": "BlueConic",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "formaaiinc3",
+      "company": "Forma.ai India Campus",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "clearwater",
+      "company": "Clearwater",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "formaaiinc",
+      "company": "Forma.ai",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "instawork",
+      "company": "Instawork",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "meesho",
+      "company": "Meesho",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "cred",
+      "company": "CRED",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "paytm",
+      "company": "Paytm",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "dnb",
+      "company": "Dun & Bradstreet",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "ion",
+      "company": "ION Group",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "levelai",
+      "company": "Level AI",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "cprime",
+      "company": "Cprime",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "lever",
+      "board": "paytmpayments",
+      "company": "Paytm Payments Services",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "ashby",
+      "board": "notion",
+      "company": "Notion",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "ashby",
+      "board": "sarvam",
+      "company": "Sarvam AI",
+      "verifiedOn": null,
+      "indiaAtVerification": null,
+      "inventoryAtVerification": null
+    },
+    {
+      "provider": "greenhouse",
+      "board": "definitivehcindia",
+      "company": "Definitive Healthcare India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 6,
+      "inventoryAtVerification": 6,
+      "exampleUrl": "https://job-boards.greenhouse.io/definitivehcindia/jobs/6151223004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "quince",
+      "company": "Quince",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 19,
+      "inventoryAtVerification": 151,
+      "exampleUrl": "https://job-boards.greenhouse.io/quince/jobs/5407464008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "enterpret",
+      "company": "Enterpret",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 8,
+      "inventoryAtVerification": 16,
+      "exampleUrl": "https://job-boards.greenhouse.io/enterpret/jobs/7580532003"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "conga",
+      "company": "Conga",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 40,
+      "exampleUrl": "https://job-boards.greenhouse.io/conga/jobs/5068674007"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "jumio",
+      "company": "Jumio",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 7,
+      "inventoryAtVerification": 18,
+      "exampleUrl": "https://job-boards.greenhouse.io/jumio/jobs/4665626005"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "fictiv",
+      "company": "Fictiv",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 32,
+      "inventoryAtVerification": 99,
+      "exampleUrl": "https://job-boards.greenhouse.io/fictiv/jobs/8782308002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "toradex",
+      "company": "Toradex",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 32,
+      "exampleUrl": "https://job-boards.greenhouse.io/toradex/jobs/8035235003"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "scopely",
+      "company": "Scopely",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 12,
+      "inventoryAtVerification": 181,
+      "exampleUrl": "https://job-boards.greenhouse.io/scopely/jobs/5372414008?gh_jid=5372414008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "redwoodsoftware",
+      "company": "Redwood Software",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 15,
+      "inventoryAtVerification": 37,
+      "exampleUrl": "https://job-boards.greenhouse.io/redwoodsoftware/jobs/4362026009"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "purestorage",
+      "company": "Everpure",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 66,
+      "inventoryAtVerification": 363,
+      "exampleUrl": "https://job-boards.greenhouse.io/purestorage/jobs/8305829"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "project44",
+      "company": "project44",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 10,
+      "inventoryAtVerification": 26,
+      "exampleUrl": "https://job-boards.greenhouse.io/project44/jobs/8210119"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "twilio",
+      "company": "Twilio",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 8,
+      "inventoryAtVerification": 130,
+      "exampleUrl": "https://job-boards.greenhouse.io/twilio/jobs/7781659"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "zscaler",
+      "company": "Zscaler",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 72,
+      "inventoryAtVerification": 354,
+      "exampleUrl": "https://job-boards.greenhouse.io/zscaler/jobs/5258577007"
+    },
+    {
+      "provider": "ashby",
+      "board": "Lambda",
+      "company": "Lambda",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 1,
+      "inventoryAtVerification": 94,
+      "exampleUrl": "https://jobs.ashbyhq.com/Lambda/698f2617-e44c-4b3a-a8cd-9b7e38923932"
+    },
+    {
+      "provider": "ashby",
+      "board": "finagra",
+      "company": "FinAgra",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 6,
+      "exampleUrl": "https://jobs.ashbyhq.com/finagra/8d9d084b-c21f-41e7-ae81-47b27494def1"
+    },
+    {
+      "provider": "ashby",
+      "board": "emagine",
+      "company": "emagine",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 2,
+      "inventoryAtVerification": 27,
+      "exampleUrl": "https://jobs.ashbyhq.com/emagine/49580ac6-4489-4b53-ae6b-651af1adc84c"
+    },
+    {
+      "provider": "ashby",
+      "board": "ciroos",
+      "company": "Ciroos",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 7,
+      "exampleUrl": "https://jobs.ashbyhq.com/ciroos/4d77d75a-fca4-485e-90a7-69ee980e6e1a"
+    },
+    {
+      "provider": "ashby",
+      "board": "granica",
+      "company": "Granica",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 1,
+      "inventoryAtVerification": 10,
+      "exampleUrl": "https://jobs.ashbyhq.com/granica/8712e354-0bd6-4706-8d30-45b6ff4bf7d4"
+    },
+    {
+      "provider": "ashby",
+      "board": "tilthq",
+      "company": "Tilt Finance",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 19,
+      "exampleUrl": "https://jobs.ashbyhq.com/tilthq/417091ec-ec3d-48e5-887a-ecd531a92641"
+    },
+    {
+      "provider": "lever",
+      "board": "zeta",
+      "company": "Zeta",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 26,
+      "inventoryAtVerification": 30,
+      "exampleUrl": "https://jobs.lever.co/zeta/42c3b097-4b5c-48b6-83f6-04f09f1cab56"
+    },
+    {
+      "provider": "ashby",
+      "board": "axelera",
+      "company": "Axelera AI",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 1,
+      "inventoryAtVerification": 11,
+      "exampleUrl": "https://jobs.ashbyhq.com/axelera/eab3ca32-1b9e-4425-8162-1eeebd7a260b"
+    },
+    {
+      "provider": "ashby",
+      "board": "deepgram",
+      "company": "Deepgram",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 2,
+      "inventoryAtVerification": 80,
+      "exampleUrl": "https://jobs.ashbyhq.com/deepgram/07f98531-7a03-4481-a7ff-863fb07dfccd"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "coherehealth",
+      "company": "Cohere Health",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 38,
+      "inventoryAtVerification": 71,
+      "exampleUrl": "https://job-boards.greenhouse.io/coherehealth/jobs/7848428003"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "point72",
+      "company": "Point72",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 41,
+      "inventoryAtVerification": 205,
+      "exampleUrl": "https://boards.greenhouse.io/point72/jobs/8893940002?gh_jid=8893940002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "commvault",
+      "company": "Commvault",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 18,
+      "inventoryAtVerification": 63,
+      "exampleUrl": "https://job-boards.greenhouse.io/commvault/jobs/5458373008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "nexla",
+      "company": "Nexla",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 6,
+      "exampleUrl": "https://job-boards.greenhouse.io/nexla/jobs/4746440005"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "bloomreach",
+      "company": "Bloomreach",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 78,
+      "exampleUrl": "https://job-boards.greenhouse.io/bloomreach/jobs/8312156"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "shubhashrayhousingcareers",
+      "company": "Shubhashray Housing India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 10,
+      "inventoryAtVerification": 10,
+      "exampleUrl": "https://job-boards.greenhouse.io/shubhashrayhousingcareers/jobs/4686330005"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "doordashindia",
+      "company": "DoorDash India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 14,
+      "inventoryAtVerification": 14,
+      "exampleUrl": "https://job-boards.greenhouse.io/doordashindia/jobs/8273916"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "insurityindia",
+      "company": "Insurity India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 56,
+      "inventoryAtVerification": 56,
+      "exampleUrl": "https://job-boards.greenhouse.io/insurityindia/jobs/4436123009"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "sagentindia",
+      "company": "Sagent India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 3,
+      "exampleUrl": "https://job-boards.greenhouse.io/sagentindia/jobs/6141851004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "appian",
+      "company": "Appian Corporation",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 16,
+      "inventoryAtVerification": 158,
+      "exampleUrl": "https://job-boards.greenhouse.io/appian/jobs/8223246"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "platformscience",
+      "company": "Platform Science",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 25,
+      "exampleUrl": "https://job-boards.greenhouse.io/platformscience/jobs/7758009003"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "twinhealth",
+      "company": "Twin Health",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 8,
+      "inventoryAtVerification": 42,
+      "exampleUrl": "https://job-boards.greenhouse.io/twinhealth/jobs/6206202004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "wppmedia",
+      "company": "WPP Media",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 54,
+      "inventoryAtVerification": 836,
+      "exampleUrl": "https://job-boards.greenhouse.io/wppmedia/jobs/5264068008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "mxbuildtechnologiesindiaprivatelimited",
+      "company": "MX Build Technologies India Private Limited",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 3,
+      "exampleUrl": "https://job-boards.greenhouse.io/mxbuildtechnologiesindiaprivatelimited/jobs/4463996009"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "mitsogoinc",
+      "company": "Mitsogo Inc",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 23,
+      "inventoryAtVerification": 38,
+      "exampleUrl": "https://job-boards.greenhouse.io/mitsogoinc/jobs/5417535008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "fourkites",
+      "company": "FourKites",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 8,
+      "inventoryAtVerification": 17,
+      "exampleUrl": "https://job-boards.greenhouse.io/fourkites/jobs/8255592"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "mfsgtechnologiesindia",
+      "company": "MFSG Technologies (India) Private Limited",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 5,
+      "exampleUrl": "https://job-boards.greenhouse.io/mfsgtechnologiesindia/jobs/5435180008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "devrev",
+      "company": "DevRev",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 16,
+      "inventoryAtVerification": 42,
+      "exampleUrl": "https://job-boards.greenhouse.io/devrev/jobs/5722397004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "nksecuritiesresearch",
+      "company": "NK Securities Research",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 11,
+      "inventoryAtVerification": 12,
+      "exampleUrl": "https://job-boards.eu.greenhouse.io/nksecuritiesresearch/jobs/4811652101"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "zinnia",
+      "company": "Zinnia",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 12,
+      "inventoryAtVerification": 20,
+      "exampleUrl": "https://job-boards.greenhouse.io/zinnia/jobs/4712402006"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "sureify",
+      "company": "Sureify",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 14,
+      "exampleUrl": "https://job-boards.greenhouse.io/sureify/jobs/5435996008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "pay2dc",
+      "company": "PayPay India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 11,
+      "inventoryAtVerification": 11,
+      "exampleUrl": "https://job-boards.greenhouse.io/pay2dc/jobs/4024283006"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "gravitonresearchcapital",
+      "company": "Graviton Research Capital LLP",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 13,
+      "inventoryAtVerification": 22,
+      "exampleUrl": "https://job-boards.greenhouse.io/gravitonresearchcapital/jobs/8781321002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "Simpplr",
+      "company": "Simpplr",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 7,
+      "exampleUrl": "https://job-boards.greenhouse.io/simpplr/jobs/6220126004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "anaplan",
+      "company": "Anaplan",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 58,
+      "inventoryAtVerification": 155,
+      "exampleUrl": "https://job-boards.greenhouse.io/anaplan/jobs/8388068002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "aidashinc",
+      "company": "AiDASH Inc.",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 10,
+      "inventoryAtVerification": 17,
+      "exampleUrl": "https://job-boards.greenhouse.io/aidashinc/jobs/4392561009"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "sumologic",
+      "company": "Sumo Logic",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 6,
+      "inventoryAtVerification": 11,
+      "exampleUrl": "https://job-boards.greenhouse.io/sumologic/jobs/8098451"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "winhomeinspection",
+      "company": "WIN Home Inspection",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 17,
+      "inventoryAtVerification": 19,
+      "exampleUrl": "https://job-boards.greenhouse.io/winhomeinspection/jobs/4617264006"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "atlasxhm",
+      "company": "Atlas HXM",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 2,
+      "inventoryAtVerification": 30,
+      "exampleUrl": "https://job-boards.greenhouse.io/atlasxhm/jobs/8836419002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "vmlenterprisesolutions",
+      "company": "VML/WPP Enterprise Solutions",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 47,
+      "inventoryAtVerification": 140,
+      "exampleUrl": "https://job-boards.greenhouse.io/vmlenterprisesolutions/jobs/8706567002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "omccorp",
+      "company": "Omnicom",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 13,
+      "inventoryAtVerification": 16,
+      "exampleUrl": "https://job-boards.greenhouse.io/omccorp/jobs/6221056004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "dept",
+      "company": "DEPT®",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 2,
+      "inventoryAtVerification": 162,
+      "exampleUrl": "https://job-boards.greenhouse.io/dept/jobs/5681531"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "wpp",
+      "company": "WPP",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 63,
+      "inventoryAtVerification": 208,
+      "exampleUrl": "https://job-boards.greenhouse.io/wpp/jobs/8819692002"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "greenlandinvestmentmanagement",
+      "company": "Greenland Investment Management",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 7,
+      "inventoryAtVerification": 7,
+      "exampleUrl": "https://job-boards.greenhouse.io/greenlandinvestmentmanagement/jobs/4107039008"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "galaxydigitalservices",
+      "company": "Galaxy",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 14,
+      "inventoryAtVerification": 46,
+      "exampleUrl": "https://job-boards.greenhouse.io/galaxydigitalservices/jobs/6140725004"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "blenheimchalcotindia",
+      "company": "Blenheim Chalcot India",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 6,
+      "inventoryAtVerification": 6,
+      "exampleUrl": "https://job-boards.greenhouse.io/blenheimchalcotindia/jobs/7699027"
+    },
+    {
+      "provider": "greenhouse",
+      "board": "kulficollective",
+      "company": "Kulfi Collective",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 4,
+      "exampleUrl": "https://job-boards.greenhouse.io/kulficollective/jobs/5446185008"
+    },
+    {
+      "provider": "lever",
+      "board": "perforce",
+      "company": "Perforce",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 7,
+      "exampleUrl": "https://jobs.lever.co/perforce/0ae99caa-1a34-4d42-9398-bee04343007b"
+    },
+    {
+      "provider": "lever",
+      "board": "appzen",
+      "company": "AppZen Inc.",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 7,
+      "inventoryAtVerification": 17,
+      "exampleUrl": "https://jobs.lever.co/appzen/cce93662-196a-4814-b80c-bfa0b37384af"
+    },
+    {
+      "provider": "lever",
+      "board": "entrata",
+      "company": "Entrata",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 25,
+      "exampleUrl": "https://jobs.lever.co/entrata/661bbcc5-3514-4ba3-b616-8838da6c53ec"
+    },
+    {
+      "provider": "lever",
+      "board": "pattern",
+      "company": "Pattern",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 11,
+      "inventoryAtVerification": 101,
+      "exampleUrl": "https://jobs.lever.co/pattern/1a13de64-54c0-4e10-aedf-68a57784a58d"
+    },
+    {
+      "provider": "lever",
+      "board": "floqast",
+      "company": "FloQast",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 39,
+      "exampleUrl": "https://jobs.lever.co/floqast/7d825746-19de-44ff-b153-5e010cd763ed"
+    },
+    {
+      "provider": "lever",
+      "board": "Allata",
+      "company": "Allata",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 4,
+      "inventoryAtVerification": 13,
+      "exampleUrl": "https://jobs.lever.co/Allata/dc3a98e8-c789-4363-b74d-69eab457f87f"
+    },
+    {
+      "provider": "lever",
+      "board": "onit",
+      "company": "Onit Inc.",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 7,
+      "inventoryAtVerification": 13,
+      "exampleUrl": "https://jobs.lever.co/onit/983d3c5d-55d7-4802-9865-80bf58c68bd4"
+    },
+    {
+      "provider": "lever",
+      "board": "smart-working-solutions",
+      "company": "Smart Working Solutions",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 6,
+      "inventoryAtVerification": 13,
+      "exampleUrl": "https://jobs.lever.co/smart-working-solutions/5ef858da-c3ca-4158-8d93-309bb4e964dc"
+    },
+    {
+      "provider": "ashby",
+      "board": "hackerone",
+      "company": "HackerOne",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 5,
+      "inventoryAtVerification": 12,
+      "exampleUrl": "https://jobs.ashbyhq.com/hackerone/f323570e-5924-4502-8344-e75beddf1c29"
+    },
+    {
+      "provider": "ashby",
+      "board": "APEXX",
+      "company": "APEXX Global",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 5,
+      "exampleUrl": "https://jobs.ashbyhq.com/APEXX/b471f1ce-4a5f-4a1f-9adf-bd1a4744123b"
+    },
+    {
+      "provider": "lever",
+      "board": "thinkahead",
+      "company": "AHEAD",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 62,
+      "inventoryAtVerification": 151,
+      "exampleUrl": "https://jobs.lever.co/thinkahead/3bdc2e06-7dcf-4a86-bc71-8f4877a841fc"
+    },
+    {
+      "provider": "ashby",
+      "board": "litmus",
+      "company": "Litmus",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 10,
+      "inventoryAtVerification": 33,
+      "exampleUrl": "https://jobs.ashbyhq.com/litmus/08a264c7-ad84-410b-9557-029ad755f5dc"
+    },
+    {
+      "provider": "ashby",
+      "board": "ontic",
+      "company": "Ontic",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 3,
+      "inventoryAtVerification": 15,
+      "exampleUrl": "https://jobs.ashbyhq.com/ontic/d47d7285-75bd-43cb-87e4-f06070249283"
+    },
+    {
+      "provider": "ashby",
+      "board": "neuralconcept",
+      "company": "Neural Concept",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 2,
+      "inventoryAtVerification": 38,
+      "exampleUrl": "https://jobs.ashbyhq.com/neuralconcept/fee6925c-964f-45b9-92ce-5295415af216"
+    },
+    {
+      "provider": "ashby",
+      "board": "opengov",
+      "company": "OpenGov",
+      "verifiedOn": "2026-10-29",
+      "indiaAtVerification": 35,
+      "inventoryAtVerification": 94,
+      "exampleUrl": "https://jobs.ashbyhq.com/opengov/ca7a795a-f93b-4ee1-a444-1124df4af3fa"
+    }
+  ]
+}

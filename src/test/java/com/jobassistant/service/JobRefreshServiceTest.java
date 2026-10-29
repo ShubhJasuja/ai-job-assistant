@@ -14,6 +14,13 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class JobRefreshServiceTest {
+    @Test void streamingCommitsBoundedBatchesBeforeTheSourceFinishesAndFailureCannotCloseMissingJobs(){
+        var listings=java.util.stream.IntStream.range(0,401).mapToObj(index->Job.builder().title("Role "+index).company("Fixture").sourceJobId("board:"+index).build()).toList();
+        org.mockito.Mockito.doAnswer(call->{var batch=call.<List<Job>>getArgument(1);assertThat(batch).hasSizeLessThanOrEqualTo(200);return new com.jobassistant.dto.JobSourceRefreshSummary("greenhouse",batch.size(),batch.size(),0,0,true);}).when(writer).persist(org.mockito.ArgumentMatchers.eq("greenhouse"),org.mockito.ArgumentMatchers.anyList());
+        org.mockito.Mockito.doAnswer(call->{call.<java.util.function.Consumer<List<Job>>>getArgument(0).accept(listings);org.mockito.Mockito.verify(writer,org.mockito.Mockito.times(3)).persist(org.mockito.ArgumentMatchers.eq("greenhouse"),org.mockito.ArgumentMatchers.anyList());throw new IllegalStateException("The next board failed");}).when(source).fetchIncrementally(org.mockito.ArgumentMatchers.any());
+        var result=service.refresh();assertThat(result.fetched()).isEqualTo(401);assertThat(result.added()).isEqualTo(401);assertThat(result.sources().getFirst().successful()).isFalse();
+        org.mockito.Mockito.verify(writer,org.mockito.Mockito.never()).deactivateNotSeenSince(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any());
+    }
 
     @Mock private JobSource source;
     @Mock private JobSourceIngestionWriter writer;
@@ -32,6 +39,7 @@ class JobRefreshServiceTest {
         org.mockito.Mockito.lenient().when(source.fetchResult()).thenAnswer(invocation ->
                 new JobSourceFetchResult(source.fetch(), true));
         service = new JobRefreshService(List.of(source), writer, healthRegistry);
+        org.mockito.Mockito.lenient().when(source.fetchIncrementally(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation->{var result=source.fetchResult();invocation.<java.util.function.Consumer<List<Job>>>getArgument(0).accept(result.jobs());return result;});
     }
 
     @Test
@@ -84,6 +92,7 @@ class JobRefreshServiceTest {
     void unavailableSourceIsReportedAndDoesNotStopOtherSources() {
         JobSource healthySource = org.mockito.Mockito.mock(JobSource.class);
         when(healthySource.getSourceName()).thenReturn("lever");
+        when(healthySource.fetchIncrementally(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation->{var result=healthySource.fetchResult();invocation.<java.util.function.Consumer<List<Job>>>getArgument(0).accept(result.jobs());return result;});
         when(healthySource.fetchResult()).thenAnswer(invocation ->
                 new JobSourceFetchResult(healthySource.fetch(), true));
         when(source.fetch()).thenThrow(new IllegalStateException("unavailable"));

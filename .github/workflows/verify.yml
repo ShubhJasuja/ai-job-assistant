@@ -19,6 +19,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
+      - run: node scripts/sync-job-source-defaults.mjs --check
       - run: npm run build && npm run lint
         working-directory: frontend
       - run: mvn --batch-mode test-compile exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScope=test -Dexec.args="install --with-deps chromium"

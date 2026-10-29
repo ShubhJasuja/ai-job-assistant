@@ -6,7 +6,7 @@ Employment filtering recognizes explicit provider formats such as `FULL_TIME`, `
 
 ## Configured public feeds
 
-The 2026-10-28 expansion adds 24 verified employer boards (37 total defaults). See [the evidence registry](JOB_SOURCE_REGISTRY.md). Existing private environment overrides replace defaults and must include the new boards to enable them. Salary enrichment now uses a separate durable queue with a shared daily allowance; see [compensation contracts](JOB_METADATA.md).
+The current defaults contain 111 verified employer boards: 77 Greenhouse, 18 Lever and 16 Ashby. See [the evidence registry](JOB_SOURCE_REGISTRY.md) and `job-sources.registry.json`. Existing private environment overrides replace defaults; this workspace was extended with the verified additions. Salary enrichment uses a separate durable queue with a shared daily allowance; see [compensation contracts](JOB_METADATA.md).
 
 - Greenhouse: existing verified boards retained, including Razorpay, plus Tide and Groww.
 - Lever: Meesho, CRED and Paytm public posting sites, verified before configuration.
@@ -17,13 +17,15 @@ Configuration uses `GREENHOUSE_BOARDS`, `LEVER_SITES`, `ASHBY_BOARDS` and `RSS_F
 
 The scheduler polls every five minutes after the initial delay. Successful sources use their configured cadence (default one hour; RSS three hours), while failed sources become eligible again after fifteen minutes. `job-sources.source-intervals-ms` supports individual cadence overrides. A running refresh rejects overlap. Health persists in `job_source_syncs`, including attempts, last success and consecutive failures. Public `/api/v1/public/job-sources` exposes redacted status; the discovery source panel distinguishes failures, disabled connectors and last successful synchronization. Restricted operational details remain admin-only.
 
-The administrative manual-refresh request allows up to ten minutes, matching the bounded local verification client. Large refreshes are still synchronous and can take several minutes; an asynchronous operations queue and distributed ownership remain deployment work. Ordinary discovery remains separately paged and does not wait for a refresh.
+The administrative UI creates a durable background refresh with POST `/api/v1/job-sources/refresh/start`, then reads `/refresh/status`. Closing/reloading the page does not cancel collection. Manual and automatic requests share one active request; clicking during an automatic run joins that run instead of forcing a second complete pass. Expired worker ownership can be reclaimed after a crash. The legacy synchronous `/refresh` endpoint remains compatible for administrative clients; ordinary discovery is separately paged and never waits for refresh completion.
+
+V40 provides shared per-provider leases, a durable request and a short catalog-write mutex. Two provider workers run concurrently. Greenhouse, Lever and Ashby publish each completed board as it becomes available; inventory commits in batches of at most 200 with a 30-second transaction bound. A two-minute lease renews every 30 seconds; expired/replaced workers cannot persist, reconcile or publish completion. Canonical URL deduplication is serialized only for the bounded batch, without holding a database connection during HTTP. Source health is published transactionally with completion and reads current persisted status across replicas. Run replicas with consistent UTC time configuration. The notification scheduler remains independent.
 
 ## Accuracy and reconciliation
 
 Publication dates are used only when supplied by the provider. Last observed/checked timestamps are separate; a recent refresh does not make an old posting new. Missing salary and experience are not inferred. Descriptions are decoded to plain text before display.
 
-Requests have bounded size/time, gzip handling, transient retry backoff and Retry-After deferral. A complete successful source refresh closes absent origins. Greenhouse and Ashby can reconcile successful boards independently when another board fails. An incomplete Lever/RSS refresh retains unseen postings rather than falsely closing them. Source outages remain visible. There is no age-only deletion of potentially valid vacancies.
+Requests have bounded size/time, gzip handling, transient retry backoff and Retry-After deferral. A complete successful source refresh closes absent origins. Greenhouse, Lever and Ashby can reconcile successful boards independently when another board fails; incomplete RSS snapshots retain unseen postings. A persistence failure retains earlier committed batches and prevents unsafe closure. Malformed oversized rows are counted as skipped and prevent a complete-source claim. V41 preserves legitimate multi-location lists up to 4,000 characters instead of truncating them; the existing trigram index remains available. Source outages remain visible. There is no age-only deletion of potentially valid vacancies.
 
 Unchanged skill sets retain their stored rows during observation updates. SQL logging is off by default in development as well as production; opt into local diagnostics with `HIBERNATE_SHOW_SQL`, `HIBERNATE_FORMAT_SQL` and `HIBERNATE_SQL_LOG_LEVEL` when needed. Do not leave verbose SQL logging enabled for routine catalog synchronization.
 
@@ -37,7 +39,7 @@ Ashby's [public posting API](https://developers.ashbyhq.com/docs/public-job-post
 
 ## Operations still required
 
-Configure production alerts, source-specific SLOs and retry monitoring, durable distributed scheduler ownership for multiple replicas, provider terms review and operational ownership before public release. Per-process refresh exclusion does not coordinate multiple application instances. Feed metadata and coverage should be rechecked over time.
+Configure source-specific SLOs, provider terms review and operational ownership before public release. Durable distributed ownership, failure visibility and recoverable background requests are implemented; their final verification is recorded in PROJECT_REVIEW.md. Recheck feed access and coverage over time. Multiple replicas must share the same database and request-limit store. An unavailable worker/database cannot fetch jobs; public hosting remains deferred by the owner.
 
 ## India expansion and Jooble setup — 2026-10-26
 

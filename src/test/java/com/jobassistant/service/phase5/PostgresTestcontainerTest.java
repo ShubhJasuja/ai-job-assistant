@@ -23,7 +23,52 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest
 @org.springframework.test.context.ActiveProfiles("test")
+@org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 public class PostgresTestcontainerTest {
+    @Test void realMultiLocationFieldsPersistWithoutTruncationAndOversizedRowsDoNotRollBackValidListings(){
+        String source="location-"+java.util.UUID.randomUUID(),location="Remote - Delhi, India; ".repeat(25);
+        var valid=com.jobassistant.entity.Job.builder().sourceJobId("board:1").title("Owned location fixture").company("Fixture").location(location).build();
+        var invalid=com.jobassistant.entity.Job.builder().sourceJobId("board:2").title("Oversized location fixture").company("Fixture").location("x".repeat(4001)).build();
+        var result=writer.persist(source,java.util.List.of(valid,invalid));org.assertj.core.api.Assertions.assertThat(result.added()).isEqualTo(1);org.assertj.core.api.Assertions.assertThat(result.skipped()).isEqualTo(1);org.assertj.core.api.Assertions.assertThat(result.successful()).isFalse();org.assertj.core.api.Assertions.assertThat(jobs.findBySourceAndSourceJobId(source,"board:1").orElseThrow().getLocation()).isEqualTo(location);
+    }
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.JobIngestionLeaseStore ingestion;
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.JobRefreshQueue refreshQueue;
+    @Test void ingestionOwnershipSurvivesProcessesAndExpiredWorkersCannotWriteOrFinish(){
+        String source="lease-fixture-"+java.util.UUID.randomUUID();var first=ingestion.claim(source,false).orElseThrow();org.assertj.core.api.Assertions.assertThat(ingestion.claim(source,false)).isEmpty();
+        db.update("UPDATE job_ingestion_leases SET lease_until=clock_timestamp()-INTERVAL '1 second' WHERE source=?",source);var next=ingestion.claim(source,false).orElseThrow();
+        org.assertj.core.api.Assertions.assertThat(ingestion.renew(first)).isFalse();org.assertj.core.api.Assertions.assertThat(ingestion.finish(first,"UP",1,60000)).isFalse();
+        var incoming=com.jobassistant.entity.Job.builder().title("Private fixture role").company("Owned inventory fixture").location("India").sourceJobId("board:1").build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->writer.persistFenced(first,java.util.List.of(incoming))).isInstanceOf(com.jobassistant.service.JobIngestionLeaseStore.Lost.class);
+        org.assertj.core.api.Assertions.assertThat(writer.persistFenced(next,java.util.List.of(incoming)).added()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(ingestion.finish(next,"UP",50,60000)).isTrue();org.assertj.core.api.Assertions.assertThat(ingestion.claim(source,true)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT fetched FROM job_ingestion_leases WHERE source=?",Integer.class,source)).isEqualTo(1);
+    }
+    @Test void concurrentProviderBatchesDeduplicateTheSameAuthoritativeUrl()throws Exception{
+        String board="owned-"+java.util.UUID.randomUUID();var one=ingestion.claim("first-"+board,false).orElseThrow();var two=ingestion.claim("second-"+board,false).orElseThrow();String url="https://job-boards.greenhouse.io/"+board+"/jobs/123";
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var writes=java.util.List.of(one,two).stream().map(lease->pool.submit(()->{start.await();return writer.persistFenced(lease,java.util.List.of(com.jobassistant.entity.Job.builder().title("Owned role").company("Owned employer").location("India").sourceJobId("board:1").applicationUrl(url).build()));})).toList();start.countDown();
+            for(var write:writes)org.assertj.core.api.Assertions.assertThat(write.get(15,java.util.concurrent.TimeUnit.SECONDS).successful()).isTrue();
+        }
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM jobs WHERE application_url=?",Integer.class,url)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM job_origins WHERE application_url=?",Integer.class,url)).isEqualTo(2);
+    }
+    @Test void aFailedLaterBoardKeepsCommittedJobsVisibleAndCannotCloseUnseenListings(){
+        String source="stream-"+java.util.UUID.randomUUID();var old=jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source(source).sourceJobId("old:1").title("Still unverified").company("Fixture").location("India").build());
+        var connector=new com.jobassistant.service.JobSource(){public String getSourceName(){return source;}public java.util.List<com.jobassistant.entity.Job> fetch(){throw new AssertionError("Must use incremental collection");}public com.jobassistant.service.JobSourceFetchResult fetchIncrementally(java.util.function.Consumer<java.util.List<com.jobassistant.entity.Job>> sink){sink.accept(java.util.stream.IntStream.range(0,301).mapToObj(index->com.jobassistant.entity.Job.builder().sourceJobId("board:"+index).title("Owned role "+index).company("Fixture").location("India").build()).toList());org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM jobs WHERE source=?",Integer.class,source)).isEqualTo(302);throw new IllegalStateException("Later board unavailable");}};
+        var refresh=new com.jobassistant.service.JobRefreshService(java.util.List.of(connector),writer,new com.jobassistant.service.JobSourceHealthRegistry());refresh.configureLeases(ingestion);
+        var result=refresh.refresh();org.assertj.core.api.Assertions.assertThat(result.added()).isEqualTo(301);org.assertj.core.api.Assertions.assertThat(result.sources().getFirst().successful()).isFalse();org.assertj.core.api.Assertions.assertThat(jobs.findById(old.getId()).orElseThrow().getIsActive()).isTrue();
+    }
+    @Test void queuedRefreshRecoveryIsSingleOwnerAndOldCompletionCannotOverwriteTheNewWorker(){
+        var owner=users.saveAndFlush(com.jobassistant.entity.User.builder().email("queue-"+java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
+        var requested=refreshQueue.request(owner.getId());org.assertj.core.api.Assertions.assertThat(refreshQueue.request(owner.getId()).requestId()).isEqualTo(requested.requestId());var first=refreshQueue.claim().orElseThrow();org.assertj.core.api.Assertions.assertThat(refreshQueue.claim()).isEmpty();
+        db.update("UPDATE job_refresh_request SET lease_until=clock_timestamp()-INTERVAL '1 second' WHERE id=1");var next=refreshQueue.claim().orElseThrow();var summary=new com.jobassistant.dto.JobRefreshSummary(1,1,0,0,java.util.List.of());
+        refreshQueue.finish(first,summary,false);org.assertj.core.api.Assertions.assertThat(refreshQueue.status().state()).isEqualTo("RUNNING");refreshQueue.finish(next,summary,false);org.assertj.core.api.Assertions.assertThat(refreshQueue.status().summary().added()).isEqualTo(1);org.assertj.core.api.Assertions.assertThat(refreshQueue.status().state()).isEqualTo("SUCCEEDED");
+    }
+    @Test void manualRefreshJoinsTheSameAutomaticRequestInsteadOfSchedulingAnotherInventoryPass(){
+        refreshQueue.scheduleDue();var automatic=refreshQueue.status();var joined=refreshQueue.request(null);org.assertj.core.api.Assertions.assertThat(joined.requestId()).isEqualTo(automatic.requestId());
+        var claim=refreshQueue.claim().orElseThrow();org.assertj.core.api.Assertions.assertThat(claim.dueOnly()).isTrue();org.assertj.core.api.Assertions.assertThat(refreshQueue.request(null).requestId()).isEqualTo(claim.requestId());refreshQueue.finish(claim,new com.jobassistant.dto.JobRefreshSummary(0,0,0,0,java.util.List.of()),false);
+    }
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.ApplicationService applicationService;
     @Test void inventoryLocksSerializePayWithoutBlockingApplicationForeignKeys()throws Exception{
         resetQueue();var job=queued("IN");

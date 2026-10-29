@@ -48,3 +48,6 @@
 @media(max-width:760px){.app-shell:not(.show-landing) .sidebar{top:auto;bottom:0}}
 
 .home-onboarding{display:flex;align-items:center;justify-content:space-between;gap:24px;border:1px solid #e3e8f0;border-radius:16px;background:#fff;padding:24px;margin:24px 0;color:#171c29}.home-onboarding h3{margin:0 0 8px}.home-onboarding p{margin:0;color:#64748b;line-height:1.7}@media(max-width:750px){.home-onboarding{align-items:flex-start;flex-direction:column}}
+
+/* Keep multi-location employer lists compact; complete locations remain in job details. */
+.job-card .job-company { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-height: 3.2em; }

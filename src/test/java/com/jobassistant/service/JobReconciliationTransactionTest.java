@@ -16,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @Import(JobSourceIngestionWriter.class)
 class JobReconciliationTransactionTest {
+    @org.springframework.boot.test.mock.mockito.MockBean JobIngestionLeaseStore leases;
     @Autowired JobSourceIngestionWriter writer;
     @Autowired JobRepository repository;
     @Test void successfulBoardCanCloseItsOwnMissingJobsWithoutClosingAFailedBoard() {
