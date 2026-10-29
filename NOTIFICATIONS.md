@@ -1,0 +1,17 @@
+# Saved searches and email notifications
+
+Saved searches retain role, company, location, skill, remote preference, employment type, posting window, source, work arrangement, known seniority, application capability, pay disclosure and sort order. Searches can be edited without discarding other filters, reopened and saved again. Custom posting windows remain visible in discovery. Unsupported stored filters are rejected with a useful error. The owner can retain up to 100 searches; creation is serialized with other account operations.
+
+Email is explicitly off initially. Saved searches and in-app reminders work without an email service. Enabling delivery requires configured account mail, a verified account address and affirmative consent. The existing sender/encryption configuration is reused; no provider or real sender was activated for this work.
+
+`GET/PUT /api/v1/notifications/preferences` are owner-scoped. Daily/weekly controls job digests; opted-in personal/follow-up reminders are checked daily using the selected time zone. Enabling starts from current inventory rather than emailing the existing catalog. Newly collected inventory is labelled separately from employer publication. A digest includes up to 20 roles and 10 reminders; searches rotate and remaining matches continue in later digests. Missing pay is never estimated. Every supported saved filter is evaluated in the database before bounded ID pagination.
+
+V38 stores preferences, durable search cursors and per-owner event deduplication. It is applied locally and must not be rewritten. Account row locks serialize concurrent preparation, preference changes, unsubscribe and deletion. Re-enabling starts a fresh inventory boundary; previously notified reminders retain their deduplication keys. Searches with unsupported historical filters are reported rather than silently broadened.
+
+Messages use the existing encrypted durable SMTP queue and bounded retry policy. SMTP acceptance is not proof of inbox delivery. A permanent failure is shown in the owner's preferences; matches/reminders remain available in the app. Queue metadata uses existing 30-day retention. Preferences, cursors and deduplication records are private account data, included in export and removed by account deletion; deduplication keys persist until account deletion so overdue reminders cannot recur after a short retention window.
+
+Every notification contains a purpose-bound unsubscribe link. Opening the link shows a confirmation page; it does not mutate state. Confirming requires no sign-in, disables that account's notifications and cancels its pending notification messages without touching another account, account-security emails, saved searches or applications. Already sent/in-flight email cannot be recalled. Unsubscribe links use a separate HMAC purpose and grant no account read access.
+
+The dedicated bounded notification scheduler keeps feed refreshes from delaying recovery mail and digests. The aggregate `notification` health component reports configuration, last-day failures and overdue schedules without addresses, account IDs or message contents. Delivery preparation failures back off for 15 minutes. No external push service, real sender activation or public deployment is implied.
+
+Verification: owned SMTP, real browser unsubscribe, encrypted pending bodies, all-filter matching, cursor boundaries, reminder deduplication, private export/deletion and PostgreSQL migrations are covered. Exact counts and any retries are recorded in PROJECT_REVIEW.md.

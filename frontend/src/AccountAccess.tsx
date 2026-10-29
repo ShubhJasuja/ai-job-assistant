@@ -17,15 +17,15 @@ export default function AccountAccess(){
     try{
       if(mode==='reset-password'&&password!==confirm)throw new Error('Passwords do not match.');
       const path=mode==='forgot'?'password/forgot':mode==='verify-email'?'email/verify':'password/reset';
-      const response=await api.post<{message:string}>(`/auth/${path}`,mode==='forgot'?{email}:mode==='verify-email'?{token}:{token,password});
+      const response=await api.post<{message:string}>(mode==='unsubscribe'?'/notifications/unsubscribe':`/auth/${path}`,mode==='forgot'?{email}:['verify-email','unsubscribe'].includes(mode)?{token}:{token,password});
       setNotice(response.data.message);setPassword('');setConfirm('');
     }catch(failure){setError(failure instanceof Error&&failure.message==='Passwords do not match.'?failure.message:message(failure));}
     finally{setBusy(false);}
   }
-  const heading=mode==='forgot'?'Reset your password':mode==='verify-email'?'Verify your email':'Choose a new password';
+  const heading=mode==='unsubscribe'?'Stop email notifications':mode==='forgot'?'Reset your password':mode==='verify-email'?'Verify your email':'Choose a new password';
   return <main className="account-access"><a className="brand" href="#Home" onClick={home}><span aria-hidden="true">↗</span>Pathwise</a>
     <section className="workspace-card account-access-card"><h1>{heading}</h1>
-      <p>{mode==='forgot'?'We’ll email a private, single-use link.':mode==='verify-email'?'Confirm this request to verify the address that received your link.':'Your new password will sign out all existing sessions.'}</p>
+      <p>{mode==='unsubscribe'?'Confirm to stop job digests and reminders. Your saved searches and application records will be kept.':mode==='forgot'?'We’ll email a private, single-use link.':mode==='verify-email'?'Confirm this request to verify the address that received your link.':'Your new password will sign out all existing sessions.'}</p>
       {notice?<><p role="status" className="account-notice">{notice}</p><a className="primary-button" href="#Home" onClick={home}>Return to Pathwise</a></>:<form className="auth-form" onSubmit={event=>void submit(event)}>
         {mode==='forgot'?<label>Email address<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>:mode==='reset-password'?<>
           <label>New password<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
@@ -33,7 +33,7 @@ export default function AccountAccess(){
         {error&&<p role="alert" className="form-error">{error}</p>}
         {mode==='forgot'&&available===null&&error&&<button type="button" className="secondary-button" onClick={loadCapabilities}>Check email availability again</button>}
         {mode==='forgot'&&available===false&&<p role="status">Email recovery is not configured by the site owner yet. You can change your password in Settings while signed in.</p>}
-        {!['forgot','reset-password','verify-email'].includes(mode)?<p role="alert">This account link is not supported.</p>:<button className="primary-button" disabled={busy||mode==='forgot'&&available!==true||mode!=='forgot'&&!token}>{busy?'Working…':mode==='forgot'?'Send reset link':mode==='verify-email'?'Verify email address':'Update password'}</button>}
+        {!['forgot','reset-password','verify-email','unsubscribe'].includes(mode)?<p role="alert">This account link is not supported.</p>:<button className="primary-button" disabled={busy||mode==='forgot'&&available!==true||mode!=='forgot'&&!token}>{busy?'Working…':mode==='unsubscribe'?'Stop notification emails':mode==='forgot'?'Send reset link':mode==='verify-email'?'Verify email address':'Update password'}</button>}
         {mode!=='forgot'&&!token&&<p role="alert">Open the complete link from your email. If it expired, request another.</p>}
       </form>}
       {!notice&&<a className="text-link" href="#Home" onClick={home}>Back to Pathwise</a>}

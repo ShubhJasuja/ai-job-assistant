@@ -72,12 +72,16 @@ class AccountRecoveryIntegrationTest {
         properties.add("account-mail.encryption-key",()->Base64.getEncoder().encodeToString(new byte[32]));
         properties.add("account-mail.smtp-host",()->"127.0.0.1");properties.add("account-mail.smtp-port",()->smtp.getLocalPort());
         properties.add("account-mail.starttls",()->false);properties.add("account-mail.initial-delay-ms",()->604800000);
+        properties.add("notifications.initial-delay-ms",()->604800000);
     }
     @AfterAll static void close()throws Exception{smtp.close();server.shutdownNow();website.stop(0);}
     @Autowired MockMvc mvc;@Autowired ObjectMapper json;@Autowired AccountMailService mail;
     @Autowired UserRepository users;@Autowired AccountActionTokenRepository tokens;@Autowired OutboundEmailRepository emails;
+    @Autowired NotificationService notifications;@Autowired org.springframework.jdbc.core.JdbcTemplate db;
+    @Autowired JobRepository jobs;
     private String email,ip,access;
     @BeforeEach void account()throws Exception{
+        NativeNotificationTables.create(db);
         apiPort=port;rejectMail=false;inbox.clear();email="recovery-"+UUID.randomUUID()+"@example.test";ip="fixture-"+UUID.randomUUID();
         access=grant("/auth/register",Map.of("email",email,"password","Original-Fixture-Password1","name","Mailbox fixture"),200).path("accessToken").asText();
     }
@@ -97,6 +101,33 @@ class AccountRecoveryIntegrationTest {
         throw new AssertionError("The owned mailbox did not receive this account action.");
     }
     private void privateStatus(String token,int status)throws Exception{mvc.perform(get("/api/v1/account/security").header("Authorization","Bearer "+token)).andExpect(status().is(status));}
+
+    @Test void optedInDigestsUseAllFiltersDeduplicateRemindersAndUnsubscribeWithoutAuthentication()throws Exception{
+        var owner=users.findByEmail(email).orElseThrow();
+        mvc.perform(put("/api/v1/notifications/preferences").header("Authorization","Bearer "+access).contentType("application/json").content("{\"frequency\":\"DAILY\",\"reminders\":true,\"timeZone\":\"UTC\"}")).andExpect(status().isUnprocessableEntity());
+        owner.setEmailVerifiedAt(Instant.now());users.saveAndFlush(owner);String company="Mail fixture "+UUID.randomUUID();
+        String filter=json.writeValueAsString(Map.of("keyword","Accountant","location","India","company",company,"skill","Excel","remote",true,"employmentType","FULL_TIME","postedWithinDays",7,"source","manual","arrangement","HYBRID","pay","DISCLOSED"));
+        grant("/workspace/items",Map.of("kind","SAVED_SEARCH","title","Finance roles","content",filter),200);
+        grant("/workspace/items",Map.of("kind","REMINDER","title","Owned follow-up reminder","content","Private reminder body","dueDate",java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()),200);
+        mvc.perform(put("/api/v1/notifications/preferences").header("Authorization","Bearer "+access).contentType("application/json").content("{\"frequency\":\"DAILY\",\"reminders\":true,\"timeZone\":\"UTC\"}")).andExpect(status().isOk());
+        for(boolean paid:new boolean[]{true,false}){
+            var job=com.jobassistant.entity.Job.builder().title(paid?"Accountant eligible":"Accountant excluded without pay").company(company).location("India").source("manual").sourceJobId(UUID.randomUUID().toString()).employmentType("FULL_TIME").remoteStatus(com.jobassistant.enums.RemoteStatus.HYBRID).salaryDisplay(paid?"INR 8–10 LPA":null).publicationBasis("PUBLISHED").publishedAt(Instant.now()).postedDate(java.time.LocalDate.now(java.time.ZoneOffset.UTC)).applicationUrl("https://example.com/careers/accountant").build();
+            job.getJobSkills().add(com.jobassistant.entity.JobSkill.builder().job(job).skill_name("Excel").build());jobs.saveAndFlush(job);
+        }
+        notifications.process(owner.getId());var queued=emails.findAll().stream().filter(item->item.getUser().getId().equals(owner.getId())&&item.getDeduplicationKey().startsWith("notification:")).toList();assertThat(queued).hasSize(1);assertThat(queued.getFirst().getEncryptedBody()).doesNotContain(company,"Accountant",email);
+        db.update("update notification_preferences set next_run_at=?,next_search_at=? where user_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(10)),java.sql.Timestamp.from(Instant.now().minusSeconds(10)),owner.getId());notifications.process(owner.getId());assertThat(db.queryForObject("select count(*) from outbound_emails where user_id=? and deduplication_key like 'notification:%'",Integer.class,owner.getId())).isEqualTo(1);
+        String body=null;for(int i=0;i<25&&body==null;i++){assertThat(mail.deliverOne()).isTrue();String raw=inbox.poll(5,TimeUnit.SECONDS);if(raw==null)continue;var mime=new MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));if(mime.getAllRecipients()[0].toString().equals(email)&&mime.getSubject().contains("opportunities"))body=(String)mime.getContent();}
+        assertThat(body).contains("Accountant eligible","INR 8–10 LPA","Owned follow-up reminder","New in Pathwise").doesNotContain("Accountant excluded without pay","Private reminder body");
+        var matcher=Pattern.compile("/#account/unsubscribe/([0-9]+\\.[A-Za-z0-9_-]+)").matcher(body);assertThat(matcher.find()).isTrue();String unsubscribe=matcher.group(1);
+        mail.enqueue(owner,"Pending owned digest","Private pending digest","notification:"+UUID.randomUUID(),Instant.now().plusSeconds(3600));
+        var other=users.saveAndFlush(com.jobassistant.entity.User.builder().email("other-notification-"+UUID.randomUUID()+"@example.test").passwordHash("fixture").build());mail.enqueue(other,"Other digest","Other private content","notification:"+UUID.randomUUID(),Instant.now().plusSeconds(3600));
+        mvc.perform(post("/api/v1/notifications/unsubscribe").contentType("application/json").content(json.writeValueAsString(Map.of("token",unsubscribe+"invalid")))).andExpect(status().isBadRequest());
+        if(Boolean.getBoolean("application.ui.integration"))try(var playwright=com.microsoft.playwright.Playwright.create();var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true))){var page=browser.newPage();page.navigate(webOrigin+"/#account/unsubscribe/"+unsubscribe);var button=page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Stop notification emails").setExact(true));com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(button).isVisible();assertThat(db.queryForObject("select frequency from notification_preferences where user_id=?",String.class,owner.getId())).isEqualTo("DAILY");button.click();com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Email notifications are off");page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/notifications-unsubscribe.png")));}
+        mvc.perform(post("/api/v1/notifications/unsubscribe").contentType("application/json").content(json.writeValueAsString(Map.of("token",unsubscribe)))).andExpect(status().isOk());
+        assertThat(db.queryForObject("select frequency from notification_preferences where user_id=?",String.class,owner.getId())).isEqualTo("OFF");assertThat(jobs.findAll().stream().anyMatch(job->company.equals(job.getCompany()))).isTrue();
+        assertThat(db.queryForObject("select count(*) from outbound_emails where user_id=? and state='PENDING'",Integer.class,owner.getId())).isZero();assertThat(db.queryForObject("select count(*) from outbound_emails where user_id=? and state='PENDING'",Integer.class,other.getId())).isEqualTo(1);
+        notifications.unsubscribe(mail.notificationUnsubscribeToken(other.getId()));
+    }
 
     @Test void resetUsesPrivateSingleUseLinkAndRevokesEverySession()throws Exception{
         var second=grant("/auth/login",Map.of("email",email,"password","Original-Fixture-Password1"),200).path("accessToken").asText();

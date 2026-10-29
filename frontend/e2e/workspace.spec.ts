@@ -136,7 +136,7 @@ test("workspace persists resumes, applications, searches, letters and interview 
   await page.getByLabel("Search name").fill("Java opportunities");
   await page.getByLabel("Role or keywords").fill("Java");
   await page.getByRole("button", { name: "Save search", exact: true }).click();
-  await expect(page.getByText("Search saved.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Search saved. All selected filters are retained.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^View matches/ }).click();
   await expect(
     page.getByRole("combobox", {

@@ -43,6 +43,16 @@ public class AccountMailService {
     }
     public boolean available(){return enabled;}
     public String origin(){return origin;}
+    public String notificationUnsubscribeToken(Long owner){
+        if(!enabled)throw new IllegalStateException("Email is not configured.");
+        try{var mac=javax.crypto.Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));return owner+"."+Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(("notification-unsubscribe:"+owner).getBytes(StandardCharsets.UTF_8)));}
+        catch(java.security.GeneralSecurityException failure){throw new IllegalStateException("Could not create notification preference link.");}
+    }
+    public Long notificationUnsubscribeOwner(String token){
+        if(!enabled||token==null||token.length()>100)throw new IllegalArgumentException("Invalid unsubscribe link.");
+        try{Long owner=Long.valueOf(token.split("\\.",2)[0]);if(!java.security.MessageDigest.isEqual(notificationUnsubscribeToken(owner).getBytes(StandardCharsets.UTF_8),token.getBytes(StandardCharsets.UTF_8)))throw new IllegalArgumentException();return owner;}
+        catch(RuntimeException invalid){throw new IllegalArgumentException("Invalid unsubscribe link.");}
+    }
     @Transactional
     public void cancelConsumedLinks(Long owner){emails.cancelConsumedLinks(owner);}
 

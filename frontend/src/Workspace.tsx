@@ -1,3 +1,5 @@
+import SavedSearches from './SavedSearches';
+import {SavedJobFilters} from './services/savedSearch';
 import {signOut} from './services/api';
 import {AccountSecurity} from './AccountAccess';
 import AccountDataControls from './AccountDataControls';
@@ -35,14 +37,7 @@ type Props = {
   signIn: () => void;
   navigate: (view: string) => void;
   targetJob: Job | null;
-  discover: (filters: {
-    keyword?: string;
-    location?: string;
-    company?: string;
-    skill?: string;
-    remote?: boolean;
-    postedWithinDays?: string;
-  }) => void;
+  discover: (filters: SavedJobFilters) => void;
 };
 const emptyProfile: Profile = {
   name: "",
@@ -106,9 +101,6 @@ export default function Workspace({
   const [jobOptions, setJobOptions] = useState<Job[]>([]);
   const [editingItem, setEditingItem] = useState<WorkspaceItem | null>(null);
   const [dueDate, setDueDate] = useState("");
-  const [searchName, setSearchName] = useState("");
-  const [searchKeyword, setSearchKeyword] = useState("");
-  const [searchLocation, setSearchLocation] = useState("");
   const [skillsText, setSkillsText] = useState("");
   const [preview, setPreview] = useState(false);
   const reload = useCallback(
@@ -613,106 +605,7 @@ export default function Workspace({
           {view === "Applications" && <ApplicationTracker key={token} applications={applications} resumes={resumes} items={items} reload={()=>reload(true)} navigate={navigate} prepare={prepare} onDirty={setDirty}/>}
           {view === "Saved searches" && (
             <>
-              <div className="workspace-columns">
-                <form
-                  className="workspace-card workspace-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void act(
-                      () =>
-                        workspaceAPI.save({
-                          kind: "SAVED_SEARCH",
-                          title: searchName,
-                          content: JSON.stringify({
-                            keyword: searchKeyword,
-                            location: searchLocation,
-                          }),
-                        }),
-                      "Search saved.",
-                    );
-                  }}
-                >
-                  <h2>Save a search</h2>
-                  <label>
-                    Search name
-                    <input
-                      required
-                      maxLength={255}
-                      value={searchName}
-                      onChange={(e) => setSearchName(e.target.value)}
-                      placeholder="Backend roles in Bengaluru"
-                    />
-                  </label>
-                  <label>
-                    Role or keywords
-                    <input
-                      value={searchKeyword}
-                      onChange={(e) => setSearchKeyword(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Location
-                    <input
-                      value={searchLocation}
-                      onChange={(e) => setSearchLocation(e.target.value)}
-                    />
-                  </label>
-                  <button className="primary-button" disabled={busy}>
-                    Save search
-                  </button>
-                  <p className="field-help">
-                    Saved searches run when you open them. Email and push
-                    delivery are not configured.
-                  </p>
-                </form>
-                <article className="workspace-card">
-                  <h2>Your saved searches</h2>
-                  {items
-                    .filter((i) => i.kind === "SAVED_SEARCH")
-                    .map((i) => (
-                      <div className="saved-search-row" key={i.id}>
-                        <div>
-                          <strong>{i.title}</strong>
-                          <small>
-                            Saved {new Date(i.updatedAt).toLocaleDateString()}
-                          </small>
-                        </div>
-                        <button
-                          className="secondary-button"
-                          onClick={() => {
-                            try {
-                              discover(JSON.parse(i.content));
-                            } catch {
-                              setError(
-                                "This search could not be opened. Save it again.",
-                              );
-                            }
-                          }}
-                        >
-                          View matches →
-                        </button>
-                        <button
-                          className="icon-button"
-                          aria-label={`Delete ${i.title}`}
-                          onClick={() => {
-                            if (window.confirm("Delete this saved search?"))
-                              void act(
-                                () => workspaceAPI.remove(i.id),
-                                "Search removed.",
-                              );
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                  {!items.some((i) => i.kind === "SAVED_SEARCH") && (
-                    <p>
-                      Save a search to return to the roles that matter to you.
-                    </p>
-                  )}
-                </article>
-              </div>
+              <SavedSearches items={items} reload={()=>reload(true)} discover={discover} onDirty={setDirty} settings={()=>navigate("Settings")}/>
               <div className="workspace-columns">
                 <form
                   className="workspace-card workspace-form"

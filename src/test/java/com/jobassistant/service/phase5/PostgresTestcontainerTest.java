@@ -70,6 +70,7 @@ public class PostgresTestcontainerTest {
         var untouched=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(other).title("Other owner").content("Other stored evidence").isBase(true).build());
         db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",owner.getId(),"Private application identity",email,"{}","[]",original.getId());
         db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",other.getId(),"Other application identity","other-"+email,"{}","[]",untouched.getId());
+        for(var candidate:java.util.List.of(owner,other)){db.update("INSERT INTO notification_preferences(user_id,frequency,reminders,time_zone,next_run_at,next_search_at) VALUES(?,'OFF',false,'UTC',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",candidate.getId());db.update("INSERT INTO notification_deliveries(id,user_id,event_key,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)",java.util.UUID.randomUUID().toString(),candidate.getId(),"privacy-fixture");}
         var bytes=new java.io.ByteArrayOutputStream();accountData.export(owner.getId(),bytes);
         org.assertj.core.api.Assertions.assertThat(bytes.size()).isPositive();long sharedJobs=jobs.count();
         accountData.delete(owner.getId(),"Fixture-Privacy-Password1","DELETE MY ACCOUNT");
@@ -79,6 +80,8 @@ public class PostgresTestcontainerTest {
         org.assertj.core.api.Assertions.assertThat(jobs.count()).isEqualTo(sharedJobs);
         org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM application_identities WHERE user_id=?",Integer.class,owner.getId())).isZero();
         org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM application_identities WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM notification_deliveries WHERE user_id=?",Integer.class,owner.getId())).isZero();
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM notification_preferences WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
     }
 
     private com.jobassistant.entity.Job queued(String country){
@@ -224,6 +227,21 @@ public class PostgresTestcontainerTest {
         org.junit.jupiter.api.Assertions.assertEquals(old.getId(),jobService.pageEntities(null,fixture,null,null,null,true,null,0,1,null,user.getId(),"ALL",filters).getContent().getFirst().getId());
         org.junit.jupiter.api.Assertions.assertEquals(fresh.getId(),jobService.pageEntities(null,fixture,null,null,null,true,null,0,1,null,null,"ALL",filters).getContent().getFirst().getId());
         org.junit.jupiter.api.Assertions.assertEquals(1,jobService.recentPage(null,fixture,"India",null,null,true,null,0,24,null).totalElements());
+    }
+
+    @Test @org.springframework.transaction.annotation.Transactional
+    void alertFiltersAndNativeReminderDeduplicationUseBoundedPostgresQueries(){
+        String company="Alert "+java.util.UUID.randomUUID();var user=users.saveAndFlush(com.jobassistant.entity.User.builder().email(java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
+        var ids=new java.util.ArrayList<Long>();
+        for(int n=0;n<23;n++){var job=com.jobassistant.entity.Job.builder().title("Accountant "+n).company(company).location("India").source("manual").sourceJobId(java.util.UUID.randomUUID().toString()).employmentType("FULL_TIME").remoteStatus(com.jobassistant.enums.RemoteStatus.HYBRID).experienceLevel("ENTRY_LEVEL").salaryDisplay(n==22?null:"INR 8–10 LPA").publicationBasis("PUBLISHED").publishedAt(java.time.Instant.now()).postedDate(java.time.LocalDate.now()).applicationUrl("https://example.com/careers/accountant").build();new com.jobassistant.service.JobSkillNormalizer().apply(job,java.util.List.of("Excel"),job.getTitle(),"");ids.add(jobs.saveAndFlush(job).getId());}
+        var search=new com.jobassistant.service.SavedJobSearch("Accountant",company,"India","Excel",true,"FULL_TIME",7,new com.jobassistant.service.JobFeedFilters("manual","HYBRID","ENTRY_LEVEL","EXTERNAL_APPLY","RELEVANCE","DISCLOSED"));
+        var first=jobService.alertCandidates(search,user.getId(),0,ids.getLast(),java.time.LocalDateTime.now().minusMinutes(1));org.assertj.core.api.Assertions.assertThat(first).hasSize(21);org.assertj.core.api.Assertions.assertThat(first.stream().map(com.jobassistant.entity.Job::getId)).isSorted();
+        var next=jobService.alertCandidates(search,user.getId(),first.getLast().getId(),ids.getLast(),java.time.LocalDateTime.now().minusMinutes(1));org.assertj.core.api.Assertions.assertThat(next).hasSize(1);org.assertj.core.api.Assertions.assertThat(next.getFirst().getSalaryDisplay()).isNotNull();
+        var reminder=new com.jobassistant.entity.WorkspaceItem();reminder.setUser(user);reminder.setKind(com.jobassistant.entity.WorkspaceItem.Kind.REMINDER);reminder.setTitle("Owned reminder");reminder.setContent("");reminder.setDueDate(java.time.LocalDate.now());reminder=items.saveAndFlush(reminder);
+        org.assertj.core.api.Assertions.assertThat(items.dueNotifications(user.getId(),java.time.LocalDate.now(),java.time.LocalDate.now(),org.springframework.data.domain.PageRequest.of(0,10))).hasSize(1);
+        db.update("INSERT INTO notification_deliveries(id,user_id,event_key,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)",java.util.UUID.randomUUID().toString(),user.getId(),"reminder:"+reminder.getId()+":"+reminder.getDueDate());
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT concat('reminder:',cast(id as varchar),':',cast(due_date as varchar)) FROM workspace_items WHERE id=?",String.class,reminder.getId())).isEqualTo("reminder:"+reminder.getId()+":"+reminder.getDueDate());
+        org.assertj.core.api.Assertions.assertThat(items.dueNotifications(user.getId(),java.time.LocalDate.now(),java.time.LocalDate.now(),org.springframework.data.domain.PageRequest.of(0,10))).isEmpty();
     }
 
     @Container

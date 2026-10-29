@@ -195,6 +195,27 @@ public class JobService {
         return jobRepository.findAll(searchSpecification(keyword,company,location,remote,employmentType,active,skill).and(extra).and(filters.specification(adapters)),new OffsetPageable(offset,limit,Sort.unsorted()));
     }
 
+    /** Bounded ID cursor: new matching inventory, never a full-catalog in-memory scan. */
+    @Transactional(readOnly=true)
+    public List<Job> alertCandidates(SavedJobSearch search,Long owner,long after,long through,java.time.LocalDateTime since){
+        search.feed().relevance();
+        Specification<Job> eligibility=(root,query,b)->{
+            var p=new ArrayList<Predicate>();var now=java.time.Instant.now();
+            p.add(b.greaterThan(root.get("id"),after));p.add(b.lessThanOrEqualTo(root.get("id"),through));
+            p.add(b.greaterThanOrEqualTo(root.get("ingestedAt"),since));
+            if(search.postedWithinDays()!=null){
+                int days=search.postedWithinDays();
+                var precise=b.and(b.equal(root.get("publicationBasis"),"PUBLISHED"),b.lessThanOrEqualTo(root.get("publishedAt"),now),b.greaterThanOrEqualTo(root.get("publishedAt"),now.minus(java.time.Duration.ofDays(days))));
+                var dated=b.and(b.isNull(root.get("publishedAt")),root.get("publicationBasis").in("DATE","PUBLISHED"),b.greaterThanOrEqualTo(root.get("postedDate"),java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(days)),b.lessThanOrEqualTo(root.get("postedDate"),java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1)));
+                p.add(days==1?precise:b.or(precise,dated));
+            }
+            var ignored=query.subquery(Long.class);var state=ignored.from(com.jobassistant.entity.JobUserState.class);
+            ignored.select(state.get("id")).where(b.equal(state.get("user").get("id"),owner),b.equal(state.get("job"),root),b.equal(state.get("state"),com.jobassistant.enums.JobUserStateType.NOT_INTERESTED));p.add(b.not(b.exists(ignored)));
+            return b.and(p.toArray(Predicate[]::new));
+        };
+        return jobRepository.findAll(searchSpecification(search.keyword(),search.company(),search.location(),search.remote(),search.employmentType(),true,search.skill()).and(eligibility).and(search.feed().specification(adapters)),org.springframework.data.domain.PageRequest.of(0,21,Sort.by("id"))).getContent();
+    }
+
     private void validatePageWindow(int offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 100) {
             throw new IllegalArgumentException("Offset must be non-negative and limit must be between 1 and 100");

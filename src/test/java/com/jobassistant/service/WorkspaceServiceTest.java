@@ -37,6 +37,12 @@ class WorkspaceServiceTest {
         assertThrows(ResponseStatusException.class,()->service.delete(10L));
         verify(items,never()).delete(any());
     }
+    @Test void stalePracticeWritesCannotReplaceAnotherSessionsAnswer(){
+        item.setKind(WorkspaceItem.Kind.INTERVIEW);item.setRevision(2L);
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->service.save(9L,new WorkspaceService.ItemRequest(WorkspaceItem.Kind.INTERVIEW,"Question","Stale answer",null,null,null,null,null,1L))).getStatusCode().value());
+        assertEquals("Reviewed content",item.getContent());verify(items,never()).saveAndFlush(any());
+        assertEquals("Current answer",service.save(9L,new WorkspaceService.ItemRequest(WorkspaceItem.Kind.INTERVIEW,"Question","Current answer",null,null,null,null,null,2L)).content());
+    }
     @Test void foreignResumeCannotBeLinked() {
         when(resumes.findById(2L)).thenReturn(Optional.of(Resume.builder().user(User.builder().id(2L).build()).build()));
         assertEquals(404,assertThrows(ResponseStatusException.class,()->service.save(null,new WorkspaceService.ItemRequest(WorkspaceItem.Kind.RESUME_VERSION,"Version","Content",null,2L,null))).getStatusCode().value());

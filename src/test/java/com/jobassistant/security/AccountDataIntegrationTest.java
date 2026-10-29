@@ -26,6 +26,7 @@ class AccountDataIntegrationTest {
     @Autowired ApplicationExecutionTaskRepository tasks;@Autowired org.springframework.jdbc.core.JdbcTemplate db;
     private String token,email;private User owner,other;private Job shared;
     @BeforeEach void seed()throws Exception{
+        NativeNotificationTables.create(db);
         email="privacy-"+UUID.randomUUID()+"@example.test";
         var result=mvc.perform(post("/api/v1/auth/register").contentType("application/json").with(r->{r.setRemoteAddr(UUID.randomUUID().toString());return r;}).content(json.writeValueAsString(Map.of("email",email,"password","Privacy-Fixture-Password1","name","Private fixture")))).andExpect(status().isOk()).andReturn();
         token=json.readTree(result.getResponse().getContentAsString()).path("accessToken").asText();owner=users.findByEmail(email).orElseThrow();

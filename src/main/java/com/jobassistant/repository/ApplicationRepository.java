@@ -20,6 +20,8 @@ import java.util.Optional;
  */
 @Repository
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
+    @Query(value="SELECT a.* FROM applications a WHERE a.user_id=:owner AND a.status NOT IN ('REJECTED','WITHDRAWN','OFFER') AND a.follow_up_date BETWEEN :since AND :today AND NOT EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.user_id=:owner AND d.event_key=concat('followup:',cast(a.id as varchar),':',cast(a.follow_up_date as varchar))) ORDER BY a.follow_up_date,a.id",nativeQuery=true)
+    List<Application> dueNotifications(Long owner,java.time.LocalDate since,java.time.LocalDate today,Pageable limit);
 
     Optional<Application> findByUserIdAndJobId(Long userId, Long jobId);
 

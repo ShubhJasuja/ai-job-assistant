@@ -17,6 +17,7 @@ public class WorkspaceService {
     private final ResumeRepository resumes;
     private final JobRepository jobs;
     private final CandidateProfileRepository profiles;
+    private final com.fasterxml.jackson.databind.ObjectMapper searchJson=new com.fasterxml.jackson.databind.ObjectMapper();
     @org.springframework.beans.factory.annotation.Autowired private UserRepository userLocks;
     public WorkspaceService(WorkspaceItemRepository items, CurrentUserService current, ResumeRepository resumes,
                             JobRepository jobs, CandidateProfileRepository profiles) {
@@ -37,6 +38,7 @@ public class WorkspaceService {
     @Transactional(readOnly=true)
     public List<ItemResponse> list() { return items.findByUserIdOrderByUpdatedAtDesc(current.getCurrentUserId()).stream().map(this::response).toList(); }
     public ItemResponse save(Long id, ItemRequest request) {
+        if(request.kind()==WorkspaceItem.Kind.SAVED_SEARCH){SavedJobSearch.read(searchJson,request.content());if(userLocks!=null)userLocks.findForApplicationCreation(current.getCurrentUserId());if(id==null&&items.countByUserIdAndKind(current.getCurrentUserId(),WorkspaceItem.Kind.SAVED_SEARCH)>=100)throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"You can retain up to 100 saved searches. Remove an unused search before adding another.");}
         User user=current.getCurrentUser();
         WorkspaceItem item=id==null ? new WorkspaceItem() : owned(id, user.getId());
         if(id!=null && item.getKind()!=request.kind()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Document type cannot change");
@@ -44,6 +46,8 @@ public class WorkspaceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A version must keep its original base resume.");
         if(id!=null && item.getKind()==WorkspaceItem.Kind.RESUME_VERSION && !Objects.equals(item.getRevision(),request.expectedRevision()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"This version changed in another session. Reopen it before saving.");
+        if(id!=null && item.getKind()==WorkspaceItem.Kind.INTERVIEW && !Objects.equals(item.getRevision(),request.expectedRevision()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This answer changed in another session. Your edits are still here; save a new answer to preserve both versions.");
         item.setUser(user); item.setKind(request.kind()); item.setTitle(request.title().trim()); item.setContent(request.content());
         item.setJob(request.jobId()==null ? null : jobs.findById(request.jobId()).orElseThrow(this::notFound));
         item.setResume(request.resumeId()==null ? null : resumes.findById(request.resumeId())
