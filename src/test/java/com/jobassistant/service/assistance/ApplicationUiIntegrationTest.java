@@ -28,6 +28,9 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 @org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @EnabledIfSystemProperty(named="application.ui.integration",matches="true")
 class ApplicationUiIntegrationTest {
+    @org.springframework.beans.factory.annotation.Autowired ApplicationAssistanceProperties assistance;
+    // The bounded worker may run for 90 seconds; allow its deadline plus status polling, not only 60s.
+    private double workerCompletionTimeout(){return (Math.min(120,Math.max(5,assistance.getWorkerTimeoutSeconds()))+15)*1000d;}
     static HttpServer fixture;static String origin;static final AtomicInteger posts=new AtomicInteger();
     @LocalServerPort int port;
     @Autowired TestRestTemplate rest;
@@ -101,7 +104,7 @@ class ApplicationUiIntegrationTest {
             if(!mode.equals("api")){
                 page.getByLabel("I authorize filling this permitted form with the reviewed details and attachment. This does not submit an application.").check();
                 page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Automatically fill permitted form")).click();
-                assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Actual form results"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(60000));
+                assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Actual form results"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(workerCompletionTimeout()));
                 org.assertj.core.api.Assertions.assertThat(posts.get()).isZero();
             }
             if(fillOnly){
@@ -119,7 +122,7 @@ class ApplicationUiIntegrationTest {
             }
             Locator submit=page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Approve and Submit").setExact(true));assertThat(submit).isDisabled();
             page.getByLabel("I reviewed the destination, candidate details, screening answers and exact resume attachment.").check();submit.click();
-            assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(60000));
+            assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Employer receipt confirmed"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(workerCompletionTimeout()));
             org.assertj.core.api.Assertions.assertThat(posts.get()).isEqualTo(1);
             }catch(RuntimeException|AssertionError failure){Files.createDirectories(Path.of("target/application-ui"));page.screenshot(new Page.ScreenshotOptions().setPath(Path.of("target/application-ui/"+mode+"-failure.png")).setFullPage(true));Files.writeString(Path.of("target/application-ui/"+mode+"-failure.html"),page.content());throw failure;}
             var app=applications.findByUserId(user.getId()).getFirst();org.assertj.core.api.Assertions.assertThat(app.getSubmissionReceipt()).isEqualTo("owned-"+mode+"-001");

@@ -28,6 +28,7 @@ export interface WorkspaceItem {
   updatedAt: string;
 }
 export interface ResumeDocument {
+  design?: ResumeDesign | null;
   id: number;
   title: string;
   content: string;
@@ -36,6 +37,7 @@ export interface ResumeDocument {
   latexSource?: string;
   revision?: number;
 }
+export interface ResumeDesign {template:'CLASSIC'|'MODERN'|'COMPACT';fullName:string;headline:string;contact:string;sections:{heading:string;body:string}[]}
 export interface Profile {
   name: string;
   email: string;
@@ -81,7 +83,7 @@ export const workspaceAPI = {
   removeResume: (id:number) => api.delete(`/resumes/${id}`),
   resumes: () => api.get<ResumeDocument[]>("/resumes").then((r) => r.data),
   saveResume: (
-    resume: { title: string; content: string; revision?: number; format?: "TEXT" | "LATEX"; latexSource?: string },
+    resume: { title: string; content: string; revision?: number; format?: "TEXT" | "LATEX"; latexSource?: string;design?:ResumeDesign },
     id?: number,
   ) =>
     (id

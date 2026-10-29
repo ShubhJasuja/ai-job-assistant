@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import ResumeProgress from './ResumeProgress';
-import { ChangeEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "./services/api";
 import {
   ResumeDocument,
@@ -10,6 +10,8 @@ import {
 import "./resume-studio.css";
 import ResumeTour from './ResumeTour';
 import ResumeChanges from './ResumeChanges';
+import ResumeBuilder from './ResumeBuilder';
+const PdfDocument=lazy(()=>import('./PdfDocument'));
 
 type Props = {
   token: string | null;
@@ -51,6 +53,10 @@ function ResumeEditor({
   onStateChange,
 }: Props & { account: string }) {
   const [step, setStep] = useState(0);
+  const [builderOpen,setBuilderOpen]=useState(false);
+  const [builderInitial,setBuilderInitial]=useState<ResumeDocument|null>(null);
+  const [builderDirty,setBuilderDirty]=useState(false);
+  const [builderBusy,setBuilderBusy]=useState(false);
   const [direction, setDirection] = useState(1);
   const reduced = useReducedMotion();
   function goStep(next: number, tour = false) {
@@ -72,6 +78,7 @@ function ResumeEditor({
   const [format, setFormat] = useState<"TEXT" | "LATEX">("TEXT");
   const [sourceText, setSourceText] = useState("");
   const [pdfPreview, setPdfPreview] = useState("");
+  const [pdfFile,setPdfFile]=useState<Blob|null>(null);
   const [baseDirty, setBaseDirty] = useState(false);
   const [draft, setDraft] = useState<WorkspaceItem | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
@@ -92,9 +99,9 @@ function ResumeEditor({
   const [comparisonSide, setComparisonSide] = useState<'original' | 'proposed'>('proposed');
   const lock = useRef(false);
   useEffect(() => () => { if(pdfPreview) URL.revokeObjectURL(pdfPreview); }, [pdfPreview]);
-  useEffect(() => {setPdfPreview("");},[draft?.id,draft?.revision,draftDirty]);
-  const dirty = baseDirty || draftDirty || contextDirty;
-  useEffect(()=>{onStateChange?.({dirty,busy:!!busy});},[dirty,busy,onStateChange]);
+  useEffect(() => {setPdfPreview("");setPdfFile(null);},[draft?.id,draft?.revision,draftDirty]);
+  const dirty = baseDirty || draftDirty || contextDirty || builderDirty;
+  useEffect(()=>{onStateChange?.({dirty,busy:!!busy||builderBusy});},[dirty,busy,builderBusy,onStateChange]);
   const originalSnapshot = draft?.originalContent ?? base?.content ?? "";
 
   useEffect(() => {
@@ -135,14 +142,14 @@ function ResumeEditor({
   useEffect(() => {
     if(embedded)return;
     const unload = (e: BeforeUnloadEvent) => {
-      if (dirty || lock.current) {
+      if (dirty || lock.current || builderBusy) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
     const navigate = (e: Event) => {
       if (
-        lock.current ||
+        lock.current || builderBusy ||
         (dirty && !window.confirm("Discard unsaved resume edits?"))
       )
         e.preventDefault();
@@ -153,10 +160,10 @@ function ResumeEditor({
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("pathwise:navigate", navigate);
     };
-  }, [dirty,embedded]);
+  }, [dirty,embedded,builderBusy]);
   function canLeave() {
     return (
-      !lock.current &&
+      !lock.current && !builderBusy &&
       (!dirty || window.confirm("Discard unsaved resume edits?"))
     );
   }
@@ -220,6 +227,11 @@ function ResumeEditor({
     setBaseTitle(r.title);
     setBaseText(r.content);
     setBaseDirty(false);
+  }
+  function rememberBuiltOriginal(r:ResumeDocument){
+    rememberOriginal(r);setDraft(null);setDraftText('');setDraftDirty(false);setContextDirty(false);
+    setDraftTitle(`${r.title.slice(0,235)} — tailored`);setStep(0);setLibraryOpen(true);
+    setNotice('Structured original saved. Existing tailored versions keep their own snapshots.');
   }
   function rememberVersion(v: WorkspaceItem) {
     setVersions((prev) => [v, ...prev.filter((o) => o.id !== v.id)]);
@@ -391,34 +403,16 @@ function ResumeEditor({
     a.click();
     URL.revokeObjectURL(url);
   }
-  async function exportSource(kind: "pdf" | "tex", previewPdf=false) {
+  async function exportSource(kind: "pdf" | "tex" | "docx", previewPdf=false) {
     if(!draft) return;
-    await action(kind === "pdf" ? "Compiling the saved template and validating PDF text…" : "Preparing saved LaTeX…", async()=>{
+    await action(kind === "pdf" ? "Rendering and validating the saved PDF…" : "Preparing the saved document…", async()=>{
       try {
         const result=await api.get(`/resume-studio/versions/${draft.id}/${kind}`, {params:{revision:draft.revision},responseType:"blob",timeout:100000});
         const url=URL.createObjectURL(result.data);
-        if(previewPdf)setPdfPreview(url); else {const a=document.createElement("a");a.href=url;a.download=`tailored-resume-${draft.id}.${kind}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-        setNotice(kind === "pdf" ? "PDF compiled from this saved version. Page dimensions, page count and extracted bullet text were checked against the original. Review the visual preview before sending." : "Saved LaTeX source downloaded.");
+        if(previewPdf){setPdfFile(result.data);setPdfPreview(url);} else {const a=document.createElement("a");a.href=url;a.download=`tailored-resume-${draft.id}.${kind}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+        setNotice(kind === "pdf" ? draft.latexSource?"PDF compiled from this saved version. Page dimensions, page count and extracted bullet text were checked against the original. Review the visual preview before sending.":"PDF rendered from this saved version and checked for complete extractable text. Review the visual preview before sending.":kind==='docx'?"Saved editable DOCX downloaded. Review its layout in your document editor.":"Saved LaTeX source downloaded.");
       } catch(e) { const data=(e as {response?:{data?:Blob}})?.response?.data;if(data instanceof Blob){const body=JSON.parse(await data.text());throw new Error(body.message || "Export failed.");}throw e; }
     });
-  }
-  function print() {
-    const w = window.open("", "_blank", "width=850,height=900");
-    if (!w) {
-      setError("Allow a print window in your browser, then retry.");
-      return;
-    }
-    w.opener = null;
-    w.document.title = draftTitle;
-    const style = w.document.createElement("style");
-    style.textContent =
-      "body{font:11pt/1.5 Arial,sans-serif;padding:32px;color:#152e35}pre{white-space:pre-wrap;font:inherit;overflow-wrap:anywhere}@page{margin:18mm}";
-    w.document.head.appendChild(style);
-    const pre = w.document.createElement("pre");
-    pre.textContent = draftText;
-    w.document.body.appendChild(pre);
-    w.focus();
-    w.print();
   }
   if (!token)
     return (
@@ -437,6 +431,7 @@ function ResumeEditor({
         <p role="status">Loading your resume library…</p>
       </section>
     );
+  if(builderOpen)return <ResumeBuilder initial={builderInitial} onSaved={rememberBuiltOriginal} onDirtyChange={setBuilderDirty} onBusyChange={setBuilderBusy} onClose={()=>{if(canLeave()){setBuilderOpen(false);setBuilderDirty(false);}}}/>;
   return (
     <section className={`resume-studio ${embedded?'embedded-resume':''}`} aria-busy={!!busy}>
       <header className="resume-heading">
@@ -470,7 +465,7 @@ function ResumeEditor({
           New original
         </button>
       </header>
-      <div className="resume-library-toolbar"><button className="secondary-button" aria-expanded={libraryOpen} aria-controls="resume-library" onClick={()=>setLibraryOpen(value=>!value)}>{libraryOpen?'Hide library':'Resume library'}</button></div>
+      <div className="resume-library-toolbar"><button className="secondary-button" aria-expanded={libraryOpen} aria-controls="resume-library" onClick={()=>setLibraryOpen(value=>!value)}>{libraryOpen?'Hide library':'Resume library'}</button><button className="primary-button" disabled={!!busy} onClick={()=>{if(canLeave()){setBuilderInitial(null);setBuilderOpen(true);}}}>Build a resume</button>{base&&format!=='LATEX'&&<button className="secondary-button" disabled={!!busy} onClick={()=>{if(canLeave()){setBuilderInitial(base);setBuilderOpen(true);}}}>{base.design?'Edit details & design':'Organize into sections'}</button>}</div>
       {!embedded&&<><ResumeProgress current={step} onSelect={goStep} saved={Boolean(base)&&!baseDirty} hasJob={description.trim().length>=30&&!contextDirty} generated={Boolean(draft)} reviewed={Boolean(draft?.reviewed)&&!draftDirty&&!contextDirty} />
       <ResumeTour account={account} onNavigate={next=>goStep(next,true)} /></>}
       {embedded&&<div className="embedded-resume-controls"><label>Original resume<select aria-label="Choose original resume" value={base?.id||''} disabled={!!busy} onChange={e=>{const selected=originals.find(r=>r.id===Number(e.target.value));if(selected)chooseOriginal(selected);}}><option value="">Import or choose a resume</option>{originals.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
@@ -859,9 +854,9 @@ function ResumeEditor({
           {draft ? <>
           <article className="resume-paper"><pre>{draft.content}</pre></article>
                 <motion.div key={String(draft.reviewed && !draftDirty)} initial={{opacity:.5,y:5}} animate={{opacity:1,y:0}} className={`export-readiness ${draft.reviewed&&!draftDirty ? "export-approved" : ""}`} role="status"><strong>{draft.reviewed && !draftDirty ? 'Reviewed version · ready to export' : 'Review required before export'}</strong><span>{draft.latexSource ? 'Original LaTeX template retained' : 'Text document · no original LaTeX template'}</span></motion.div>
-                {pdfPreview && <div className="pdf-stage"><div className="pdf-stage-bar"><strong>Validated saved PDF</strong><a href={pdfPreview} target="_blank" rel="noopener noreferrer">Open full viewer ↗</a></div><iframe className="resume-pdf-preview" title="Validated saved resume PDF" src={pdfPreview} /></div>}
+                {pdfPreview && pdfFile && <div className="pdf-stage"><div className="pdf-stage-bar"><strong>Validated saved PDF</strong><a href={pdfPreview} target="_blank" rel="noopener noreferrer">Open full viewer ↗</a></div><Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfDocument file={pdfFile} title="Validated saved resume PDF"/></Suspense></div>}
                 {draft.latexSource && capabilities?.pdfAvailable === false && <p className="resume-help">PDF compilation is not enabled on this server. You can download the reviewed LaTeX source.</p>}
-                {!draft.latexSource && <p className="resume-help">This version has no original .tex source. Print / PDF produces a plain-text layout, not the original design. Import the .tex file for template-preserving export.</p>}
+                {!draft.latexSource && <p className="resume-help">PDF and DOCX use this saved version. Structured originals retain their chosen template; other text originals use a clean single-column design.</p>}
                 <div className="resume-actions">
                   <button
                     className="secondary-button"
@@ -873,10 +868,11 @@ function ResumeEditor({
                   <button
                     className="secondary-button"
                     disabled={!!busy || draftDirty || !draft.reviewed}
-                    onClick={draft.latexSource ? () => { if(capabilities?.pdfAvailable === false) {setError("PDF compilation is not enabled on this server. Download the LaTeX source instead.");return;} void exportSource("pdf"); } : print}
+                    onClick={() => { if(draft.latexSource&&capabilities?.pdfAvailable === false) {setError("PDF compilation is not enabled on this server. Download the LaTeX source instead.");return;} void exportSource("pdf"); }}
                   >
-                    {draft.latexSource ? "Download LaTeX PDF" : "Print / PDF"}
+                    {draft.latexSource ? "Download LaTeX PDF" : "Download PDF"}
                   </button>
+                  {!draft.latexSource&&<><button className="secondary-button" disabled={!!busy||draftDirty||!draft.reviewed} onClick={()=>void exportSource('pdf',true)}>Preview saved PDF</button><button className="secondary-button" disabled={!!busy||draftDirty||!draft.reviewed} onClick={()=>void exportSource('docx')}>Download DOCX</button></>}
                   {draft.latexSource && <><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed || capabilities?.pdfAvailable === false} onClick={()=>void exportSource("pdf",true)}>Preview validated PDF</button><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed} onClick={()=>void exportSource("tex")}>Download LaTeX source</button></>}
                   <button className="resume-delete" disabled={!!busy} onClick={()=>void removeVersion(draft)}>Delete version</button>
                 </div>

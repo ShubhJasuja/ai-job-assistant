@@ -11,6 +11,7 @@ RUN npm ci --ignore-scripts
 
 COPY frontend/ .
 COPY scripts/package-extension.mjs /app/scripts/package-extension.mjs
+COPY scripts/package-pdf-assets.mjs /app/scripts/package-pdf-assets.mjs
 COPY extension/ /app/extension/
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL

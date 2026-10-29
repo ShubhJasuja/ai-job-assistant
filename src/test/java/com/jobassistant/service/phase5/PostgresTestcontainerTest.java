@@ -24,6 +24,20 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest
 @org.springframework.test.context.ActiveProfiles("test")
 public class PostgresTestcontainerTest {
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.ApplicationService applicationService;
+    @Test void inventoryLocksSerializePayWithoutBlockingApplicationForeignKeys()throws Exception{
+        resetQueue();var job=queued("IN");
+        var owner=users.saveAndFlush(com.jobassistant.entity.User.builder().email("feed-lock-"+java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
+        var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try{
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{
+                writer.persist("greenhouse",java.util.List.of(com.jobassistant.entity.Job.builder().source("greenhouse").sourceJobId(job.getSourceJobId()).title(job.getTitle()).company(job.getCompany()).location("India").description("Updated during the inventory transaction").build()));
+                var save=pool.submit(()->applicationService.create(job.getId(),owner.getId()).getId());
+                try{org.junit.jupiter.api.Assertions.assertNotNull(save.get(5,java.util.concurrent.TimeUnit.SECONDS));}
+                catch(Exception e){throw new IllegalStateException("Inventory must not block a candidate application",e);}
+            });
+        }finally{pool.shutdownNow();pool.awaitTermination(10,java.util.concurrent.TimeUnit.SECONDS);}
+    }
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.AccountDataService accountData;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
     @org.springframework.beans.factory.annotation.Autowired com.jobassistant.repository.ResumeRepository privateResumes;
@@ -160,7 +174,7 @@ public class PostgresTestcontainerTest {
                 try{if(!started.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("Completion never started");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}
                 // The blocked completion transaction has already started; expiry is committed independently.
                 long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-                while(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT id FROM jobs WHERE id=%FOR UPDATE')",Boolean.class))){
+                while(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'SELECT id FROM jobs WHERE id=%FOR NO KEY UPDATE')",Boolean.class))){
                     if(System.nanoTime()>deadline)throw new IllegalStateException("Completion did not wait for the job lock");
                     db.execute("SELECT pg_stat_clear_snapshot()");
                     java.util.concurrent.locks.LockSupport.parkNanos(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(10));

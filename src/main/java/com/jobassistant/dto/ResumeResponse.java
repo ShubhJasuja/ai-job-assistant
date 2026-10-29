@@ -1,6 +1,9 @@
 package com.jobassistant.dto;
 
 public class ResumeResponse {
+    private com.jobassistant.service.ResumeDesign design;
+    public com.jobassistant.service.ResumeDesign getDesign(){return design;}
+    public void setDesign(com.jobassistant.service.ResumeDesign design){this.design=design;}
     private Long id;
     private String title;
     private String content;

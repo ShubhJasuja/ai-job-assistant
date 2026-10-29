@@ -11,6 +11,8 @@ target/
 frontend/node_modules/
 frontend/dist/
 frontend/public/downloads/pathwise-autofill.zip
+frontend/public/pdfjs/
+frontend/public/licenses/pdfjs-LICENSE.txt
 frontend/test-results/
 frontend/playwright-report/
 frontend/tsconfig.tsbuildinfo

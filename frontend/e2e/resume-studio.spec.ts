@@ -564,6 +564,11 @@ test("LaTeX import, source save, tailoring, approval and compiled export preserv
   await page.getByRole("button",{name:"Download LaTeX PDF",exact:true}).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await expect(page.getByText(/PDF compiled from this saved version/)).toBeVisible();
+  await page.getByRole('button',{name:'Preview validated PDF',exact:true}).click();
+  const rendered=page.getByRole('region',{name:'Validated saved resume PDF',exact:true});
+  await expect(rendered).toHaveAttribute('data-pdf-rendered','true');
+  await rendered.getByText('Read or copy page text',{exact:true}).click();
+  await expect(rendered.locator('pre')).toContainText('Java');
   versions=await (await request.get(`${api}/workspace/items`,{headers})).json();
   const saved=versions[0];
   const outsider=await request.post(`${api}/auth/register`,{data:{email:`export-${randomUUID()}@example.test`,password:"Resume-Test-Password1",name:"Export outsider"}});

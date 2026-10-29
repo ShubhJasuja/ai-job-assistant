@@ -1,6 +1,9 @@
 package com.jobassistant.dto;
 
 public class ResumeRequest {
+    private com.jobassistant.service.ResumeDesign design;
+    public com.jobassistant.service.ResumeDesign getDesign(){return design;}
+    public void setDesign(com.jobassistant.service.ResumeDesign design){this.design=design;}
     @jakarta.validation.constraints.NotBlank
     @jakarta.validation.constraints.Size(max=255)
     private String title;

@@ -40,6 +40,7 @@ public class Resume {
 
     @Builder.Default @Column(nullable=false, length=16) private String format = "TEXT";
     @Column(columnDefinition="TEXT") private String latexSource;
+    @Column(columnDefinition="TEXT") private String designSource;
 
     private Boolean isBase; // true = base resume, false = tailored version
 

@@ -63,7 +63,7 @@ public class CompensationTaskStore {
     @Transactional
     public void complete(Task task,GreenhousePayEnrichment.Detail result){
         // Inventory takes the job lock before its queue row; use the same order to avoid deadlocks.
-        db.queryForList("SELECT id FROM jobs WHERE id=? FOR UPDATE",Long.class,task.jobId());
+        db.queryForList("SELECT id FROM jobs WHERE id=? FOR NO KEY UPDATE",Long.class,task.jobId());
         // Lock/verify lease before applying results: an intervening inventory update invalidates old work.
         var owned=db.queryForList("SELECT job_id FROM job_compensation_tasks WHERE job_id=? AND lease_token=? AND lease_until>clock_timestamp() FOR UPDATE",Long.class,task.jobId(),task.token());
         if(owned.isEmpty())return;

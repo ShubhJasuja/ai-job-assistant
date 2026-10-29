@@ -24,7 +24,7 @@ See [PROJECT_REVIEW.md](PROJECT_REVIEW.md) for the 2026-10-22 working-tree inven
 
 The product is branded **Pathwise** in the React/TypeScript frontend. Job discovery is connected to verified public Greenhouse boards for Stripe, Anthropic, Datadog, Cloudflare, and MongoDB, with role/technology-aware search, suggestions, saved-job states, match explanations, and an application list. Search has bounded page endpoints for frontend use; the legacy list endpoints remain available.
 
-This is an MVP foundation, not yet a production-complete job platform. The workspace includes profile onboarding, resume text/PDF import and preview, manual job-specific tailoring with reviewed versions and text/print export, application notes/timeline/follow-up dates/recruiter/tags, saved searches, in-app reminders, cover-letter drafts, and interview preparation. Email/webhook delivery, automated approved site adapters, production operations, and comprehensive release assurance remain incomplete. AI is disabled by default. Any future application assistance must retain explicit human review and final approval.
+This is an MVP foundation, not yet a production-complete job platform. The workspace includes profile onboarding, resume text/PDF import and preview, job-description tailoring with reviewed versions, a structured section editor, three templates, and saved PDF/DOCX exports, application notes/timeline/follow-up dates/recruiter/tags, saved searches, in-app reminders, cover-letter drafts, and interview preparation. Email/webhook delivery, automated approved site adapters, production operations, and comprehensive release assurance remain incomplete. AI is disabled by default. Any future application assistance must retain explicit human review and final approval.
 
 ## Verified Features
 
@@ -255,7 +255,7 @@ Use the Resume studio workflow below. The older selected-job tailoring flow is s
 
 ## Resume studio (latest flow)
 
-Open Resumes and import PDF/TXT, the original single-file .tex source, or pasted text. Paste a job description, generate a separate draft, review the actual wording changes and relevance comparison, save, and approve before export. LaTeX versions compile the retained template using the isolated optional Docker compiler; PDF-only imports cannot recover that source. Local editing is conservative; optional Groq AI returns evidence-linked wording edits. See [RESUME_STUDIO.md](RESUME_STUDIO.md) for setup, privacy, scoring, supported templates and limitations. AI and PDF compilation default off.
+Open Resumes and import PDF/TXT, the original single-file .tex source, or pasted text. Paste a job description, generate a separate draft, review the actual wording changes and relevance comparison, save, and approve before export. LaTeX versions compile the retained template using the isolated optional Docker compiler; PDF-only imports cannot recover that source. Local editing is conservative; optional Groq AI returns evidence-linked wording edits. See [RESUME_STUDIO.md](RESUME_STUDIO.md) for setup, privacy, scoring, supported templates and limitations. AI and original LaTeX compilation default off; structured/text PDF export does not need that compiler. See [RESUME_BUILDER.md](RESUME_BUILDER.md) for autosave, actual PDF viewing, templates and editable DOCX.
 
 ## Production deployment and audit status
 

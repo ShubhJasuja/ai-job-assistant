@@ -51,6 +51,15 @@ try {
     if($revoked.StatusCode -ne 401){throw 'Replayed session still has access.'}
     $auth=Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/auth/login' -Method Post -Body $body -ContentType 'application/json'
     $headers=@{Authorization="Bearer $($auth.accessToken)"}
+    $resumeBody=@{title='Container resume';content='Confirmed structured resume';design=@{template='MODERN';fullName='Fixture Candidate';headline='Operations coordinator';contact='India';sections=@(@{heading='Experience';body='- Prepared supplier reports.'})}} | ConvertTo-Json -Depth 8
+    $resume=Invoke-RestMethod 'http://127.0.0.1:18088/api/v1/resumes' -Method Post -Headers $headers -Body $resumeBody -ContentType 'application/json'
+    if($resume.design.template -ne 'MODERN' -or !$resume.content.Contains('Prepared supplier reports')){throw 'Structured resume persistence failed.'}
+    $root=Split-Path -Parent $PSScriptRoot
+    $pdfPath=Join-Path $root 'target/container-structured-resume.pdf'
+    $docxPath=Join-Path $root 'target/container-structured-resume.docx'
+    Invoke-WebRequest "http://127.0.0.1:18088/api/v1/resumes/$($resume.id)/document/pdf?revision=$($resume.revision)" -Headers $headers -OutFile $pdfPath
+    Invoke-WebRequest "http://127.0.0.1:18088/api/v1/resumes/$($resume.id)/document/docx?revision=$($resume.revision)" -Headers $headers -OutFile $docxPath
+    if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($pdfPath),0,5) -ne '%PDF-' -or [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($docxPath),0,2) -ne 'PK'){throw 'Network-free production PDF/DOCX export failed.'}
     $denied=Invoke-WebRequest 'http://127.0.0.1:18080/api/v1/job-sources/refresh' -Method Post -Headers $headers -SkipHttpErrorCheck
     if($denied.StatusCode -ne 403){throw "Expected ordinary-user denial 403; received $($denied.StatusCode)."}
     'UPDATE users SET role=''ADMIN'' WHERE email=''smoke@example.test'';' | docker exec -i $db psql -U audit -d audit -v ON_ERROR_STOP=1 | Out-Null

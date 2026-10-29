@@ -103,6 +103,12 @@ public class ResumeService {
     }
 
     private void applySource(Resume resume, ResumeRequest request) {
+        if(request.getDesign()!=null){
+            if("LATEX".equals(request.getFormat())||"LATEX".equals(resume.getFormat()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Keep the original LaTeX template. Create a separate structured resume instead.");
+            var design=request.getDesign().checked();
+            resume.setDesignSource(design.json());resume.setContent(design.text());resume.setFormat("TEXT");resume.setLatexSource(null);return;
+        }
+        resume.setDesignSource(null); // Plain-text edits cannot leave an obsolete structured preview attached.
         if("LATEX".equals(request.getFormat())) {
             String source=request.getLatexSource();
             if(source==null||!LatexTemplate.looksLikeTex(source))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Provide the complete original .tex source.");
@@ -118,6 +124,7 @@ public class ResumeService {
     private ResumeResponse toResponse(Resume r) {
         ResumeResponse response=new ResumeResponse(r.getId(), r.getTitle(), r.getContent(), r.getIsBase());
         response.setFormat(r.getFormat());response.setLatexSource(r.getLatexSource());
+        response.setDesign(ResumeDesign.parse(r.getDesignSource()));
         response.setRevision(r.getRevision()); return response;
     }
 }

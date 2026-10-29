@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node ../scripts/package-extension.mjs",
-    "prebuild": "node ../scripts/package-extension.mjs",
+    "predev": "node ../scripts/package-extension.mjs && node ../scripts/package-pdf-assets.mjs",
+    "prebuild": "node ../scripts/package-extension.mjs && node ../scripts/package-pdf-assets.mjs",
     "test:extension": "node --test --test-concurrency=1 ../extension/test/*.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -19,6 +19,7 @@
     "@fontsource-variable/sora": "^5.3.0",
     "axios": "^1.7.0",
     "motion": "^14.6.0",
+    "pdfjs-dist": "6.4.299",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-query": "^3.39.3"

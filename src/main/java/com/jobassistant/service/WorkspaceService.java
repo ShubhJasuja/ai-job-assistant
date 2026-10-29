@@ -55,6 +55,7 @@ public class WorkspaceService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"The original resume changed. Generate a new draft from the latest original.");
             item.setOriginalContent(item.getResume().getContent());
             item.setOriginalLatexSource(item.getResume().getLatexSource());
+            item.setOriginalDesignSource(item.getResume().getDesignSource());
         }
         if(id!=null && item.getKind()==WorkspaceItem.Kind.RESUME_VERSION && !Objects.equals(item.getOriginalContent(),request.expectedOriginalContent()) && request.expectedOriginalContent()!=null)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"The original snapshot cannot change.");

@@ -62,8 +62,12 @@ public class JobSourceIngestionWriter {
             if(existing==null&&key!=null)existing=repository.findByCanonicalPostingKey(key).orElse(null);
             // Serialize with the salary worker before reading retained pay. Refresh avoids writing an old
             // Hibernate snapshot over compensation saved while this inventory transaction was fetching rows.
+            // PostgreSQL NO KEY UPDATE permits candidate FK inserts while the inventory transaction runs.
             if(existing!=null&&entityManager!=null&&"greenhouse".equals(existing.getSource())){
-                entityManager.lock(existing,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+                var dialect=entityManager.unwrap(org.hibernate.Session.class).getSessionFactory().unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class).getJdbcServices().getDialect();
+                if(dialect instanceof org.hibernate.dialect.PostgreSQLDialect)
+                    entityManager.createNativeQuery("SELECT id FROM jobs WHERE id=:id FOR NO KEY UPDATE").setParameter("id",existing.getId()).getSingleResult();
+                else entityManager.lock(existing,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
                 entityManager.refresh(existing);
             }
             if (existing == null) {

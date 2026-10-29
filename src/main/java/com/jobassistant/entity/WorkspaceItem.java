@@ -23,6 +23,7 @@ public class WorkspaceItem {
     @Column(columnDefinition="TEXT") private String originalContent;
     @Column(columnDefinition="TEXT") private String jobDescription;
     @Column(columnDefinition="TEXT") private String originalLatexSource;
+    @Column(columnDefinition="TEXT") private String originalDesignSource;
     @Column(columnDefinition="TEXT") private String latexSource;
     @Version private Long revision = 0L;
     private LocalDateTime deletedAt;
