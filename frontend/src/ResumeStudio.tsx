@@ -1,3 +1,4 @@
+import {applicationProfileAPI} from './services/applicationProfile';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import ResumeProgress from './ResumeProgress';
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -111,12 +112,12 @@ function ResumeEditor({
     }
     let active = true;
     setLoading(true);
-    Promise.all([workspaceAPI.resumes(), workspaceAPI.items()])
-      .then(([r, v]) => {
+    Promise.all([workspaceAPI.resumes(), workspaceAPI.items(), applicationProfileAPI.get()])
+      .then(([r, v, identity]) => {
         if (active) {
           setOriginals(r);
           setVersions(v.filter((i) => i.kind === "RESUME_VERSION"));
-          if(embedded&&r.length===1)chooseOriginal(r[0]);
+          if(embedded){const selected=identity.resumeStatus==='READY'?r.find(resume=>resume.id===identity.defaultResumeId):undefined;if(selected)chooseOriginal(selected);else if(r.length===1)chooseOriginal(r[0]);}
         }
       })
       .catch((e) => {

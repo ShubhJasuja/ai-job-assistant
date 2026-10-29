@@ -2,6 +2,7 @@ import {signOut} from './services/api';
 import {AccountSecurity} from './AccountAccess';
 import AccountDataControls from './AccountDataControls';
 import ApplicationTracker from './ApplicationTracker';
+import ApplicationProfile from './ApplicationProfile';
 import {
   useCallback,
   useEffect,
@@ -97,6 +98,7 @@ export default function Workspace({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [identityDirty,setIdentityDirty]=useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [job, setJob] = useState<Job | null>(targetJob);
@@ -145,11 +147,11 @@ export default function Workspace({
   }, [targetJob]);
   useEffect(() => {
     const listener = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
+      if (dirty||identityDirty) e.preventDefault();
     };
     window.addEventListener("beforeunload", listener);
     return () => window.removeEventListener("beforeunload", listener);
-  }, [dirty]);
+  }, [dirty,identityDirty]);
   useEffect(() => {
     if (!jobQuery.trim()) {
       setJobOptions([]);
@@ -173,12 +175,12 @@ export default function Workspace({
   }, [jobQuery]);
   useEffect(() => {
     const listener = (e: Event) => {
-      if (dirty && !window.confirm("Discard unsaved edits?"))
+      if ((dirty||identityDirty) && !window.confirm("Discard unsaved edits?"))
         e.preventDefault();
     };
     window.addEventListener("pathwise:navigate", listener);
     return () => window.removeEventListener("pathwise:navigate", listener);
-  }, [dirty]);
+  }, [dirty,identityDirty]);
 
   async function act(
     work: () => Promise<unknown>,
@@ -452,6 +454,7 @@ export default function Workspace({
             </>
           )}
           {view === "Profile" && (
+            <><ApplicationProfile onDirty={setIdentityDirty}/>
             <form
               className="workspace-card workspace-form"
               onSubmit={(e) => {
@@ -605,6 +608,7 @@ export default function Workspace({
                 </button>
               </div>
             </form>
+            </>
           )}
           {view === "Applications" && <ApplicationTracker key={token} applications={applications} resumes={resumes} items={items} reload={()=>reload(true)} navigate={navigate} prepare={prepare} onDirty={setDirty}/>}
           {view === "Saved searches" && (

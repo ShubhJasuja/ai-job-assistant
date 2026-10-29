@@ -12,18 +12,25 @@ import java.util.stream.Collectors;
 /** Conservative evidence score, not a probability of an offer. Unknown criteria earn no points. */
 @Component
 public class MatchingEngine {
+    private ApplicationIdentityService applicationIdentity;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void configureApplicationIdentity(ApplicationIdentityService applicationIdentity){this.applicationIdentity=applicationIdentity;}
     private final MatchingProperties props;
     public MatchingEngine(MatchingProperties props) { this.props=props; }
-    public JobMatch compute(User user,CandidateProfile profile,Job job) {
+    public List<String> confirmedResumeSkills(User user){return applicationIdentity==null||user.getId()==null?List.of():applicationIdentity.matchingSkills(user.getId());}
+    public JobMatch compute(User user,CandidateProfile profile,Job job) {return compute(user,profile,job,confirmedResumeSkills(user));}
+    public JobMatch compute(User user,CandidateProfile profile,Job job,List<String> resumeSkills) {
         Set<String> candidate=safe(profile.getSkills()).stream().map(Skill::getName).filter(Objects::nonNull).map(MatchingEngine::canonicalSkill).collect(Collectors.toSet());
+        resumeSkills.stream().map(MatchingEngine::canonicalSkill).forEach(candidate::add);
         Map<String,String> requirements=new LinkedHashMap<>();
         safe(job.getJobSkills()).stream().map(JobSkill::getSkill_name).filter(s->s!=null&&!s.isBlank()).forEach(s->requirements.putIfAbsent(canonicalSkill(s),s));
         List<String> matched=new ArrayList<>(),missing=new ArrayList<>();
         requirements.forEach((key,value)->{if(candidate.contains(key))matched.add(value);else missing.add(value);});
         int score=requirements.isEmpty()?0:(int)Math.round(props.getWeightSkills()*matched.size()/(double)requirements.size());
         StringBuilder explanation=new StringBuilder("Evidence fit, not a hiring probability. Unknown information earns no points. ");
+        if(!resumeSkills.isEmpty())explanation.append("Includes user-confirmed skills from your current default resume. ");
         explanation.append(requirements.isEmpty()?"Skills: not specified. ":"Skills: "+matched.size()+" of "+requirements.size()+" listed skills evidenced ("+score+"/"+props.getWeightSkills()+"). ");
-        if(!missing.isEmpty())explanation.append("Not evidenced in profile: ").append(String.join(", ",missing)).append(". ");
+        if(!missing.isEmpty())explanation.append(resumeSkills.isEmpty()?"Not evidenced in profile: ":"Not evidenced in profile or confirmed resume: ").append(String.join(", ",missing)).append(". ");
         String description=JobText.cleanHtml(job.getDescription());
         Integer minimum=minimumYears(description);
         Integer years=candidateYears(profile);

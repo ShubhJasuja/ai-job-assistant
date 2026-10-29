@@ -16,7 +16,7 @@ class ApiResourceLimitFilterTest {
         var store=org.mockito.Mockito.mock(DistributedRequestLimiter.class);
         org.mockito.Mockito.when(store.admit(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyInt())).thenReturn(new DistributedRequestLimiter.Decision(true,true,1));
         var filter=new ApiResourceLimitFilter(store);
-        filter.doFilter(new MockHttpServletRequest("POST","/api/v1/resumes/import"),new MockHttpServletResponse(),new MockFilterChain());
+        filter.doFilter(new MockHttpServletRequest("POST","/api/v1/resumes/extract"),new MockHttpServletResponse(),new MockFilterChain());
         filter.doFilter(new MockHttpServletRequest("GET","/api/v1/account/export"),new MockHttpServletResponse(),new MockFilterChain());
         org.mockito.Mockito.verify(store,org.mockito.Mockito.times(2)).admit(org.mockito.ArgumentMatchers.startsWith("expensive:"),org.mockito.ArgumentMatchers.eq(6));
     }

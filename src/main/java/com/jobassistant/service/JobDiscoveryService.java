@@ -60,10 +60,11 @@ public class JobDiscoveryService {
         Map<Long, ApplicationStatus> applicationStatuses = applicationRepository.findByUserId(user.getId()).stream()
                 .collect(Collectors.toMap(application -> application.getJob().getId(), Application::getStatus));
 
+        var resumeSkills=matchingEngine.confirmedResumeSkills(user);
         List<JobDiscoveryResponse> responses = jobService.searchJobs(
                         keyword, company, location, remote, employmentType, true, skill).stream()
                 .map(job -> {
-                    JobMatch match = profile == null ? null : matchingEngine.compute(user, profile, job);
+                    JobMatch match = profile == null ? null : matchingEngine.compute(user, profile, job, resumeSkills);
                     String userState = Optional.ofNullable(applicationStatuses.get(job.getId()))
                             .map(status -> isSubmittedStatus(status) ? "APPLIED" : "TRACKED")
                             .orElseGet(() -> Optional.ofNullable(states.get(job.getId()))
@@ -108,8 +109,9 @@ public class JobDiscoveryService {
             .collect(Collectors.toMap(item -> item.getJob().getId(),JobUserState::getState));
         Map<Long,ApplicationStatus> statuses=applicationRepository.findByUserId(user.getId()).stream()
             .collect(Collectors.toMap(item -> item.getJob().getId(),Application::getStatus));
+        var resumeSkills=matchingEngine.confirmedResumeSkills(user);
         var responses=page.getContent().stream().map(job -> {
-            JobMatch match=profile==null?null:matchingEngine.compute(user,profile,job);
+            JobMatch match=profile==null?null:matchingEngine.compute(user,profile,job,resumeSkills);
             String userState=statuses.containsKey(job.getId())?(isSubmittedStatus(statuses.get(job.getId()))?"APPLIED":"TRACKED"):
                 Optional.ofNullable(states.get(job.getId())).map(Enum::name).orElse("NONE");
             return responseFor(job,match,userState);

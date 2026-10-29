@@ -37,6 +37,9 @@ import java.util.regex.Pattern;
  */
 @Service
 public class JobService {
+    private ApplicationIdentityService applicationIdentity;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void configureApplicationIdentity(ApplicationIdentityService applicationIdentity){this.applicationIdentity=applicationIdentity;}
     private com.jobassistant.repository.CandidateProfileRepository rankingProfiles;
     @org.springframework.beans.factory.annotation.Autowired public void configureRankingProfiles(com.jobassistant.repository.CandidateProfileRepository profiles){this.rankingProfiles=profiles;}
 
@@ -131,7 +134,10 @@ public class JobService {
         validatePageWindow(offset,limit);
         boolean rank=filters.relevance();
         var profile=rank&&userId!=null&&rankingProfiles!=null?rankingProfiles.findByUserId(userId).orElse(null):null;
-        List<String> profileSkills=profile==null?List.of():profile.getSkills().stream().map(com.jobassistant.entity.Skill::getName).filter(java.util.Objects::nonNull).map(String::toLowerCase).distinct().limit(12).toList();
+        var rankSkills=new java.util.LinkedHashSet<String>();
+        if(rank&&userId!=null&&applicationIdentity!=null)applicationIdentity.matchingSkills(userId).stream().map(MatchingEngine::canonicalSkill).forEach(rankSkills::add);
+        if(profile!=null)profile.getSkills().stream().map(com.jobassistant.entity.Skill::getName).filter(java.util.Objects::nonNull).map(MatchingEngine::canonicalSkill).forEach(rankSkills::add);
+        List<String> profileSkills=rankSkills.stream().limit(100).toList();
         List<String> roleTerms=profile==null||profile.getPreferredRoles()==null?List.of():java.util.Arrays.stream(profile.getPreferredRoles().split("[,;]")).map(String::trim).filter(t->!t.isBlank()).limit(3).toList();
         if(days!=null && (days<1 || days>365)) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Posted window must be 1–365 days");
         final java.time.Instant publicationNow=java.time.Instant.now();
@@ -143,7 +149,12 @@ public class JobService {
                 var orders=new ArrayList<jakarta.persistence.criteria.Order>();
                 if(rank&&((keyword!=null&&!keyword.isBlank())||!profileSkills.isEmpty()||!roleTerms.isEmpty())){jakarta.persistence.criteria.Expression<Integer> relevance=builder.literal(0);
                     if(keyword!=null&&!keyword.isBlank()){relevance=builder.sum(relevance,builder.<Integer>selectCase().when(contains(builder,root.get("title"),keyword.toLowerCase(Locale.ROOT)),30).otherwise(0));relevance=builder.sum(relevance,builder.<Integer>selectCase().when(contains(builder,root.get("company"),keyword.toLowerCase(Locale.ROOT)),10).otherwise(0));}
-                    for(String term:profileSkills)relevance=builder.sum(relevance,builder.<Integer>selectCase().when(skillExists(root,query,builder,s->builder.equal(builder.lower(s.get("skill_name")),term)),8).otherwise(0));
+                    if(!profileSkills.isEmpty()){
+                        var count=query.subquery(Long.class);var evidence=count.from(JobSkill.class);var name=builder.lower(evidence.<String>get("skill_name"));
+                        var normalized=builder.<String>selectCase().when(name.in("react.js","reactjs"),"react").when(name.in("nodejs","node js"),"node.js").when(builder.equal(name,"postgres"),"postgresql").otherwise(name);
+                        count.select(builder.countDistinct(normalized)).where(builder.equal(evidence.get("job").get("id"),root.get("id")),normalized.in(profileSkills));
+                        relevance=builder.sum(relevance,builder.prod(builder.toInteger(count),8));
+                    }
                     for(String term:roleTerms)relevance=builder.sum(relevance,builder.<Integer>selectCase().when(contains(builder,root.get("title"),term.toLowerCase(Locale.ROOT)),20).otherwise(0));
                     orders.add(builder.desc(relevance));
                 }

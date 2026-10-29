@@ -14,9 +14,11 @@ test('reviewed employer handoff preserves exact materials and never claims submi
   expect(created.ok()).toBeTruthy();const job=await created.json();
   try{
     const seed=await request.post(`${api}/application-assistance/drafts`,{headers,data:{jobId:job.id,name:'Asha Example',email:`prepare-${suffix}@example.test`,phone:'',details:{},answers:{},format:'TEXT',resumeId:resume.id}});expect(seed.ok()).toBeTruthy();
+    expect((await request.put(`${api}/application-profile`,{headers,data:{name:'New reusable name',email:'reusable@example.test',phone:'+91 9000000000',details:{given_name:'New'},skills:[],confirmed:true}})).ok()).toBeTruthy();
     await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);await page.goto('/#Applications');
     await page.locator('.tracker-row').filter({hasText:job.title}).click();await page.getByText('Saved materials and automation history',{exact:true}).click();await page.getByRole('button',{name:'View saved application materials'}).click();
     await page.getByRole('button',{name:'← Edit application'}).click();
+    await expect(page.getByLabel('Full name',{exact:true})).toHaveValue('Asha Example');
     await page.getByRole('button',{name:'Add screening answer'}).click();
     await page.getByLabel('Question or topic').fill('Work authorization');await page.getByLabel('Your answer',{exact:true}).fill('I will confirm directly with the employer.');
     await page.getByRole('button',{name:'Continue to documents →'}).click();

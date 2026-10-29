@@ -14,7 +14,10 @@ public class JobSkillNormalizer {
             "Data Analysis", "Node.js", "React.js", "C++", "C#", "Python", "Java", "React", "Angular",
             "Vue", "SQL", "MySQL", "MongoDB", "Redis", "Docker", "AWS", "Azure", "GCP", "Terraform",
             "GraphQL", "REST", "HTML", "CSS", "Figma", "Excel", "Tableau", "Power BI", "Pandas",
-            "PyTorch", "TensorFlow", "Git", "Linux", "Agile", "Communication", "Leadership"
+            "PyTorch", "TensorFlow", "Git", "Linux", "Agile", "Communication", "Leadership",
+            "Accounting", "Bookkeeping", "Invoice reconciliation", "Sales", "Customer support",
+            "Recruitment", "Payroll", "Operations", "Supply chain", "Content writing", "Digital marketing",
+            "Research", "Financial analysis", "Customer service", "Project management", "Quality assurance", "Human resources"
     );
 
     public List<String> normalize(Collection<String> supplied, String title, String description) {

@@ -77,9 +77,10 @@ public class MatchService {
             // Clear existing matches for user to prevent duplicate (user,job) pairs.
             matchRepo.deleteByUserId(user.getId());
 
+            var resumeSkills=engine.confirmedResumeSkills(user);
             for (Job job : jobs) {
                 if (job.getIsActive() == null || !job.getIsActive()) continue;
-                JobMatch match = engine.compute(user, profile, job);
+                JobMatch match = engine.compute(user, profile, job, resumeSkills);
                 matchRepo.save(match);
             }
         }
@@ -92,9 +93,10 @@ public class MatchService {
         if (profile == null) return;
         List<Job> jobs = jobRepo.findByIsActive(Boolean.TRUE);
         matchRepo.deleteByUserId(user.getId());
+        var resumeSkills=engine.confirmedResumeSkills(user);
         for (Job job : jobs) {
             if (job.getIsActive() == null || !job.getIsActive()) continue;
-            JobMatch match = engine.compute(user, profile, job);
+            JobMatch match = engine.compute(user, profile, job, resumeSkills);
             matchRepo.save(match);
         }
     }

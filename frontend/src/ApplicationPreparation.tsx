@@ -1,6 +1,7 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'motion/react';
 import {api} from './services/api';
+import {applicationProfileAPI} from './services/applicationProfile';
 import {workspaceAPI,ResumeDocument,WorkspaceItem,safeExternalUrl} from './services/workspace';
 import {jobsAPI} from './services/jobs';
 import {Job} from './types';
@@ -27,9 +28,9 @@ export default function ApplicationPreparation({jobId,done,tailor}:{jobId:number
   const [attachmentFile,setAttachmentFile]=useState<Blob|null>(null);
   const reduced=useReducedMotion();const heading=useRef<HTMLHeadingElement>(null);const approvedNavigation=useRef(false);
   useEffect(()=>{let active=true;setLoading(true);setError('');
-    Promise.all([jobsAPI.get(jobId),workspaceAPI.resumes(),workspaceAPI.items(),workspaceAPI.profile(),api.get<Capability>(`${root}/jobs/${jobId}/capability`),api.get<Draft>(`${root}/jobs/${jobId}/draft`)])
-    .then(([job,resumes,items,profile,capability,existing])=>{if(!active)return;setJob(job);setResumes(resumes);setItems(items);setCapability(capability.data);
-      const d=existing.data?.id?existing.data:null;setDraft(d);setName(d?.review.name||profile.name);setEmail(d?.review.email||profile.email);setPhone(d?.review.phone||'');setDetails(d?.review.details||{skills:profile.skills.join(', ')});setResume(d?.review.versionId?`v:${d.review.versionId}`:d?.review.resumeId?`r:${d.review.resumeId}`:'');setLetter(d?.review.coverLetterId?String(d.review.coverLetterId):'');setFormat(d?.review.resume?.contentType==='application/pdf'?'PDF':'TEXT');setAnswers(Object.entries(d?.review.answers||{}).map(([question,answer])=>({question,answer})));setDirty(false);setApproved(false);setEditPanel(0);setStep(d?d.taskId?d.taskAction==='SUBMIT'?2:3:['SUBMITTED','UNCERTAIN','SUBMITTING','USER_REPORTED'].includes(d.status)||d.status==='USER_ACTION_REQUIRED'&&!d.preparation?2:d.preparation?1:d.capability==='ASSISTED_APPLY'?3:1:0);
+    Promise.all([jobsAPI.get(jobId),workspaceAPI.resumes(),workspaceAPI.items(),workspaceAPI.profile(),api.get<Capability>(`${root}/jobs/${jobId}/capability`),api.get<Draft>(`${root}/jobs/${jobId}/draft`),applicationProfileAPI.get()])
+    .then(([job,resumes,items,profile,capability,existing,identity])=>{if(!active)return;setJob(job);setResumes(resumes);setItems(items);setCapability(capability.data);
+      const d=existing.data?.id?existing.data:null;setDraft(d);setName(d?d.review.name:identity.name||profile.name);setEmail(d?d.review.email:identity.email||profile.email);setPhone(d?d.review.phone:identity.phone);setDetails(d?d.review.details:{...identity.details,skills:[...new Set([...profile.skills,...(identity.resumeStatus==='READY'?identity.skills:[])])].join(', ')});setResume(d?.review.versionId?`v:${d.review.versionId}`:d?.review.resumeId?`r:${d.review.resumeId}`:!d&&identity.resumeStatus==='READY'&&identity.defaultResumeId?`r:${identity.defaultResumeId}`:'');setLetter(d?.review.coverLetterId?String(d.review.coverLetterId):'');setFormat(d?.review.resume?.contentType==='application/pdf'?'PDF':'TEXT');setAnswers(Object.entries(d?.review.answers||{}).map(([question,answer])=>({question,answer})));setDirty(false);setApproved(false);setEditPanel(0);setStep(d?d.taskId?d.taskAction==='SUBMIT'?2:3:['SUBMITTED','UNCERTAIN','SUBMITTING','USER_REPORTED'].includes(d.status)||d.status==='USER_ACTION_REQUIRED'&&!d.preparation?2:d.preparation?1:d.capability==='ASSISTED_APPLY'?3:1:0);
     }).catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};
   },[jobId,retry]);
   useEffect(()=>()=>{if(attachmentUrl)URL.revokeObjectURL(attachmentUrl);},[attachmentUrl]);

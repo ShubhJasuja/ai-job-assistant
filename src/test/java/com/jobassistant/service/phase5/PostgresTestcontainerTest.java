@@ -68,6 +68,8 @@ public class PostgresTestcontainerTest {
         var original=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(owner).title("Private resume").content("Private stored evidence").isBase(true).build());
         privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(owner).baseResume(original).title("Private version").content("Private derived evidence").isBase(false).build());
         var untouched=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(other).title("Other owner").content("Other stored evidence").isBase(true).build());
+        db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",owner.getId(),"Private application identity",email,"{}","[]",original.getId());
+        db.update("INSERT INTO application_identities(user_id,full_name,email,details_json,confirmed_skills_json,default_resume_id,updated_at) VALUES(?,?,?,?,?,?,CURRENT_TIMESTAMP)",other.getId(),"Other application identity","other-"+email,"{}","[]",untouched.getId());
         var bytes=new java.io.ByteArrayOutputStream();accountData.export(owner.getId(),bytes);
         org.assertj.core.api.Assertions.assertThat(bytes.size()).isPositive();long sharedJobs=jobs.count();
         accountData.delete(owner.getId(),"Fixture-Privacy-Password1","DELETE MY ACCOUNT");
@@ -75,6 +77,8 @@ public class PostgresTestcontainerTest {
         org.assertj.core.api.Assertions.assertThat(privateResumes.existsById(untouched.getId())).isTrue();
         org.assertj.core.api.Assertions.assertThat(users.existsById(other.getId())).isTrue();
         org.assertj.core.api.Assertions.assertThat(jobs.count()).isEqualTo(sharedJobs);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM application_identities WHERE user_id=?",Integer.class,owner.getId())).isZero();
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("SELECT count(*) FROM application_identities WHERE user_id=?",Integer.class,other.getId())).isEqualTo(1);
     }
 
     private com.jobassistant.entity.Job queued(String country){
