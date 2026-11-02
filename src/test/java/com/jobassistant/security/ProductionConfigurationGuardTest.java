@@ -3,6 +3,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class ProductionConfigurationGuardTest {
     private final String strong="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    @Test void productionRejectsTheLocalDockerCompiler(){var guard=new ProductionConfigurationGuard(strong,"https://pathwise.example",true);org.springframework.test.util.ReflectionTestUtils.setField(guard,"localCompiler",true);assertThrows(IllegalStateException.class,guard::compilerIsolation);}
     @Test void productionCannotDisableSecureSessionCookies(){assertThrows(IllegalStateException.class,()->new ProductionConfigurationGuard(strong,"https://pathwise.example",false));assertDoesNotThrow(()->new ProductionConfigurationGuard(strong,"https://pathwise.example",true));}
     @Test void rejectsMissingPredictableSecretsAndUnsafeOrigins() {
         for(String secret:new String[]{"","change-me-at-least-32-characters-long","x".repeat(64)})

@@ -51,3 +51,5 @@
 
 /* Keep multi-location employer lists compact; complete locations remain in job details. */
 .job-card .job-company { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-height: 3.2em; }
+.product-feedback fieldset{border:0;padding:0;min-width:0}.private-feedback-list{list-style:none;padding:0}.private-feedback-list li{border-top:1px solid var(--line);padding:16px 0}.private-feedback-list p{white-space:pre-wrap;overflow-wrap:anywhere}.product-feedback details>summary{min-height:44px;padding-block:12px;cursor:pointer}.product-feedback textarea{min-height:112px;resize:vertical}
+.product-feedback .notification-check{display:flex;align-items:flex-start;gap:10px;min-height:44px;line-height:1.6}.product-feedback .notification-check input[type=checkbox]{width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:3px 0 0;accent-color:var(--blue)}

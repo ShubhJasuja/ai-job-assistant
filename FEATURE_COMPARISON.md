@@ -1,5 +1,7 @@
 # Pathwise feature comparison and interface audit
 
+Current delivery status (2026-10-30): see RELEASE_EXECUTION.md and the latest PROJECT_REVIEW.md. The historical comparison below predates structured resume templates/PDF/DOCX, reusable confirmed details/default resume, connected autofill, complete saved filters and opted-in delivery, practice progress, distributed collection, the isolated PDF service and private feedback/measurement. Those journeys now have their own implementation and verification documents; the original competitor review is retained as dated context.
+
 Reviewed 2026-10-27 against the current repository and [Astra's public guide](https://useastra.in/guide). Functional baseline: `b28250a`; the interface cleanup described below is included in this delivery. Astra's public descriptions were read in a real browser. Its authenticated/paid features, proprietary data, extension connection and content quality were not tested. This is not a claim of feature-by-feature quality equivalence or production certification.
 
 ## What is working, partial and missing

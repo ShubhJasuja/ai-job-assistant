@@ -59,6 +59,10 @@ The private monitor checks readiness, backup freshness and repeated/stale source
 - `scripts/Test-ProductionContainers.ps1`: fresh production migrations and authorization, Nginx cookie rotation/replay checks, then a real browser through an isolated local HTTPS edge. The fixture CA is accepted only in that browser context; no machine trust store is changed.
 - `scripts/Test-BackupRestore.ps1`: encrypted/signed backup, actual restore, post-snapshot deletion reconciliation, shared/private preservation, stale execution invalidation, non-empty refusal and tamper refusal.
 - `scripts/Test-Monitor.ps1`: owned HTTP endpoint verifies quiet initial state, failures, recovery, source degradation, duplicate suppression and retry identity.
+- `scripts/Test-ResumePdfWorker.ps1`: actual original/tailored compilation and authenticated private transport, replay rejection and mandatory namespace/filesystem/network/timeout preflight. The optional production-container PDF fixture additionally checks the HTTPS studio and stopped-worker recovery.
+- `frontend/checks/read-capacity.mjs` (run from `frontend`): 96 bounded searches/suggestions/private reads at concurrency eight, using an owned synthetic account removed afterward. It accepts only the local API ports and saves counts/latency, never response bodies or credentials. The production fixture runs it on its disposable catalog; run it separately on the development catalog for meaningful inventory-size observations.
+
+The production-container fixture also stops its own Redis container, verifies readiness becomes unavailable, confirms writes fail closed while bounded public reads remain usable, and verifies readiness recovery after restart. It never stops the development Redis container.
 
 All tools use disposable, uniquely named resources; existing development volumes are never mounted. Current results and limitations are recorded in PROJECT_REVIEW.md. These tests do not replace real DNS/CA deployment, off-host storage, operational ownership or representative production load testing.
 

@@ -5,6 +5,7 @@
 FROM maven:3.9.9-eclipse-temurin-21 AS build
 
 WORKDIR /app
+ENV MAVEN_OPTS="-Xmx512m"
 
 # Keep the dependency cache separate from the disposable build workspace.
 COPY pom.xml .

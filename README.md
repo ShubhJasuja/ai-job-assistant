@@ -1,32 +1,26 @@
-# AI Job & Internship Application Assistant
+# Pathwise
 
 Multi-user platform for job/internship management with deterministic matching, AI-powered analysis, resume tailoring, and application tracking with audit events.
 
 ## Problem Statement
 
-Candidates manually track applications against unstructured descriptions; matching is subjective. This system provides deterministic scoring (skills Jaccard / experience range / location alias / education / remote / role keywords), AI job analysis, resume tailoring against a target job, and structured application-status tracking with audit trails.
+Candidates need a clear way to compare opportunities, prepare truthful application materials and track their search. Pathwise connects employer listings with explainable relevance, reviewed resume tailoring and simple application outcomes.
 
-## Current Product Status
+## Current Product Status — 2026-11-02
 
-Discovery has 37 verified employer-board defaults, hourly company-feed eligibility, a durable rate-limited compensation queue, and server-side disclosed-pay filters. [Source registry](JOB_SOURCE_REGISTRY.md) and [compensation contracts](JOB_METADATA.md) explain coverage, daily budgets and remaining limits. No paid aggregator is enabled.
+Pathwise brings employer-sourced discovery, confirmed application details, job-centred resume/interview tools and simple outcome tracking into one workspace. Open a role, optionally tailor a resume or practise in the same panel, then apply on the employer website. Record the actual outcome without stepping through internal preparation phases. See [job workspace](JOB_WORKSPACE.md).
 
-Discovery now preserves precise source publication times, separates creation/update/check dates, and surfaces disclosed pay in cards and job details. See [publication and compensation contracts](JOB_METADATA.md) for provider support, conservative description extraction, bounded Greenhouse enrichment, date-window semantics and limitations.
+Discovery uses 111 verified public employer boards, incremental bounded collection, cross-instance leases, source health and a rate-limited compensation queue. Publication, creation and last-check timestamps remain distinct; pay is shown only when disclosed. [Source registry](JOB_SOURCE_REGISTRY.md) and [compensation contracts](JOB_METADATA.md) explain coverage and allowances. No paid aggregator or whole-market coverage is implied.
 
-See [the feature comparison and interface audit](FEATURE_COMPARISON.md) for the working, partial and missing candidate journeys compared with the public reference product. The report distinguishes implemented functionality from planned features and documents the current interface simplification.
+Resume import, reviewed description-based tailoring, autosave/conflict protection, a section editor, three templates, real PDF viewing and PDF/DOCX export retain saved revisions. Optional original-template LaTeX exports use a [separate isolated worker](deployment/RESUME_PDF_WORKER.md); the web service never needs its Docker socket. See [Resume Studio](RESUME_STUDIO.md) and [structured builder](RESUME_BUILDER.md).
 
-The default candidate flow is now job-centred: open a role, optionally tailor a resume or practise in the same panel, then Apply directly on the employer website. Record the actual outcome in Applications without stepping through internal preparation phases. [Job workspace](JOB_WORKSPACE.md) documents editing, persistence, tracking and remaining limits. The standalone resume library keeps its four-panel workflow. Home is shared by visitors and signed-in accounts. The newest PROJECT_REVIEW.md entry supersedes historical feature descriptions below.
+[Connected Chrome/Edge autofill](CONNECTED_AUTOFILL.md) pairs once per session and reuses confirmed Profile details and the saved default PDF on supported forms. Inspection and explicit fill approval remain required; final submission stays with the user. The [file package](extension/README.md) remains an optional legacy fallback. Queued server execution is restricted to explicitly configured authorized adapters and is disabled for real employers by default; see [application assistance](APPLICATION_ASSISTANCE.md).
 
-Reviewed application execution now supports fill-only field reports, exact expiring approval and receipt-verified queued submission. See [implementation and verification](AUTOMATION_IMPLEMENTATION.md) and [isolated worker deployment](deployment/APPLICATION_WORKER.md). No real employer is enabled by default; permission and deployment-host verification are required.
+Revocable in-memory sessions, verification/recovery, complete saved-search filters, opt-in digests/reminders, practice history, encrypted account downloads/deletion, private feedback and default-off limited usage measurement are implemented. Local HTTPS, isolated exports, backup/restore, monitoring, browser and extension checks have passed. Optional services require explicit configuration; no real recipient emails, live model calls or employer submissions are implied by owned fixtures.
 
-The existing [Pathwise Autofill for Chrome/Edge](extension/README.md) package flow remains an advanced legacy capability for saved preparation records, accessible through Applications → selected record → Saved materials and automation history. It fills selected supported fields and the saved attachment while leaving final submission to you. The extension ZIP is generated by frontend build/dev startup. File-free pairing and reusable application identity are not implemented; direct Apply does not require this legacy preparation flow.
+The authorized local implementation is complete in [the release register](RELEASE_EXECUTION.md). Public hosting, real sender activation and invited beta are owner-deferred. The newest [project review](PROJECT_REVIEW.md) records actual test evidence, scoped advisory reviews, performance limits and remaining public-release prerequisites. Historical foundation descriptions below do not supersede that register. Relevance is an internal estimate, never an ATS or hiring guarantee.
 
-See [PROJECT_REVIEW.md](PROJECT_REVIEW.md) for the 2026-10-22 working-tree inventory, confirmed bug fixes, verification results, and remaining risks. The older phase notes below are historical; public database search, explicit CORS origins, feed retries/health, and complete-refresh reconciliation now exist in the working tree. Public and personalized discovery now paginate in the database before scoring the visible page, with newest-first ordering and optional posting-date windows.
-
-The product is branded **Pathwise** in the React/TypeScript frontend. Job discovery is connected to verified public Greenhouse boards for Stripe, Anthropic, Datadog, Cloudflare, and MongoDB, with role/technology-aware search, suggestions, saved-job states, match explanations, and an application list. Search has bounded page endpoints for frontend use; the legacy list endpoints remain available.
-
-This is an MVP foundation, not yet a production-complete job platform. The workspace includes profile onboarding, resume text/PDF import and preview, job-description tailoring with reviewed versions, a structured section editor, three templates, and saved PDF/DOCX exports, application notes/timeline/follow-up dates/recruiter/tags, saved searches, in-app reminders, cover-letter drafts, and interview preparation. Email/webhook delivery, automated approved site adapters, production operations, and comprehensive release assurance remain incomplete. AI is disabled by default. Any future application assistance must retain explicit human review and final approval.
-
-## Verified Features
+## Historical foundation features
 
 - **Auth & Profile Foundation** (Phase 1 / 2 — `484d9ec` / `f86ad21`): JWT auth (`jjwt` 0.12.6), `CandidateProfile`, `Preferences`, `Education`, `Experience`; `SecurityConfig` with public GET; env-driven Docker (no hardcoded secrets).
 - **Job Ingestion & Management** (Phase 3 — `f46654a`): `ManualJobIngestion`, `V2/V6/V7` migrations, `Application` + `ApplicationStatus` + audit events (`V4`).
@@ -259,7 +253,7 @@ Open Resumes and import PDF/TXT, the original single-file .tex source, or pasted
 
 ## Production deployment and audit status
 
-See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the verified remediation scope, environment requirements, administrator provisioning, staging checks and remaining public-release blockers. Shared catalog mutations now require ADMIN; new and existing accounts default to USER. The production frontend uses the same-origin API proxy. Hosted PDF export remains disabled until an isolated worker is deployed. Use `scripts/New-SourceArchive.ps1` for source-only distributions instead of zipping the working directory.
+See [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for the verified remediation scope, environment requirements, administrator provisioning, staging checks and remaining public-release blockers. Shared catalog mutations require ADMIN; new and existing accounts default to USER. The production frontend uses the same-origin API proxy. Optional hosted original-template PDF export uses the separate [isolated PDF worker](deployment/RESUME_PDF_WORKER.md); it stays off until explicitly configured. Use `scripts/New-SourceArchive.ps1` for source-only distributions instead of zipping the working directory. Public deployment is currently owner-deferred.
 
 ### Latest workflow improvements
 

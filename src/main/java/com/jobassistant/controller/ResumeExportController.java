@@ -15,6 +15,7 @@ public class ResumeExportController {
     private final WorkspaceItemRepository items;private final CurrentUserService current;private final ResumePdfService pdf;private final TransactionTemplate transactions;
     @org.springframework.beans.factory.annotation.Autowired private ResumeDocumentRenderer renderer;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.context.ApplicationEventPublisher events;
     public ResumeExportController(WorkspaceItemRepository items,CurrentUserService current,ResumePdfService pdf,org.springframework.transaction.PlatformTransactionManager manager){this.items=items;this.current=current;this.pdf=pdf;this.transactions=new TransactionTemplate(manager);}
     record Snapshot(String originalSource,String source,String content,String original,Long revision,String design) {}
     private Snapshot read(Long id,Long revision) {
@@ -28,15 +29,16 @@ public class ResumeExportController {
     @GetMapping("/{id}/pdf") public ResponseEntity<byte[]> export(@PathVariable Long id,@RequestParam Long revision,@RequestParam(defaultValue="false") boolean original) {
         var saved=read(id,revision);
         if(saved.source()==null){
-            byte[] bytes=renderer.pdf(original?saved.original():saved.content(),ResumeDesign.parse(saved.design()));read(id,revision);
+            byte[] bytes=renderer.pdf(original?saved.original():saved.content(),ResumeDesign.parse(saved.design()));read(id,revision);events.publishEvent(new ProductInsightService.ExportEvent(current.getCurrentUserId()));
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore()).header("Content-Disposition","attachment; filename=\"tailored-resume-"+id+".pdf\"").header("X-Resume-Revision",revision.toString()).body(bytes);
         }
         var output=pdf.export(saved.originalSource(),original?saved.originalSource():saved.source(),original?saved.original():saved.content());
         read(id,revision); // Refuse a stale export if another tab changed or unapproved the version during compilation.
+        events.publishEvent(new ProductInsightService.ExportEvent(current.getCurrentUserId()));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header("Content-Disposition","attachment; filename=\""+(original?"original":"tailored")+"-resume-"+id+".pdf\"").header("Cache-Control","no-store").header("X-Resume-Revision",revision.toString()).header("X-PDF-Validation","extractable-text-and-page-layout-checked").header("X-PDF-Pages",String.valueOf(output.pages())).body(output.bytes());
     }
     @GetMapping("/{id}/docx") public ResponseEntity<byte[]> docx(@PathVariable Long id,@RequestParam Long revision){
-        var saved=read(id,revision);byte[] bytes=renderer.docx(saved.content(),ResumeDesign.parse(saved.design()));read(id,revision);
+        var saved=read(id,revision);byte[] bytes=renderer.docx(saved.content(),ResumeDesign.parse(saved.design()));read(id,revision);events.publishEvent(new ProductInsightService.ExportEvent(current.getCurrentUserId()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document")).header("Content-Disposition","attachment; filename=\"tailored-resume-"+id+".docx\"").header("X-Resume-Revision",revision.toString()).body(bytes);
     }
     @GetMapping("/{id}/tex") public ResponseEntity<byte[]> source(@PathVariable Long id,@RequestParam Long revision) {

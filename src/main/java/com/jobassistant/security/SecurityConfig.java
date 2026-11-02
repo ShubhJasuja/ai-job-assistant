@@ -91,7 +91,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/logout-all").authenticated()
                         .requestMatchers(HttpMethod.POST,"/api/v1/notifications/unsubscribe").permitAll()
                         .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
-                        .requestMatchers("/api/v1/job-sources/**", "/api/v1/matches/recalc").hasAuthority("ADMIN")
+                        .requestMatchers("/api/v1/job-sources/**", "/api/v1/matches/recalc", "/api/v1/product-insights/metrics", "/api/v1/product-insights/review").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/jobs", "/api/v1/jobs/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/jobs/**").hasAuthority("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/jobs/**").hasAuthority("ADMIN")

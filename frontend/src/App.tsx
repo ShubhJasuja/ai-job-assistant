@@ -1,4 +1,4 @@
-import {accountKey,getAccessToken,sameAccount,signOut} from './services/api';
+import {accountKey,getAccessToken,sameAccount,signOut,api} from './services/api';
 import { AnimatePresence, motion } from 'motion/react';
 import { lazy, Suspense, Fragment, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { applicationsAPI } from './services/applications';
@@ -208,6 +208,8 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [toast, setToast] = useState('');
   const token = authToken;
+  const usageOwner=accountKey(token);
+  useEffect(()=>{if(!usageOwner)return;let active=true;api.get<{enabled:boolean}>('/product-insights/consent').then(response=>{if(active&&response.data.enabled)void api.post('/product-insights/visit').catch(()=>undefined);}).catch(()=>undefined);return()=>{active=false;};},[usageOwner]);
   const handoff = useEmployerHandoff(token);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState('');

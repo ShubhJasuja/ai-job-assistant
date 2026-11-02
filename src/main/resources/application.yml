@@ -125,6 +125,8 @@ resume-ai:
 
 # Requires the locally built isolated compiler image; disabled by default.
 resume-pdf:
+  worker-url: ${RESUME_PDF_WORKER_URL:}
+  worker-secret: ${RESUME_PDF_WORKER_SECRET:}
   enabled: ${RESUME_PDF_ENABLED:false}
   image: ${RESUME_PDF_IMAGE:pathwise-resume-tex:local}
 

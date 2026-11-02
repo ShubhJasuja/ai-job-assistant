@@ -18,12 +18,15 @@ public class ResumePdfService {
     private final boolean enabled;
     private final String image;
     private final Semaphore capacity=new Semaphore(2);
+    private ResumePdfWorkerClient worker;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) public void configureWorker(ResumePdfWorkerClient worker){this.worker=worker;}
     public ResumePdfService(@Value("${resume-pdf.enabled:false}") boolean enabled,@Value("${resume-pdf.image:pathwise-resume-tex:local}") String image){this.enabled=enabled;this.image=image;}
-    public boolean enabled(){return enabled;}
+    public boolean enabled(){return enabled||worker!=null&&worker.configured();}
     public CheckedPdf export(String originalSource,String tailoredSource,String intended) {
         if(originalSource==null||tailoredSource==null)throw error(422,"Exact-template PDF export requires the original .tex source. A PDF-only upload cannot recover it.");
         if(!capacity.tryAcquire())throw error(429,"PDF compilation is busy. Retry shortly.");
         try {
+            if(worker!=null&&worker.configured())return worker.export(originalSource,tailoredSource,intended);
             byte[] original=compile(originalSource),tailored=originalSource.equals(tailoredSource)?original:compile(tailoredSource);
             return validate(original,tailored,intended);
         } finally {capacity.release();}
@@ -60,6 +63,7 @@ public class ResumePdfService {
     private static byte[] bounded(InputStream stream,int limit)throws IOException {try(stream){byte[] bytes=stream.readNBytes(limit+1);if(bytes.length>limit)throw new IOException("Output limit");return bytes;}}
     static CheckedPdf validate(byte[] original,byte[] output,String intended) {
         try(var baseline=Loader.loadPDF(original);var pdf=Loader.loadPDF(output)) {
+            passive(baseline);passive(pdf);
             if(pdf.getNumberOfPages()>20||pdf.getNumberOfPages()!=baseline.getNumberOfPages())throw error(422,"Tailoring changed the page count. Shorten wording before exporting; template dimensions were not altered.");
             for(int i=0;i<pdf.getNumberOfPages();i++) {
                 var a=baseline.getPage(i).getMediaBox();var b=pdf.getPage(i).getMediaBox();
@@ -89,5 +93,16 @@ public class ResumePdfService {
         } catch(ResponseStatusException e){throw e;}catch(IOException e){throw error(422,"Generated PDF could not be read and validated.");}
     }
     private static String normalize(String s){return java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
+    private static void passive(org.apache.pdfbox.pdmodel.PDDocument document){var catalog=document.getDocumentCatalog().getCOSObject();if(catalog.getDictionaryObject(org.apache.pdfbox.cos.COSName.getPDFName("OpenAction")) instanceof org.apache.pdfbox.cos.COSDictionary action&&!"GoTo".equals(action.getNameAsString(org.apache.pdfbox.cos.COSName.S)))throw error(422,"PDF exports cannot contain active scripts or automatic document actions.");checkObject(catalog,Collections.newSetFromMap(new IdentityHashMap<>()),0);}
+    private static void checkObject(org.apache.pdfbox.cos.COSBase value,Set<org.apache.pdfbox.cos.COSBase> seen,int depth){
+        if(value==null||!seen.add(value))return;if(depth>100||seen.size()>20000)throw error(422,"The PDF object structure exceeds the document validation limit.");
+        if(value instanceof org.apache.pdfbox.cos.COSObject object){checkObject(object.getObject(),seen,depth+1);return;}
+        if(value instanceof org.apache.pdfbox.cos.COSDictionary dictionary){
+            String action=dictionary.getNameAsString(org.apache.pdfbox.cos.COSName.S);
+            if(java.util.stream.Stream.of("JS","AA","EF","EmbeddedFiles","XFA","RichMediaContent").anyMatch(key->dictionary.containsKey(org.apache.pdfbox.cos.COSName.getPDFName(key)))||Set.of("JavaScript","Launch","SubmitForm","ImportData","GoToR","GoToE","Rendition","Movie","Sound").contains(Objects.toString(action,"")))throw error(422,"PDF exports cannot contain active scripts, automatic actions, external file actions or embedded attachments.");
+            if("URI".equals(action)){String link=dictionary.getString(org.apache.pdfbox.cos.COSName.URI);try{if(!Set.of("http","https","mailto","tel").contains(Objects.toString(java.net.URI.create(link).getScheme(),"").toLowerCase(Locale.ROOT)))throw new IllegalArgumentException();}catch(Exception invalid){throw error(422,"PDF links must use supported web, email or phone destinations.");}}
+            for(var child:dictionary.getValues())checkObject(child,seen,depth+1);
+        }else if(value instanceof org.apache.pdfbox.cos.COSArray array)for(var child:array)checkObject(child,seen,depth+1);
+    }
     private static ResponseStatusException error(int code,String message){return new ResponseStatusException(HttpStatus.valueOf(code),message);}
 }

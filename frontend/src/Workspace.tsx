@@ -6,6 +6,7 @@ import AccountDataControls from './AccountDataControls';
 import ApplicationTracker from './ApplicationTracker';
 import ApplicationProfile from './ApplicationProfile';
 import BrowserAssistance from './BrowserAssistance';
+import ProductFeedback from './ProductFeedback';
 import {
   useCallback,
   useEffect,
@@ -939,6 +940,7 @@ Close with a brief thank-you."
                 <AccountSecurity/>
                 <BrowserAssistance/>
                 <AccountDataControls/>
+                <ProductFeedback onDirty={setDirty}/>
                 <hr/>
                 <h3>Session</h3>
                 <p>

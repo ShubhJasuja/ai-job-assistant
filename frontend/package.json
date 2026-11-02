@@ -7,6 +7,7 @@
     "predev": "node ../scripts/package-extension.mjs && node ../scripts/package-pdf-assets.mjs",
     "prebuild": "node ../scripts/package-extension.mjs && node ../scripts/package-pdf-assets.mjs",
     "test:extension": "node --test --test-concurrency=1 ../extension/test/*.test.mjs",
+    "test:account-export": "node --test --test-concurrency=1 checks/account-export-crypto.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

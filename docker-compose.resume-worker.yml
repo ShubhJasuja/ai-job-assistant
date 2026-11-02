@@ -1,0 +1,34 @@
+services:
+  backend:
+    environment:
+      RESUME_PDF_ENABLED: "false"
+      RESUME_PDF_WORKER_URL: http://resume-pdf-worker:8091
+      RESUME_PDF_WORKER_SECRET: ${RESUME_PDF_WORKER_SECRET:?Set an independent random PDF worker secret}
+    networks: [default, pdf-service]
+    depends_on:
+      resume-pdf-worker:
+        condition: service_healthy
+  resume-pdf-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.resume-worker
+      additional_contexts:
+        application_artifact: ./target
+    environment:
+      RESUME_PDF_WORKER_SECRET: ${RESUME_PDF_WORKER_SECRET:?Set an independent random PDF worker secret}
+    networks: [pdf-service]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./deployment/resume-seccomp.json
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1
+    pids_limit: 128
+    restart: unless-stopped
+networks:
+  pdf-service:
+    internal: true

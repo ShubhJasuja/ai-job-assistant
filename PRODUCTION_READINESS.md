@@ -2,7 +2,7 @@
 
 Public release remains blocked. This is a verified incremental hardening batch, not completion of the entire supplied audit or a penetration-test certification.
 
-Latest execution status is tracked in RELEASE_EXECUTION.md. The 2026-10-28 account-session batch implements refresh rotation, replay rejection, server-side sign-out, global revocation and HttpOnly refresh storage; see ACCOUNT_SECURITY.md and the newest PROJECT_REVIEW.md entry. Earlier session findings below are historical. Email verification/recovery, memory-only access-token storage, broader abuse protection and the remaining product/operational gates are still open.
+Latest status (2026-11-02) is tracked in RELEASE_EXECUTION.md and the newest PROJECT_REVIEW.md entry. The authorized local implementation and acceptance checks are complete, including memory-only revocable sessions, recovery/verification, shared abuse controls, private data controls, isolated original-template export, product journeys, optional feedback and local operational fixtures. Public hosting, real sender activation and invited beta remain owner-deferred. Recorded framework/npm/compiler advisories, actual-host isolation/operating ownership and performance limits still require public-release review. The findings and open-item lists below describe historical batches and are superseded by that register; they are not a current assertion that these software flows remain missing.
 
 ## Confirmed and addressed in this batch
 
@@ -27,7 +27,7 @@ Use an independently generated secret of at least 48 bytes and trusted HTTPS COR
 
 Provision an administrator only through trusted database operations after checking the intended account. Example parameterized operator action: `UPDATE users SET role='ADMIN' WHERE email=:verified_email;` Check exactly one affected row, record the grant, then sign in again for the UI role claim. Registration cannot grant roles; existing users are not automatically promoted. For browser catalog fixtures, use a dedicated temporary administrator token in E2E_ADMIN_TOKEN. Keep personal journeys under ordinary-user tokens.
 
-The production Compose intentionally disables legacy AI, resume AI and PDF compilation. Local resume AI remains an explicit user configuration. Do not enable container PDF compilation by exposing the Docker socket. A separate authenticated, resource-limited worker with its own isolation/egress policy is still required for hosted PDF export. Disabled capability must be documented in any release.
+The base production Compose disables legacy AI, resume AI and original-template PDF compilation. Local resume AI remains an explicit user configuration. The optional [isolated PDF worker](deployment/RESUME_PDF_WORKER.md) supplies authenticated, resource-limited hosted compilation without a Docker socket in either service. Its explicit overlay remains off until configured. Verify the target host's namespace/seccomp support before enabling it. Disabled capability must be documented in any release.
 
 ## Still open before public launch
 

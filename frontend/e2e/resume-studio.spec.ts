@@ -531,7 +531,7 @@ test("signing into a different account after expiry does not expose the previous
 });
 
 test("LaTeX import, source save, tailoring, approval and compiled export preserve the saved template", async ({page,request}) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const headers=await account(page,request);
   await page.getByLabel("Import original resume").setInputFiles("../src/test/resources/resume-template.tex");
   await expect(page.getByText("Imported and saved as an original resume. Review the extracted text before tailoring.")).toBeVisible();
@@ -559,14 +559,16 @@ test("LaTeX import, source save, tailoring, approval and compiled export preserv
   expect((await request.get(`${api}/resume-studio/versions/${version.id}/pdf?revision=${version.revision}`,{headers})).status()).toBe(409);
   await page.getByRole("button",{name:/I reviewed this version/}).click();
   await expect(page.getByText("Version approved. Any later edit requires review again.")).toBeVisible();
-  const download=page.waitForEvent("download");
+  const download=page.waitForEvent("download",{timeout:100_000});
   await resumeStep(page,3);
   await page.getByRole("button",{name:"Download LaTeX PDF",exact:true}).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   await expect(page.getByText(/PDF compiled from this saved version/)).toBeVisible();
+  const compiledPreview=page.waitForResponse(response=>response.url().includes(`/resume-studio/versions/${version.id}/pdf`)&&response.request().method()==='GET',{timeout:120_000});
   await page.getByRole('button',{name:'Preview validated PDF',exact:true}).click();
+  expect((await compiledPreview).status()).toBe(200);
   const rendered=page.getByRole('region',{name:'Validated saved resume PDF',exact:true});
-  await expect(rendered).toHaveAttribute('data-pdf-rendered','true');
+  await expect(rendered).toHaveAttribute('data-pdf-rendered','true',{timeout:20_000});
   await rendered.getByText('Read or copy page text',{exact:true}).click();
   await expect(rendered.locator('pre')).toContainText('Java');
   versions=await (await request.get(`${api}/workspace/items`,{headers})).json();

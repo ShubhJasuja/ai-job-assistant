@@ -1,0 +1,16 @@
+# Build the local TeX runtime and verified application JAR before this worker image.
+FROM eclipse-temurin:21-jre-noble@sha256:35501d3f93173b420ac9001658eb68157e813316b865087e345c187fca422c4c AS java_runtime
+FROM pathwise-resume-tex:local
+USER 0:0
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap curl \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' bubblewrap)" ge 0.12.0 \
+    && groupadd --gid 10001 pdfworker && useradd --uid 10001 --gid 10001 --no-create-home pdfworker \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=java_runtime /opt/java/openjdk /opt/java/openjdk
+COPY --from=application_artifact /ai-job-assistant-0.0.1-SNAPSHOT.jar /app/app.jar
+ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp
+WORKDIR /app
+USER 10001:10001
+EXPOSE 8091
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl --fail --silent --max-time 3 http://localhost:8091/health || exit 1
+ENTRYPOINT ["java","-Xmx384m","-jar","/app/app.jar","--resume-pdf-worker"]

@@ -1,0 +1,42 @@
+{
+  "reviews": [
+    {
+      "ecosystem": "npm",
+      "id": "GHSA-g3hv-75wg-m249",
+      "package": "minimatch",
+      "version": "3.1.5",
+      "reviewBy": "2026-11-30",
+      "status": "not_applicable",
+      "reason": "The reported optimizationLevel>=2 preprocessing API is absent from version 3. Application data never becomes glob patterns; the deployed frontend is static nginx, not the broadcast-channel Node filesystem cleanup. Reassess any Node runtime or untrusted build-pattern feature.",
+      "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249"
+    },
+    {
+      "ecosystem": "npm",
+      "id": "GHSA-g3hv-75wg-m249",
+      "package": "minimatch",
+      "version": "10.2.6",
+      "reviewBy": "2026-11-30",
+      "status": "not_applicable",
+      "reason": "This is a TypeScript lint dependency, not the deployed nginx/browser runtime. Build/lint patterns are trusted project configuration, never resume/job/profile input. Reassess before allowing untrusted glob patterns or changing the runtime/toolchain.",
+      "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249"
+    },
+    {
+      "id": "GHSA-j9f9-w8pj-32f8",
+      "package": "org.springframework:spring-webmvc",
+      "version": "6.2.19",
+      "reviewBy": "2026-11-30",
+      "status": "not_applicable",
+      "reason": "Pathwise does not stream view fragments over Server-Sent Events. FrameworkExposureTest rejects fragment/SSE rendering return types on all application endpoints. Review before adding such a workflow or changing the framework.",
+      "source": "https://spring.io/security/cve-2026-47890/"
+    },
+    {
+      "id": "GHSA-pc63-qcmh-9cmg",
+      "package": "org.springframework:spring-webmvc",
+      "version": "6.2.19",
+      "reviewBy": "2026-11-30",
+      "status": "not_applicable",
+      "reason": "No XsltView or XsltViewResolver is installed. Application handlers are response-body REST controllers, with no implicit wildcard XSLT view rendering. FrameworkExposureTest verifies these conditions. Review before enabling server-rendered views.",
+      "source": "https://spring.io/security/cve-2026-47884/"
+    }
+  ]
+}

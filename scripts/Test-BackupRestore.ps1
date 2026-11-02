@@ -40,6 +40,9 @@ INSERT INTO users(id,email,password_hash,name) VALUES(101,'deleted@example.test'
 INSERT INTO jobs(id,title,company,location,source,source_job_id) VALUES(1,'Shared role','Owned employer','India','fixture','one'),(2,'Shared role two','Owned employer','India','fixture','two');
 INSERT INTO candidate_profiles(id,user_id,summary) VALUES(101,101,'deleted-private-profile'),(102,102,'surviving-private-profile');
 INSERT INTO resumes(id,user_id,title,content,is_base,created_at) VALUES(101,101,'Deleted original','deleted-private-evidence',true,CURRENT_TIMESTAMP),(102,102,'Surviving original','surviving-private-evidence',true,CURRENT_TIMESTAMP);
+INSERT INTO product_insight_preferences(user_id,enabled,updated_at) VALUES(101,true,CURRENT_TIMESTAMP),(102,true,CURRENT_TIMESTAMP);
+INSERT INTO product_usage_events(id,user_id,kind,event_day) VALUES('deleted-usage',101,'VISIT',CURRENT_DATE),('surviving-usage',102,'VISIT',CURRENT_DATE);
+INSERT INTO product_feedback(id,user_id,category,message,created_at) VALUES('deleted-feedback',101,'BUG','deleted-private-feedback',CURRENT_TIMESTAMP),('surviving-feedback',102,'EXPERIENCE','surviving-private-feedback',CURRENT_TIMESTAMP);
 INSERT INTO workspace_items(user_id,kind,title,content,resume_id,created_at,updated_at,deleted_at) VALUES(101,'RESUME_VERSION','Archived','deleted-archive',101,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
 INSERT INTO application_drafts(id,user_id,job_id,status,approved,approval_expires_at) VALUES(202,102,1,'SUBMITTING',true,CURRENT_TIMESTAMP+INTERVAL '5 minutes'),(203,102,2,'SUBMIT_QUEUED',true,CURRENT_TIMESTAMP+INTERVAL '5 minutes');
 INSERT INTO application_execution_tasks(id,draft_id,payload_hash,action,status,created_at,lease_until) VALUES('running-fixture',202,'fixture','SUBMIT','RUNNING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '3 minutes'),('queued-fixture',203,'fixture','SUBMIT','QUEUED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP+INTERVAL '3 minutes');
@@ -62,6 +65,7 @@ INSERT INTO account_action_tokens(token_hash,user_id,purpose,created_at,expires_
     if([long](Sql $targetDb "SELECT nextval(pg_get_serial_sequence('users','id'))") -le 501){throw 'Restoration permitted reuse of a post-snapshot deleted account ID.'}
     if((Sql $targetDb 'SELECT content FROM resumes WHERE id=102') -ne 'surviving-private-evidence'){throw 'Surviving content changed.'}
     if((Sql $targetDb 'SELECT count(*) FROM jobs') -ne '2'){throw 'Shared catalog changed.'}
+    foreach($table in @('product_insight_preferences','product_usage_events','product_feedback')){if((Sql $targetDb "SELECT count(*) FROM $table WHERE user_id=101") -ne '0' -or (Sql $targetDb "SELECT count(*) FROM $table WHERE user_id=102") -ne '1'){throw 'Feedback/usage privacy was not preserved across restore.'}}
     if((Sql $targetDb "SELECT status FROM application_drafts WHERE id=202") -ne 'UNCERTAIN'){throw 'Running submission uncertainty was lost.'}
     if((Sql $targetDb "SELECT status FROM application_drafts WHERE id=203") -ne 'CANCELLED'){throw 'Queued submission was reactivated.'}
     if((Sql $targetDb 'SELECT count(*) FROM auth_refresh_tokens') -ne '0'){throw 'Old credentials survived restore.'}
