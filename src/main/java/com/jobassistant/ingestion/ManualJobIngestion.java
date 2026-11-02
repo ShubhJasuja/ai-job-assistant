@@ -47,10 +47,17 @@ public class ManualJobIngestion implements JobProvider {
                 .description(description)
                 .applicationUrl(applicationUrl)
                 .source(getSource())
-                .sourceJobId(sourceJobId != null ? sourceJobId.trim() : title.trim().toLowerCase() + "-" + company.trim().toLowerCase())
+                .sourceJobId(sourceJobId != null && !sourceJobId.isBlank() ? sourceJobId.trim() : defaultId(title,company))
                 .postedDate(postedDate)
                 .deadline(deadline)
                 .build();
         return Optional.of(job);
+    }
+
+    private String defaultId(String title,String company){
+        String legacy=title.trim().toLowerCase(java.util.Locale.ROOT)+"-"+company.trim().toLowerCase(java.util.Locale.ROOT);
+        if(legacy.length()<=255)return legacy;
+        try{return "manual-"+java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(legacy.getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+        catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
 }

@@ -19,6 +19,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,14 +69,14 @@ public class JobService {
                 request.getDescription(), request.getApplicationUrl(),
                 request.getSourceJobId(), request.getPostedDate(), request.getDeadline());
         if (normalized.isEmpty()) {
-            throw new IllegalArgumentException("Invalid job data");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid job data");
         }
         Job job = normalized.get();
         JobText.normalizeMetadata(job);
         skillNormalizer.apply(job, request.getSkills(), job.getTitle(), job.getDescription());
         // Duplicate detection: same (source, sourceJobId) must not exist
         if (jobRepository.findBySourceAndSourceJobId(job.getSource(), job.getSourceJobId()).isPresent()) {
-            throw new IllegalStateException("Duplicate job: same source and sourceJobId already exists");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Duplicate job: same source and sourceJobId already exists");
         }
         Job saved = jobRepository.save(job);
         return JobResponse.from(saved);
@@ -218,7 +220,7 @@ public class JobService {
 
     private void validatePageWindow(int offset, int limit) {
         if (offset < 0 || limit < 1 || limit > 100) {
-            throw new IllegalArgumentException("Offset must be non-negative and limit must be between 1 and 100");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Offset must be non-negative and limit must be between 1 and 100");
         }
     }
 
@@ -361,7 +363,7 @@ public class JobService {
 
         String normalizedField = field == null ? "keyword" : field.trim().toLowerCase(Locale.ROOT);
         if (!List.of("keyword", "location", "company", "skill").contains(normalizedField)) {
-            throw new IllegalArgumentException("Suggestion field must be keyword, company, skill, or location");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Suggestion field must be keyword, company, skill, or location");
         }
 
         Map<String, SuggestionCount> suggestions = new LinkedHashMap<>();
@@ -534,7 +536,7 @@ public class JobService {
     @Transactional
     public JobResponse updateJob(Long id, JobCreateRequest request) {
         Job existing = jobRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Job not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Job not found"));
         if (request.getTitle() != null && !request.getTitle().isBlank()) existing.setTitle(request.getTitle().trim());
         if (request.getCompany() != null && !request.getCompany().isBlank()) existing.setCompany(request.getCompany().trim());
         if (request.getLocation() != null) {
@@ -557,7 +559,7 @@ public class JobService {
     @Transactional
     public void deactivateJob(Long id) {
         Job job = jobRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Job not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Job not found"));
         job.setIsActive(false);
         jobRepository.save(job);
     }

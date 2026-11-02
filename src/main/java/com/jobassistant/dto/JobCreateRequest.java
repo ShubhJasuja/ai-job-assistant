@@ -2,7 +2,7 @@ package com.jobassistant.dto;
 
 import com.jobassistant.enums.RemoteStatus;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -15,26 +15,28 @@ import java.util.List;
 public class JobCreateRequest {
 
     @NotBlank(message = "Title is required")
+    @Size(max=512)
     private String title;
 
     @NotBlank(message = "Company is required")
+    @Size(max=255)
     private String company;
 
-    private String location;
+    @Size(max=4000) private String location;
 
     private RemoteStatus remoteStatus;
 
-    private String employmentType;
+    @Size(max=50) private String employmentType;
 
-    private String description;
+    @Size(max=200000) private String description;
 
-    private String applicationUrl;
+    @Size(max=1024) private String applicationUrl;
 
-    private String sourceJobId;
+    @Size(max=255) private String sourceJobId;
 
     private LocalDate postedDate;
 
     private LocalDate deadline;
 
-    private List<String> skills;
+    @Size(max=100) private List<@Size(max=255) String> skills;
 }

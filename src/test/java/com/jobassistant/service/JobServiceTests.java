@@ -120,8 +120,35 @@ public class JobServiceTests {
         req2.setCompany("Acme");
         req2.setSourceJobId("ext-123");
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> service.createJob(req2));
-        assertTrue(ex.getMessage().contains("Duplicate"));
+        var ex = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.createJob(req2));
+        assertEquals(409,ex.getStatusCode().value());
+        assertTrue(ex.getReason().contains("Duplicate"));
+    }
+
+    @Test void longValidManualJobsHaveStableBoundedDefaultIdentifiers(){
+        var request=new JobCreateRequest();request.setTitle("Role "+"x".repeat(507));request.setCompany("c".repeat(255));
+        var first=service.createJob(request);jobRepository.flush();
+        var saved=jobRepository.findById(first.getId()).orElseThrow();assertTrue(saved.getSourceJobId().length()<=255);assertEquals(request.getTitle(),saved.getTitle());
+        var duplicate=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.createJob(request));assertEquals(409,duplicate.getStatusCode().value());
+        request.setTitle(request.getTitle().substring(0,511)+"y");
+        var second=service.createJob(request);jobRepository.flush();assertNotEquals(first.getId(),second.getId());
+        assertNotEquals(saved.getSourceJobId(),jobRepository.findById(second.getId()).orElseThrow().getSourceJobId());
+    }
+
+    @Test void missingJobMutationsReturnNotFoundInsteadOfServerErrors(){
+        var update=new JobCreateRequest();update.setTitle("Role");update.setCompany("Fixture");
+        var missingUpdate=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.updateJob(Long.MAX_VALUE,update));assertEquals(404,missingUpdate.getStatusCode().value());
+        var missingDelete=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.deactivateJob(Long.MAX_VALUE));assertEquals(404,missingDelete.getStatusCode().value());
+    }
+
+    @Test void shortDefaultIdentifiersRemainCompatibleAndBlankMeansOmitted(){
+        var request=new JobCreateRequest();request.setTitle("Backend Developer");request.setCompany("Acme");
+        var created=service.createJob(request);assertEquals("backend developer-acme",jobRepository.findById(created.getId()).orElseThrow().getSourceJobId());
+        request.setSourceJobId("  ");var duplicate=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.createJob(request));assertEquals(409,duplicate.getStatusCode().value());
+    }
+
+    @Test void invalidSuggestionFieldsAreClientErrors(){
+        var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.searchSuggestions("java","unsupported"));assertEquals(400,failure.getStatusCode().value());
     }
 
     @Test
@@ -312,10 +339,11 @@ public class JobServiceTests {
 
     @Test
     void searchPageRejectsInvalidPageBounds() {
-        assertThrows(IllegalArgumentException.class,
+        var negative=assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.searchPage(null, null, null, null, null, true, null, -1, 10));
-        assertThrows(IllegalArgumentException.class,
+        var oversized=assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.searchPage(null, null, null, null, null, true, null, 0, 101));
+        assertEquals(400,negative.getStatusCode().value());assertEquals(400,oversized.getStatusCode().value());
     }
 
     @Test
