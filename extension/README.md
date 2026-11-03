@@ -13,9 +13,13 @@ The in-app browser does not install third-party browser extensions. Open the emp
 ## Connect and fill an application
 
 1. Open the employer application in Chrome/Edge and click the pinned Pathwise extension.
-2. Choose **Connect Pathwise**, using your Pathwise website address. In the opened Pathwise tab, sign in if needed, review the displayed account/default resume and authorize the session once.
-3. Keep that tab and the extension review window open. Choose **Get details for this application**. Pathwise supplies the confirmed details and actual saved PDF; the extension inspects the form without changing it.
-4. Review the proposed fields, provide unknown answers yourself, then authorize **Fill selected fields**. Check the employer page and submit it yourself when ready.
+2. Choose **Connect Pathwise**. In the opened Pathwise tab, sign in if needed, review the displayed account/default resume and authorize the session once. The website address is configured by the extension build; local configuration is available under Settings → Compatibility & diagnostics.
+3. Keep that tab and the extension review window open. Confirmed details and the actual saved PDF load automatically; the extension inspects the form without changing it. The main view shows the detected application, selected attachment, ready-field count and any questions needing attention.
+4. Use **Preview** to inspect the actual attachment and **Review N proposed fields** to check/edit values or deselect a field. Choose **Approve & fill N fields** to authorize this one fill. The adjacent disclosure explains that employer scripts may receive values/uploads immediately. Check the filled/skipped/verification summary, then **Review on employer page**, complete unknown questions and submit yourself when ready.
+
+The toolbar opens a reusable **440 × 760 separate review window**, rather than an ephemeral toolbar popup or a side panel. It stays open while you navigate. Click the toolbar icon on a different employer tab to retarget it; navigating the employer tab does not automatically grant new site access. The interface follows actual connection, detection, filling and review states without permanent step navigation. Unsupported/custom-domain pages explain their limits and allow manual completion. When no form is found on a supported job page, the selected attachment remains visible and **Check for application** retries a read-only inspection. A resume name is only shown after a valid snapshot has loaded; the extension never invents a selection.
+
+Use the header **Settings** button for **Refresh details**, **Disconnect**, explicit name components and **Clear private data**. Technical configuration, destination and local diagnostics are behind **Compatibility & diagnostics**. Settings supports keyboard navigation and Escape, and returns focus to its trigger. All normal states avoid raw website/transport errors. Reduced-motion preferences disable animation.
 
 The connection lasts at most 30 minutes and ends when either page closes, the account changes, or you disconnect. Each form needs separate fill approval. Changing confirmed details/default content requires fresh review. No normal package download/import or application-preparation wizard is required. Settings → Browser autofill shows owner-scoped browser-reported activity; that is not an employer submission receipt.
 
@@ -26,12 +30,12 @@ Connections use a one-use random link and Chrome's external messaging port. Acco
 1. Review candidate details, screening answers and the exact saved resume in Pathwise. Optional details include explicit given/family names and phone country; these are never inferred from your full name or the job's location.
 2. Authorize **Download browser autofill package**. The private JSON includes your exact selected attachment, destination and values, expires after 30 minutes and contains no login token.
 3. Open that exact employer application in Chrome/Edge. Click the extension toolbar icon; its review window stays open while you inspect the employer tab.
-4. Import the package. Confirm name components, then click **Inspect employer form**. Inspection does not fill anything.
+4. Open Settings → Compatibility & diagnostics and import the package. The review window shows the selected resume. Confirm name components in Settings if needed, then click **Check for application**. Inspection does not fill anything.
 5. Review proposed fields. Unknown answers remain blank. You may enter your own missing answers in the review window, then inspect again to review the revised plan. Enter the exact displayed option for a custom dropdown.
-6. Select fields, authorize writing them to the employer page and click **Fill selected fields**. Existing values are preserved. React-controlled inputs, compatible custom single-choice dropdowns and exact PDF/TXT file uploads are supported.
+6. Select fields and choose **Approve & fill N fields** after reviewing the displayed disclosure. Existing values are preserved. React-controlled inputs, compatible custom single-choice dropdowns and exact PDF/TXT file uploads are supported.
 7. Read the results and check the actual employer page. Complete remaining questions, CAPTCHA or unsupported fields yourself. Submit yourself only after checking the whole application. Record the result manually in Pathwise; the extension cannot verify a submission receipt.
 
-Employer scripts may receive field changes or upload your file immediately, before final submission. The fill consent explicitly covers that disclosure. The extension imports data only into its review window's memory: closing it or Clear private data removes the imported package from that window. The downloaded JSON remains on disk until you delete it. Delete it after use; it contains personal information and a resume.
+Employer scripts may receive field changes or upload your file immediately, before final submission. The fill consent explicitly covers that disclosure. The extension imports data only into its review window's memory: closing it or Settings → Clear private data removes the imported package from that window. The downloaded JSON remains on disk until you delete it. Delete it after use; it contains personal information and a resume. The fallback remains supported for compatibility; it is not part of the primary connected experience.
 
 ## Supported surface and boundaries
 
