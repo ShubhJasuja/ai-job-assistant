@@ -28,6 +28,8 @@ export interface WorkspaceItem {
   updatedAt: string;
 }
 export interface ResumeDocument {
+  originalPdfAvailable?: boolean;
+  originalPdfPages?: number | null;
   design?: ResumeDesign | null;
   id: number;
   title: string;
@@ -82,6 +84,10 @@ export const workspaceAPI = {
   restore: (id:number) => api.post<WorkspaceItem>(`/workspace/items/${id}/restore`).then(r=>r.data),
   removeResume: (id:number) => api.delete(`/resumes/${id}`),
   resumes: () => api.get<ResumeDocument[]>("/resumes").then((r) => r.data),
+  importPdf: (file: File, title?: string) => {
+    const form = new FormData(); form.append('file', file); if (title) form.append('title', title);
+    return api.post<ResumeDocument>('/resumes/import', form, {headers:{'Content-Type':undefined},timeout:45000}).then(r=>r.data);
+  },
   saveResume: (
     resume: { title: string; content: string; revision?: number; format?: "TEXT" | "LATEX"; latexSource?: string;design?:ResumeDesign },
     id?: number,

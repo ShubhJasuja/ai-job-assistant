@@ -252,15 +252,11 @@ function ResumeEditor({
     await action("Importing and saving original…", async () => {
       if (file.size > 1000000 || file.size === 0)
         throw new Error("Choose a non-empty TEX, PDF or TXT file up to 1 MB.");
-      let text: string;
+      const title=file.name.replace(/\.[^.]+$/, "").slice(0,255)||"Imported resume";
+      let text: string, importedPdf: ResumeDocument | undefined;
       if (/\.tex$/i.test(file.name)) { text = await file.text(); } else if (/\.pdf$/i.test(file.name)) {
-        const form = new FormData();
-        form.append("file", file);
-        text = (
-          await api.post<{ content: string }>("/resumes/extract", form, {
-            headers: { "Content-Type": undefined },
-          })
-        ).data.content;
+        importedPdf = await workspaceAPI.importPdf(file,title);
+        text = importedPdf.content;
       } else if (/\.txt$/i.test(file.name)) text = await file.text();
       else
         throw new Error(
@@ -270,8 +266,6 @@ function ResumeEditor({
         throw new Error(
           "The file must contain readable text, up to 100,000 characters.",
         );
-      const title =
-        file.name.replace(/\.[^.]+$/, "").slice(0, 255) || "Imported resume";
       // Keep extracted text recoverable even if persistence fails. Imports never populate a proposed version.
       setBase(null);
       setBaseTitle(title);
@@ -283,7 +277,7 @@ function ResumeEditor({
       setContextDirty(false);
       const tex = /\.tex$/i.test(file.name);
       setFormat(tex ? "LATEX" : "TEXT"); setSourceText(tex ? text : "");
-      const saved = await workspaceAPI.saveResume({ title, content: text, format: tex ? "LATEX" : "TEXT", latexSource: tex ? text : undefined });
+      const saved = importedPdf ?? await workspaceAPI.saveResume({ title, content: text, format: tex ? "LATEX" : "TEXT", latexSource: tex ? text : undefined });
       rememberOriginal(saved);
       setDraftTitle(embedded&&suggestedTitle?suggestedTitle.slice(0,255):`${saved.title.slice(0, 235)} — tailored`);
       if(embedded)setStep(1);
@@ -413,6 +407,16 @@ function ResumeEditor({
         if(previewPdf){setPdfFile(result.data);setPdfPreview(url);} else {const a=document.createElement("a");a.href=url;a.download=`tailored-resume-${draft.id}.${kind}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
         setNotice(kind === "pdf" ? draft.latexSource?"PDF compiled from this saved version. Page dimensions, page count and extracted bullet text were checked against the original. Review the visual preview before sending.":"PDF rendered from this saved version and checked for complete extractable text. Review the visual preview before sending.":kind==='docx'?"Saved editable DOCX downloaded. Review its layout in your document editor.":"Saved LaTeX source downloaded.");
       } catch(e) { const data=(e as {response?:{data?:Blob}})?.response?.data;if(data instanceof Blob){const body=JSON.parse(await data.text());throw new Error(body.message || "Export failed.");}throw e; }
+    });
+  }
+  async function downloadOriginalPdf(){
+    if(!base||baseDirty||!base.originalPdfAvailable)return;
+    await action('Loading your original PDF…',async()=>{
+      try{
+        const response=await api.get(`/resumes/${base.id}/document/pdf`,{params:{revision:base.revision},responseType:'blob'});
+        const url=URL.createObjectURL(response.data),link=document.createElement('a');link.href=url;link.download=`original-resume-${base.id}.pdf`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        setNotice('Original PDF downloaded with its uploaded formatting and page count unchanged.');
+      }catch(error){const data=(error as {response?:{data?:Blob}})?.response?.data;if(data instanceof Blob){const body=JSON.parse(await data.text());throw new Error(body.message||'Original PDF download failed.');}throw error;}
     });
   }
   if (!token)
@@ -564,10 +568,11 @@ function ResumeEditor({
                 />
                 <small>
                   Up to 1 MB. Text-based PDFs only; review extraction before
-                  use. PDF/TXT imports retain text. Import the original .tex source to preserve its template.
+                  use. Original PDFs keep their exact layout for unchanged exports and autofill. Import .tex to preserve the template when tailoring.
                 </small>
               </label>
-              {base && <div className="imported-document" role="status"><span aria-hidden="true">▤</span><div><strong>{base.title}</strong><small>{format === 'LATEX' ? 'Original LaTeX template retained' : 'Text extracted · inspect the content below'} · {baseDirty ? 'Unsaved edits' : 'Saved to your library'}</small></div></div>}
+              {base && <div className="imported-document" role="status"><span aria-hidden="true">▤</span><div><strong>{base.title}</strong><small>{format === 'LATEX' ? 'Original LaTeX template retained' : base.originalPdfAvailable ? `Original PDF retained · ${base.originalPdfPages} ${base.originalPdfPages===1?'page':'pages'}` : 'Text extracted · inspect the content below'} · {baseDirty ? 'Unsaved edits' : 'Saved to your library'}</small></div></div>}
+              {base?.originalPdfAvailable&&<p className="field-help">Autofill uses the exact uploaded PDF while its content is unchanged. Edited or tailored text needs a new PDF; upload the original .tex source to retain that template.</p>}
               <label>
                 Document title
                 <input
@@ -609,6 +614,7 @@ function ResumeEditor({
                 >
                   Save resume
                 </button>
+                {base?.originalPdfAvailable&&<button className="secondary-button" disabled={!!busy||baseDirty} onClick={()=>void downloadOriginalPdf()}>Download original PDF</button>}
                 <span>
                   {baseText.length.toLocaleString()} / 100,000 characters
                 </span>

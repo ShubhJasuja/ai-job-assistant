@@ -41,6 +41,10 @@ public class Resume {
     @Builder.Default @Column(nullable=false, length=16) private String format = "TEXT";
     @Column(columnDefinition="TEXT") private String latexSource;
     @Column(columnDefinition="TEXT") private String designSource;
+    // Binary source is deliberately read through OriginalResumePdf, never on library/list queries.
+    @Column(length=64) private String originalPdfContentHash;
+    @Column(length=64) private String originalPdfSha256;
+    private Integer originalPdfPages;
 
     private Boolean isBase; // true = base resume, false = tailored version
 

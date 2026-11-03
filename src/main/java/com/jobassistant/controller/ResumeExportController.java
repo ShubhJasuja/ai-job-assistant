@@ -14,22 +14,25 @@ import java.util.*;
 public class ResumeExportController {
     private final WorkspaceItemRepository items;private final CurrentUserService current;private final ResumePdfService pdf;private final TransactionTemplate transactions;
     @org.springframework.beans.factory.annotation.Autowired private ResumeDocumentRenderer renderer;
+    @org.springframework.beans.factory.annotation.Autowired private OriginalResumePdf originals;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.context.ApplicationEventPublisher events;
     public ResumeExportController(WorkspaceItemRepository items,CurrentUserService current,ResumePdfService pdf,org.springframework.transaction.PlatformTransactionManager manager){this.items=items;this.current=current;this.pdf=pdf;this.transactions=new TransactionTemplate(manager);}
-    record Snapshot(String originalSource,String source,String content,String original,Long revision,String design) {}
+    record Snapshot(String originalSource,String source,String content,String original,Long revision,String design,Long resumeId) {}
     private Snapshot read(Long id,Long revision) {
         return transactions.execute(status->{var item=items.findByIdAndUserId(id,current.getCurrentUserId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found"));
             try{entityManager.refresh(item);}catch(jakarta.persistence.EntityNotFoundException deleted){throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found");}
             if(item.getKind()!=WorkspaceItem.Kind.RESUME_VERSION)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume version not found");
             if(!Objects.equals(revision,item.getRevision()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Version changed. Reopen it before export.");
             if(!item.isReviewed())throw new ResponseStatusException(HttpStatus.CONFLICT,"Review and approve this saved version before export.");
-            return new Snapshot(item.getOriginalLatexSource(),item.getLatexSource(),item.getContent(),item.getOriginalContent(),item.getRevision(),item.getOriginalDesignSource());});
+            return new Snapshot(item.getOriginalLatexSource(),item.getLatexSource(),item.getContent(),item.getOriginalContent(),item.getRevision(),item.getOriginalDesignSource(),item.getResume()==null?null:item.getResume().getId());});
     }
     @GetMapping("/{id}/pdf") public ResponseEntity<byte[]> export(@PathVariable Long id,@RequestParam Long revision,@RequestParam(defaultValue="false") boolean original) {
         var saved=read(id,revision);
         if(saved.source()==null){
-            byte[] bytes=renderer.pdf(original?saved.original():saved.content(),ResumeDesign.parse(saved.design()));read(id,revision);events.publishEvent(new ProductInsightService.ExportEvent(current.getCurrentUserId()));
+            String content=original?saved.original():saved.content();
+            byte[] bytes=saved.resumeId()!=null&&saved.design()==null?originals.read(saved.resumeId(),content):null;
+            if(bytes==null)bytes=renderer.pdf(content,ResumeDesign.parse(saved.design()));read(id,revision);events.publishEvent(new ProductInsightService.ExportEvent(current.getCurrentUserId()));
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore()).header("Content-Disposition","attachment; filename=\"tailored-resume-"+id+".pdf\"").header("X-Resume-Revision",revision.toString()).body(bytes);
         }
         var output=pdf.export(saved.originalSource(),original?saved.originalSource():saved.source(),original?saved.original():saved.content());

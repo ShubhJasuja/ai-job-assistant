@@ -20,6 +20,12 @@ public class ResumeResponse {
     public String getLatexSource() { return latexSource; }
     public void setLatexSource(String source) { this.latexSource=source; }
     private Long revision;
+    private boolean originalPdfAvailable;
+    private Integer originalPdfPages;
+    public boolean isOriginalPdfAvailable(){return originalPdfAvailable;}
+    public void setOriginalPdfAvailable(boolean value){originalPdfAvailable=value;}
+    public Integer getOriginalPdfPages(){return originalPdfPages;}
+    public void setOriginalPdfPages(Integer value){originalPdfPages=value;}
     public Long getRevision() { return revision; }
     public void setRevision(Long revision) { this.revision=revision; }
 

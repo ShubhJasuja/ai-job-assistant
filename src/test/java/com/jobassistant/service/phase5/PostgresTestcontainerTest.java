@@ -25,6 +25,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @org.springframework.test.context.ActiveProfiles("test")
 @org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 public class PostgresTestcontainerTest {
+    @Test void retainedPdfMigrationStoresByteaExportsItPrivatelyAndCascadesOnResumeDeletion()throws Exception{
+        var user=users.saveAndFlush(com.jobassistant.entity.User.builder().email("retained-pdf-"+java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
+        byte[] bytes="synthetic retained PDF storage fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var resume=privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder().user(user).title("Private PDF fixture").content("Verified text").originalPdfContentHash(com.jobassistant.service.OriginalResumePdf.hash("Verified text")).originalPdfSha256(com.jobassistant.service.OriginalResumePdf.hash(bytes)).originalPdfPages(1).isBase(true).build());
+        db.update("insert into resume_original_pdfs(resume_id,bytes) values (?,?)",resume.getId(),bytes);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject("select bytes from resume_original_pdfs where resume_id=?",byte[].class,resume.getId())).isEqualTo(bytes);
+        var output=new java.io.ByteArrayOutputStream();accountData.export(user.getId(),output);boolean found=false;
+        try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(output.toByteArray()))){java.util.zip.ZipEntry entry;while((entry=zip.getNextEntry())!=null)if(entry.getName().equals("resume_original_pdfs.ndjson")){var row=new com.fasterxml.jackson.databind.ObjectMapper().readTree(zip.readAllBytes());org.assertj.core.api.Assertions.assertThat(row.get("bytes").binaryValue()).isEqualTo(bytes);found=true;}}
+        org.assertj.core.api.Assertions.assertThat(found).isTrue();db.update("delete from resumes where id=?",resume.getId());org.assertj.core.api.Assertions.assertThat(db.queryForObject("select count(*) from resume_original_pdfs where resume_id=?",Integer.class,resume.getId())).isZero();
+    }
     @Test void realMultiLocationFieldsPersistWithoutTruncationAndOversizedRowsDoNotRollBackValidListings(){
         String source="location-"+java.util.UUID.randomUUID(),location="Remote - Delhi, India; ".repeat(25);
         var valid=com.jobassistant.entity.Job.builder().sourceJobId("board:1").title("Owned location fixture").company("Fixture").location(location).build();

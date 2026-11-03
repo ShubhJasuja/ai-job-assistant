@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,writeFile,mkdir,mkdtemp,readdir,cp,rm} from 'node:fs/promises';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {chromium} from '../../frontend/node_modules/playwright/index.mjs';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),output=path.join(root,'target/extension-tests');
+function originalPdf(){
+ const stream='BT /F1 10 Tf 40 740 Td (Asha Example) Tj 0 -16 Td (Built Java reporting tools.) Tj ET';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`];
+ let data='%PDF-1.4\n';const offsets=[];objects.forEach((object,index)=>{offsets.push(Buffer.byteLength(data));data+=`${index+1} 0 obj\n${object}\nendobj\n`;});const xref=Buffer.byteLength(data);data+=`xref\n0 6\n0000000000 65535 f \n${offsets.map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;return Buffer.from(data);
+}
+test('connected PDF autofill attaches the exact one-page upload after explicit approval',{timeout:180000,skip:!process.env.PATHWISE_EXTENSION_SITE},async()=>{
+ const site=process.env.PATHWISE_EXTENSION_SITE,api=site+'/api/v1';assert.ok(['localhost','127.0.0.1'].includes(new URL(site).hostname));await mkdir(output,{recursive:true});const profile=await mkdtemp(path.join(output,'pdf-connection-')),extensionPath=path.join(profile,'extension');await mkdir(extensionPath);
+ for(const file of await readdir(path.join(root,'extension'),{withFileTypes:true}))if(file.isFile())await cp(path.join(root,'extension',file.name),path.join(extensionPath,file.name));
+ const manifest=JSON.parse(await readFile(path.join(extensionPath,'manifest.json'),'utf8'));manifest.host_permissions=['https://job-boards.greenhouse.io/*'];await writeFile(path.join(extensionPath,'manifest.json'),JSON.stringify(manifest));
+ let context,headers;const password='Exact-PDF-Extension-Fixture1',bytes=originalPdf(),destination='https://job-boards.greenhouse.io/owned-pdf-fixture/jobs/123';let submissions=0;
+ try{
+  context=await chromium.launchPersistentContext(path.join(profile,'browser'),{channel:'chromium',headless:true,reducedMotion:'reduce',ignoreHTTPSErrors:site.startsWith('https://localhost:'),args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`]});context.setDefaultTimeout(25000);context.setDefaultNavigationTimeout(25000);
+  const registration=await context.request.post(api+'/auth/register',{data:{email:`pdf-extension-${randomUUID()}@example.test`,password,name:'Asha Example'}});assert.equal(registration.status(),200);const token=(await registration.json()).accessToken;headers={Authorization:`Bearer ${token}`};const owner=String(JSON.parse(Buffer.from(token.split('.')[1],'base64url')).userId);
+  const imported=await context.request.post(api+'/resumes/import',{headers,multipart:{title:'Exact PDF fixture',file:{name:'original.pdf',mimeType:'application/pdf',buffer:bytes}}});assert.equal(imported.status(),200);const resume=await imported.json();assert.equal(resume.originalPdfAvailable,true);assert.equal(resume.originalPdfPages,1);
+  assert.equal((await context.request.put(api+'/application-profile',{headers,data:{name:'Asha Example',email:'asha@example.test',phone:'9000000000',details:{given_name:'Asha',family_name:'Example'},skills:['Java'],defaultResumeId:resume.id,defaultResumeRevision:resume.revision,confirmed:true}})).status(),200);
+  await context.addInitScript(({site,owner})=>{if(location.origin===site)localStorage.setItem('pathwise_session_owner',owner);},{site,owner});
+  await context.route('https://job-boards.greenhouse.io/**',route=>{if(route.request().method()==='POST')submissions++;return route.fulfill({contentType:'text/html',body:'<title>Owned PDF application</title><form onsubmit="event.preventDefault();fetch(\'/submit\',{method:\'POST\'})"><label>First Name<input id="first_name"></label><label>Email<input id="email" type="email"></label><label>Phone<input id="phone" type="tel"></label><label>Resume<input id="resume" type="file" accept=".pdf"></label><button type="submit">Submit</button></form>'});});
+  const employer=context.pages()[0]||await context.newPage();await employer.goto(destination);
+  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker'),extensionId=new URL(worker.url()).host,tabId=await worker.evaluate(async destination=>(await chrome.tabs.query({})).find(tab=>tab.url===destination).id,destination);
+  const review=await context.newPage();await review.setViewportSize({width:440,height:760});await review.goto(`chrome-extension://${extensionId}/review.html#${tabId}`);await review.locator('#settings-open').click();await review.locator('#advanced-toggle').click();await review.locator('#site').fill(site);await review.locator('#settings-close').click();
+  const opened=context.waitForEvent('page',{timeout:25000});await review.locator('#connect').click();const portal=await opened;await portal.waitForLoadState('domcontentloaded');await portal.getByRole('checkbox',{name:/Allow this extension session/}).check();await portal.getByRole('button',{name:'Connect this session',exact:true}).click();await review.locator('#report').waitFor({timeout:60000});
+  assert.equal(await employer.locator('#email').inputValue(),'');assert.equal(await employer.locator('#resume').evaluate(input=>input.files.length),0);assert.equal(submissions,0);
+  await review.locator('#fill').click();await review.locator('#outcome').waitFor();assert.deepEqual(Buffer.from(await employer.locator('#resume').evaluate(async input=>[...new Uint8Array(await input.files[0].arrayBuffer())])),bytes);assert.equal(await employer.locator('#email').inputValue(),'asha@example.test');assert.equal(submissions,0);assert.equal((await(await context.request.get(api+'/applications',{headers})).json()).length,0);
+  await writeFile(path.join(output,'pdf-attachment-evidence.json'),JSON.stringify({originalPages:1,attachedBytesEqualUpload:true,inspectionWroteNothing:true,explicitFillApproval:true,submissions:0}));await review.screenshot({path:path.join(output,'pdf-attachment-reviewed.png'),fullPage:true});
+ }finally{
+  try{if(context&&headers)assert.equal((await context.request.post(api+'/account/delete',{headers,data:{password,confirmation:'DELETE MY ACCOUNT'}})).status(),204);}
+  finally{await context?.close();if(path.resolve(profile).startsWith(path.resolve(output)+path.sep))await rm(profile,{recursive:true,force:true});}
+ }
+});

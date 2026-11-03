@@ -19,6 +19,7 @@ public class ResumeService {
     private final CurrentUserService currentUserService;
     private final UserRepository userRepository;
     @org.springframework.beans.factory.annotation.Autowired private ResumeDeletionGuard deletionGuard;
+    @org.springframework.beans.factory.annotation.Autowired private OriginalResumePdf originalPdfs;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     public ResumeService(ResumeRepository resumeRepo, CurrentUserService currentUserService,
@@ -53,6 +54,18 @@ public class ResumeService {
         return resumeRepo.findByUserId(userId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public ResumeResponse importPdf(org.springframework.web.multipart.MultipartFile file,String title){
+        var source=new ResumeTextExtractor().read(file);
+        if(title==null||title.isBlank())title=file.getOriginalFilename().replaceAll("(?i)\\.pdf$","");
+        if(title.isBlank()||title.length()>255)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Use a resume title between 1 and 255 characters.");
+        var request=new ResumeRequest();request.setTitle(title);request.setContent(source.content());
+        var created=create(request);var saved=resumeRepo.findById(created.getId()).orElseThrow();
+        saved.setOriginalPdfContentHash(OriginalResumePdf.hash(source.content()));saved.setOriginalPdfSha256(OriginalResumePdf.hash(source.bytes()));saved.setOriginalPdfPages(source.pages());
+        resumeRepo.saveAndFlush(saved);originalPdfs.store(saved.getId(),source.bytes());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +141,8 @@ public class ResumeService {
         ResumeResponse response=new ResumeResponse(r.getId(), r.getTitle(), r.getContent(), r.getIsBase());
         response.setFormat(r.getFormat());response.setLatexSource(r.getLatexSource());
         response.setDesign(ResumeDesign.parse(r.getDesignSource()));
+        boolean retained="TEXT".equals(r.getFormat())&&r.getDesignSource()==null&&r.getOriginalPdfContentHash()!=null&&r.getOriginalPdfContentHash().equals(OriginalResumePdf.hash(r.getContent()));
+        response.setOriginalPdfAvailable(retained);response.setOriginalPdfPages(retained?r.getOriginalPdfPages():null);
         response.setRevision(r.getRevision()); return response;
     }
 }

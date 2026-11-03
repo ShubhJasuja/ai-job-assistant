@@ -34,6 +34,19 @@ class ResumeDocumentRendererTest {
             assertThat(new PDFTextStripper().getText(document).replaceAll("\\s+","")).isEqualTo(text.replaceAll("\\s+",""));
         }
     }
+    @Test void compactPlainTextFitsADenseResumeWithoutDroppingContentOrShrinkingBelowReadableBounds()throws Exception{
+        String text="Candidate Example\nProjects\n"+java.util.stream.IntStream.rangeClosed(1,60).mapToObj(i->"- Built Java reporting tools for team "+i+".").collect(java.util.stream.Collectors.joining("\n"));
+        byte[] bytes=renderer.pdf(text,null);Files.createDirectories(Path.of("target/resume-pdf-retention"));Files.write(Path.of("target/resume-pdf-retention/compact-tailored.pdf"),bytes);
+        try(var document=Loader.loadPDF(bytes)){
+            assertThat(document.getNumberOfPages()).isEqualTo(1);
+            assertThat(new PDFTextStripper().getText(document).replaceAll("\\s+","")).isEqualTo(text.replaceAll("\\s+",""));
+            var bounds=new PDFTextStripper(){@Override protected void writeString(String value,List<org.apache.pdfbox.text.TextPosition> positions)throws IOException{for(var position:positions){assertThat(position.getFontSize()).isGreaterThanOrEqualTo(9.5f);assertThat(position.getXDirAdj()).isGreaterThanOrEqualTo(35);assertThat(position.getYDirAdj()).isLessThan(807);}super.writeString(value,positions);}};
+            bounds.getText(document);
+        }
+    }
+    @Test void trailingBlankLinesCannotCreateAnEmptySecondPage()throws Exception{
+        try(var document=Loader.loadPDF(renderer.pdf("Candidate Example\nProjects\n- Built Java reporting tools.\n"+"\n".repeat(1000),null))){assertThat(document.getNumberOfPages()).isEqualTo(1);}
+    }
     @Test void docxHasEditableEscapedXmlWithEverySavedCharacter()throws Exception{
         String text="Asha Rao\nProjects\n- <supplier> & invoice \"review\" ₹100";
         Map<String,byte[]> entries=new HashMap<>();

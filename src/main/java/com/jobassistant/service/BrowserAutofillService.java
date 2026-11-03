@@ -29,11 +29,13 @@ public class BrowserAutofillService {
     private final CurrentUserService current;private final UserRepository users;private final ApplicationIdentityRepository identities;
     private final BrowserAutofillExportRepository exports;private final ResumeDocumentRenderer renderer;private final ResumePdfService latex;private final ObjectMapper json;private final TransactionTemplate tx;
     @PersistenceContext private EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired private OriginalResumePdf originals;
     public BrowserAutofillService(CurrentUserService current,UserRepository users,ApplicationIdentityRepository identities,BrowserAutofillExportRepository exports,ResumeDocumentRenderer renderer,ResumePdfService latex,ObjectMapper json,org.springframework.transaction.PlatformTransactionManager transactions){this.current=current;this.users=users;this.identities=identities;this.exports=exports;this.renderer=renderer;this.latex=latex;this.json=json;this.tx=new TransactionTemplate(transactions);}
     public Packet prepare(Input input){
         if(!input.approved())throw error(400,"Review and authorize sharing your selected application details with the extension.");
         String destination=destination(input.destination());Long owner=current.getCurrentUserId();Snapshot saved=tx.execute(status->read(owner,input.profileRevision(),input.resumeRevision()));
-        byte[] bytes="LATEX".equals(saved.format())?latex.export(saved.source(),saved.source(),saved.content()).bytes():renderer.pdf(saved.content(),saved.design());
+        byte[] bytes="LATEX".equals(saved.format())?latex.export(saved.source(),saved.source(),saved.content()).bytes():saved.design()==null?originals.read(saved.resumeId(),saved.content()):null;
+        if(bytes==null)bytes=renderer.pdf(saved.content(),saved.design());
         String id=UUID.randomUUID().toString();Instant expires=Instant.now().plusSeconds(1800);
         var attachment=new BrowserAttachment("resume.pdf","application/pdf",Base64.getEncoder().encodeToString(bytes),hash(bytes));
         var draft=new Packet(2,id,saved.profileRevision(),saved.resumeId(),saved.resumeRevision(),"",destination,java.net.URI.create(destination).getHost(),"Employer application",expires,saved.candidate(),attachment,null,Map.of());

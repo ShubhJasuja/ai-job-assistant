@@ -38,29 +38,23 @@ public class ResumeDocumentRenderer {
         try(PDDocument document=new PDDocument();var regular=resource("NotoSans-Regular.ttf");var bold=resource("NotoSans-Bold.ttf")){
             PDFont body=PDType0Font.load(document,regular),strong=PDType0Font.load(document,bold);
             boolean compact=design!=null&&"COMPACT".equals(design.template()),modern=design!=null&&"MODERN".equals(design.template());
-            float margin=compact?40:48,width=PDRectangle.A4.getWidth()-2*margin,y=0;
-            PDPageContentStream stream=null;
+            var settings=new Layout(compact?40:48,compact?9.5f:10.5f,compact?20:23,1.45f,compact?4:6,compact?7:9);
+            var content=lines(text,design);var plan=plan(content,body,strong,settings);
+            // Only plain-text exports use bounded fitting. Explicit designs and LaTeX retain their chosen layout.
+            if(design==null&&plan.pages()==2){
+                for(var candidate:List.of(new Layout(40,10,22,1.3f,4,7),new Layout(36,9.5f,20,1.25f,4,6))){
+                    var fitted=plan(content,body,strong,candidate);if(fitted.pages()==1){plan=fitted;settings=candidate;break;}
+                }
+            }
+            PDPageContentStream stream=null;int page=-1;
             try{
-                for(Line line:lines(text,design)){
-                    float size=line.name()?(compact?20:23):line.heading()?11:compact?9.5f:10.5f;
-                    float leading=size*1.45f;PDFont font=line.name()||line.heading()?strong:body;
-                    List<String> wrapped=wrap(line.text(),font,size,width);
-                    float space=line.heading()?9:0;
-                    for(int i=0;i<wrapped.size();i++){
-                        float reserve=line.heading()?leading+18:leading;
-                        if(stream==null||y-space-reserve<margin){
-                            if(stream!=null)stream.close();
-                            if(document.getNumberOfPages()>=20)throw error(422,"This resume exceeds twenty pages. Shorten the content before exporting.");
-                            PDPage page=new PDPage(PDRectangle.A4);document.addPage(page);stream=new PDPageContentStream(document,page);y=PDRectangle.A4.getHeight()-margin;
-                        }
-                        if(i==0)y-=space;
-                        y-=leading;
-                        if(!wrapped.get(i).isEmpty()){
-                            stream.setNonStrokingColor(modern&&(line.heading()||line.name())?new Color(49,82,160):new Color(23,28,41));
-                            stream.beginText();stream.setFont(font,size);stream.newLineAtOffset(margin,y);stream.showText(wrapped.get(i));stream.endText();
-                        }
-                        if(line.heading()&&i==wrapped.size()-1&&!compact){stream.setStrokingColor(new Color(217,223,232));stream.setLineWidth(.5f);stream.moveTo(margin,y-4);stream.lineTo(margin+width,y-4);stream.stroke();}
+                for(var row:plan.rows()){
+                    if(row.page()!=page){if(stream!=null)stream.close();var next=new PDPage(PDRectangle.A4);document.addPage(next);stream=new PDPageContentStream(document,next);page=row.page();}
+                    if(!row.text().isEmpty()){
+                        stream.setNonStrokingColor(modern&&(row.heading()||row.name())?new Color(49,82,160):new Color(23,28,41));
+                        stream.beginText();stream.setFont(row.font(),row.size());stream.newLineAtOffset(settings.margin(),row.y());stream.showText(row.text());stream.endText();
                     }
+                    if(row.rule()&&!compact){stream.setStrokingColor(new Color(217,223,232));stream.setLineWidth(.5f);stream.moveTo(settings.margin(),row.y()-4);stream.lineTo(PDRectangle.A4.getWidth()-settings.margin(),row.y()-4);stream.stroke();}
                 }
             }finally{if(stream!=null)stream.close();}
             document.getDocumentInformation().setTitle("Resume");
@@ -74,6 +68,28 @@ public class ResumeDocumentRenderer {
         }catch(ResponseStatusException e){throw e;}catch(IllegalArgumentException e){throw error(422,"The document contains a character unsupported by the export font. Your saved text is unchanged; use DOCX or the original LaTeX template.");}
         catch(IOException e){throw error(503,"Resume export is temporarily unavailable.");}
         finally{capacity.release();}
+    }
+    private record Layout(float margin,float body,float name,float lineHeight,float blank,float headingGap){}
+    private record Row(String text,PDFont font,float size,float y,int page,boolean heading,boolean name,boolean rule){}
+    private record Plan(List<Row> rows,int pages){}
+    private Plan plan(List<Line> lines,PDFont body,PDFont strong,Layout layout)throws IOException{
+        List<Row> rows=new ArrayList<>();int page=0;float y=PDRectangle.A4.getHeight()-layout.margin();
+        for(var line:lines){
+            boolean blank=line.text().isBlank();float size=line.name()?layout.name():line.heading()?11:layout.body();
+            float leading=blank?layout.blank():size*layout.lineHeight(),space=line.heading()?layout.headingGap():0;
+            PDFont font=line.name()||line.heading()?strong:body;var wrapped=wrap(line.text(),font,size,PDRectangle.A4.getWidth()-2*layout.margin());
+            for(int i=0;i<wrapped.size();i++){
+                float gap=i==0?space:0,reserve=line.heading()?leading+layout.body()*layout.lineHeight():leading;
+                if(y-gap-reserve<layout.margin()){
+                    if(blank)continue; // Trailing whitespace must never create an empty extra page.
+                    if(++page>=20)throw error(422,"This resume exceeds twenty pages. Shorten the content before exporting.");
+                    y=PDRectangle.A4.getHeight()-layout.margin();
+                }
+                y-=gap+leading;
+                rows.add(new Row(wrapped.get(i),font,size,y,page,line.heading(),line.name(),line.heading()&&i==wrapped.size()-1));
+            }
+        }
+        return new Plan(rows,page+1);
     }
     private static String compactText(String text){return text.replaceAll("[\\s\\p{Z}]+","");}
     private InputStream resource(String name)throws IOException{var stream=getClass().getResourceAsStream("/fonts/"+name);if(stream==null)throw new IOException("Export font unavailable");return stream;}

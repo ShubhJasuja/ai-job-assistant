@@ -23,6 +23,11 @@ public class ResumeController {
         return java.util.Map.of("content", new com.jobassistant.service.ResumeTextExtractor().extract(file));
     }
 
+    @PostMapping(value="/import",consumes="multipart/form-data")
+    public ResponseEntity<ResumeResponse> importPdf(@RequestParam("file") org.springframework.web.multipart.MultipartFile file,@RequestParam(required=false) String title){
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(resumeService.importPdf(file,title));
+    }
+
     @PostMapping
     public ResponseEntity<ResumeResponse> create(@jakarta.validation.Valid @RequestBody ResumeRequest req) {
         return ResponseEntity.ok(resumeService.create(req));

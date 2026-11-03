@@ -12,7 +12,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-@DataJpaTest @ActiveProfiles("test") @Import({ResumeService.class,WorkspaceService.class,ResumeDeletionGuard.class})
+@DataJpaTest @ActiveProfiles("test") @Import({ResumeService.class,WorkspaceService.class,ResumeDeletionGuard.class,OriginalResumePdf.class})
 class ResumeLibraryDeletionTest {
     @Autowired ResumeService resumes;@Autowired WorkspaceService workspace;
     @Autowired ResumeRepository originals;@Autowired WorkspaceItemRepository items;@Autowired UserRepository users;@Autowired ApplicationDraftRepository drafts;
