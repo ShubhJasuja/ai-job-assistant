@@ -21,7 +21,7 @@ public class ApiResourceLimitFilter extends OncePerRequestFilter {
         if ("GET".equals(request.getMethod())) for (var values:request.getParameterMap().values()) {
             if(values.length>1 || Arrays.stream(values).anyMatch(v->v.length()>200)) {reject(response,400,"Query values must be single values of at most 200 characters.");return;}
         }
-        boolean expensive=path.endsWith("/pdf")||path.endsWith("/docx")||path.endsWith("/extract")||path.endsWith("/import")||path.endsWith("/export")||path.equals("/api/v1/browser-autofill/package")||path.endsWith("/tailor")||path.contains("/recalc")||path.endsWith("/refresh")||path.equals("/api/v1/job-sources/refresh/start")||path.startsWith("/api/v1/application-assistance")&&!"GET".equals(request.getMethod());
+        boolean expensive=path.endsWith("/pdf")||path.endsWith("/docx")||path.endsWith("/extract")||path.endsWith("/import")||path.endsWith("/export")||(path.equals("/api/v1/browser-autofill/package")||path.equals("/api/v1/browser-autofill/details"))||path.endsWith("/tailor")||path.contains("/recalc")||path.endsWith("/refresh")||path.equals("/api/v1/job-sources/refresh/start")||path.startsWith("/api/v1/application-assistance")&&!"GET".equals(request.getMethod());
         boolean logout=path.equals("/api/v1/auth/logout")||path.equals("/api/v1/auth/logout-all");
         boolean renewal=path.equals("/api/v1/auth/refresh");
         boolean read="GET".equals(request.getMethod())||"HEAD".equals(request.getMethod());

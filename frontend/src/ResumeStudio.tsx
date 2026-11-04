@@ -340,6 +340,10 @@ function ResumeEditor({
     await action(
       method === "AI" ? "AI is preparing your draft…" : "Preparing your draft…",
       async () => {
+        // A failed attempt must not leave an older draft looking like its result.
+        // Previously saved versions remain available in the library.
+        setDraft(null);setDraftText("");setDraftDirty(false);setPreview(false);setExplanation("");
+        setStep(1);
         const result = await api.post<{
           draft: WorkspaceItem;
           explanation: string;
@@ -567,11 +571,11 @@ function ResumeEditor({
                 />
                 <small>
                   Up to 1 MB. Text-based PDFs only; review extraction before
-                  use. Original PDFs keep their exact layout for unchanged exports and autofill. Import .tex to preserve the template when tailoring.
+                  use. Original PDFs keep their exact layout for unchanged downloads. Upload resumes manually on employer forms. Import .tex to preserve the template when tailoring.
                 </small>
               </label>
               {base && <div className="imported-document" role="status"><span aria-hidden="true">▤</span><div><strong>{base.title}</strong><small>{format === 'LATEX' ? 'Original LaTeX template retained' : base.originalPdfAvailable ? `Original PDF retained · ${base.originalPdfPages} ${base.originalPdfPages===1?'page':'pages'}` : 'Text extracted · inspect the content below'} · {baseDirty ? 'Unsaved edits' : 'Saved to your library'}</small></div></div>}
-              {base?.originalPdfAvailable&&<p className="field-help">Autofill uses the exact uploaded PDF while its content is unchanged. Edited or tailored text needs a new PDF; upload the original .tex source to retain that template.</p>}
+              {base?.originalPdfAvailable&&<p className="field-help">Unchanged downloads use the exact uploaded PDF. Employer resume uploads are manual. Edited or tailored text needs a new PDF; upload the original .tex source to retain that template.</p>}
               <label>
                 Document title
                 <input

@@ -28,6 +28,9 @@ final class ResumeEvidenceOrder {
         for(int i=0;i<lines.length;) {
             if(!isBullet(lines[i])) {i++;continue;}
             int end=i+1;while(end<lines.length && isBullet(lines[end])) end++;
+            // PDF extraction can wrap a bullet across physical lines. Never move its
+            // first line away from a following continuation or other attached text.
+            if(end<lines.length&&!lines[end].isBlank()&&!ResumeRevision.heading(lines[end])){i=end;continue;}
             List<Integer> group=new ArrayList<>();for(int j=i;j<end;j++)group.add(j);
             group.sort(Comparator.comparingInt(ranks::get));
             for(int j=0;j<group.size();j++) output[i+j]=lines[group.get(j)];

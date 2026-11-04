@@ -539,7 +539,7 @@ test("LaTeX import, source save, tailoring, approval and compiled export preserv
   expect(originals[0].format).toBe("LATEX");
   await page.getByText("Original LaTeX source · template retained",{exact:true}).click();
   const source=page.getByLabel("Original LaTeX source",{exact:true});
-  const updated=originals[0].latexSource.replace("margin=0.8in","margin=0.85in");
+  const updated=originals[0].latexSource.replace("margin=0.8in","margin=0.85in").replace(/\r\n?/g,"\n");
   await source.fill(updated);
   await page.getByRole("button",{name:"Save resume",exact:true}).click();
   await expect(page.getByText("Base resume saved.",{exact:true})).toBeVisible();

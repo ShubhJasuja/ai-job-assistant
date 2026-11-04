@@ -1,0 +1,15 @@
+# Contact-only autofill and tailoring attempts
+
+The browser extension now fills confirmed contact details, LinkedIn and portfolio links. Resume uploads are always manual. The connected flow no longer reads, renders, compiles or transfers a default resume and can connect without one. Save the links in Profile, reload extension version 1.1.1 in Chrome/Edge, reconnect, inspect and explicitly approve the proposed fields. Review the employer page, attach the chosen resume and submit yourself.
+
+Schema 3 and POST /api/v1/browser-autofill/details retain authenticated ownership, confirmed-profile revisions, exact supported destinations, expiring snapshots and one-use reports. V44 adds an explicit contact_only audit flag with false for legacy rows. A deleted legacy resume cannot be reinterpreted as a contact-only snapshot. Old package endpoints remain compatible; the updated extension never writes file inputs even if an old package contains a resume. Existing manually selected files remain untouched. Shipping permissions remain activeTab and scripting.
+
+Tailoring failures clear the active proposed-result view before starting a new attempt; previously saved versions remain in the library. A quota or unchanged-result failure cannot leave an old draft presented as the new output. Originals and saved history are not deleted. PDF bullet reordering conservatively stays put when a trailing line might be a continuation; recognized section headings remain boundaries.
+
+AI requests send the complete resume once as numbered source lines, together with editable IDs and the job description. Independent evidence review remains required. A provider 429 records Retry-After (seconds or HTTP date), or a short 60-second cooldown if absent. Repeated clicks within the cooldown do not contact the provider again. Initial AI failures save no draft and never silently switch to local mode. Optional repair can retain previously reviewed edits only with the existing partial-draft warning. No provider, key or account allowance was changed.
+
+Local mode remains deterministic evidence prioritization, terminology alignment and conservative structural copy edits. It cannot produce reliable unrestricted semantic rewrites without a language model or create missing qualifications. Already aligned text can honestly remain unchanged and return 422 without saving a duplicate. Relevance remains an internal estimate; reordering and repetition do not earn points. No ATS-score increase is guaranteed.
+
+Provider limits and Retry-After behavior: [official rate-limit documentation](https://console.groq.com/docs/rate-limits). The exact current account allowance must be checked in the provider console; client improvements cannot increase it.
+
+Verification results are recorded in the latest PROJECT_REVIEW.md entry. Synthetic candidate accounts and owned employer pages are used for browser/provider checks. The affected private PDF has not been selected in the accessible browser, so this update does not claim verification against that exact file. No real employer application is filled or submitted by the tests.

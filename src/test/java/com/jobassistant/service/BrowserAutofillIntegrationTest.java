@@ -29,6 +29,26 @@ class BrowserAutofillIntegrationTest {
     private JsonNode body(ResultActions action)throws Exception{return json.readTree(action.andReturn().getResponse().getContentAsString());}
     private Map<String,Object> input(String destination){return Map.of("destination",destination,"profileRevision",profile.get("revision").asLong(),"resumeRevision",resume.get("revision").asLong(),"approved",true);}
     private JsonNode prepare()throws Exception{return body(mvc.perform(post("/api/v1/browser-autofill/package").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(input(DESTINATION)))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")));}
+    private JsonNode details()throws Exception{return body(mvc.perform(post("/api/v1/browser-autofill/details").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(Map.of("destination",DESTINATION,"profileRevision",profile.get("revision").asLong(),"approved",true)))).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")));}
+    @Test void contactOnlySnapshotNeedsNoResumeAndNeverRendersOrTransfersOne()throws Exception{
+        var input=Map.of("name","Candidate Example","email","candidate@example.test","details",Map.of("given_name","Candidate","family_name","Example","linkedin","https://www.linkedin.com/in/candidate-example","portfolio","https://candidate.example.test"),"skills",List.of(),"confirmed",true,"revision",profile.get("revision").asLong());
+        profile=body(mvc.perform(put("/api/v1/application-profile").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(input))).andExpect(status().isOk()));
+        org.mockito.Mockito.clearInvocations(renderer);long count=applications.count();var packet=details();
+        assertThat(packet.get("schemaVersion").asInt()).isEqualTo(3);assertThat(packet.get("resume").isNull()).isTrue();assertThat(packet.get("resumeId").isNull()).isTrue();assertThat(packet.get("resumeRevision").isNull()).isTrue();
+        assertThat(packet.at("/candidate/details/linkedin").asText()).isEqualTo("https://www.linkedin.com/in/candidate-example");assertThat(packet.at("/candidate/details/portfolio").asText()).isEqualTo("https://candidate.example.test");
+        org.mockito.Mockito.verifyNoInteractions(renderer);assertThat(exports.findById(packet.get("exportId").asText()).orElseThrow().isContactOnly()).isTrue();
+        mvc.perform(post("/api/v1/browser-autofill/check").header("Authorization","Bearer "+other).contentType("application/json").content(json.writeValueAsBytes(check(packet)))).andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/browser-autofill/check").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(check(packet)))).andExpect(status().isOk());
+        var report=Map.of("snapshot",check(packet),"filledFields",4,"manualFields",1);
+        mvc.perform(post("/api/v1/browser-autofill/report").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(report))).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/browser-autofill/report").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(report))).andExpect(status().isConflict());assertThat(applications.count()).isEqualTo(count);
+    }
+    @Test void contactSharingStillRequiresConsentAuthenticationAndAnUnchangedProfile()throws Exception{
+        for(boolean approved:List.of(false,true))mvc.perform(post("/api/v1/browser-autofill/details").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(Map.of("destination",approved?"https://example.test/jobs/123":DESTINATION,"profileRevision",profile.get("revision").asLong(),"approved",approved)))).andExpect(status().is(approved?422:400));
+        mvc.perform(post("/api/v1/browser-autofill/details").contentType("application/json").content(json.writeValueAsBytes(Map.of("destination",DESTINATION,"profileRevision",profile.get("revision").asLong(),"approved",true)))).andExpect(status().isUnauthorized());
+        var packet=details();db.update("update application_identities set revision=revision+1 where user_id=?",exports.findById(packet.get("exportId").asText()).orElseThrow().getUser().getId());
+        mvc.perform(post("/api/v1/browser-autofill/check").header("Authorization","Bearer "+token).contentType("application/json").content(json.writeValueAsBytes(check(packet)))).andExpect(status().isConflict());
+    }
     private Map<String,Object> check(JsonNode packet){return Map.of("exportId",packet.get("exportId").asText(),"payloadHash",packet.get("payloadHash").asText(),"destination",packet.get("destination").asText());}
     @Test void defaultsProduceRealPdfAndAnAuditWithoutCreatingOrSubmittingAnApplication()throws Exception{
         long count=applications.count();var packet=prepare();assertThat(packet.get("schemaVersion").asInt()).isEqualTo(2);assertThat(packet.has("draftId")).isFalse();assertThat(packet.has("accessToken")).isFalse();assertThat(packet.at("/candidate/details/given_name").asText()).isEqualTo("Candidate");

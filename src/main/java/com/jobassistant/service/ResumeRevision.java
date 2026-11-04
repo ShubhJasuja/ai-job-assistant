@@ -32,6 +32,7 @@ public final class ResumeRevision {
     static boolean editable(String line) {
         return ResumeEvidenceOrder.isBullet(line) || line.stripLeading().matches("(?i)(?:I\\s+)?(?:(?:was|am)\\s+)?(created|creating|developed|developing|built|implemented|managed|worked|helped|utilized|utilizing|used|responsible|collaborated|assisted|supported|improved|designed|maintained|prepared|tested|wrote|integrated|automated|deployed|debugged|configured|optimized|documented|analyzed|analysed)\\b.{15,}");
     }
+    static boolean heading(String line){return line.strip().matches("(?i)(summary|profile|(?:work |professional )?experience|education|(?:personal |academic )?projects|(?:technical )?skills|certifications|achievements|languages)\\s*:?");}
     static List<ResumeEvidenceOrder.Bullet> units(String text) {
         List<ResumeEvidenceOrder.Bullet> units=new ArrayList<>();String[] lines=text.split("\\R",-1);
         boolean continuation=false;
@@ -39,7 +40,7 @@ public final class ResumeRevision {
             String line=lines[i].strip();
             boolean statement=editable(lines[i]);
             // A capitalized tool after an unfinished preposition is also a clear PDF continuation.
-            boolean wrapped=continuation&&!line.contains("@")&&!line.matches("(?i)(summary|profile|experience|education|projects|skills|technical skills|certifications|achievements|languages)")&&(line.matches("[\\p{Ll}].{12,}")
+            boolean wrapped=continuation&&!line.contains("@")&&!heading(line)&&(line.matches("[\\p{Ll}].{12,}")
                 ||i>0&&lines[i-1].strip().matches("(?is).*\\b(?:using|with|via|and|in|for)\\s*$")
                     &&line.matches("[\\p{Lu}][\\p{L}\\p{N}+#.,()/& -]{2,}"));
             if(statement||wrapped)units.add(new ResumeEvidenceOrder.Bullet(i,lines[i]));

@@ -21,6 +21,7 @@ import java.util.*;
 @Service
 public class BrowserAutofillService {
     public record Input(@NotBlank @Size(max=2048) String destination,@NotNull @Min(0) Long profileRevision,@NotNull @Min(0) Long resumeRevision,@AssertTrue boolean approved){}
+    public record DetailsInput(@NotBlank @Size(max=2048) String destination,@NotNull @Min(0) Long profileRevision,@AssertTrue boolean approved){}
     public record Packet(int schemaVersion,String exportId,Long profileRevision,Long resumeId,Long resumeRevision,String payloadHash,String destination,String employer,String jobTitle,Instant expiresAt,BrowserCandidate candidate,BrowserAttachment resume,String coverLetter,Map<String,String> answers){}
     public record Check(@NotBlank @Size(max=36) String exportId,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String payloadHash,@NotBlank @Size(max=2048) String destination){}
     public record Report(@NotNull @jakarta.validation.Valid Check snapshot,@Min(0) @Max(150) int filledFields,@Min(0) @Max(150) int manualFields){}
@@ -31,18 +32,23 @@ public class BrowserAutofillService {
     @PersistenceContext private EntityManager em;
     @org.springframework.beans.factory.annotation.Autowired private OriginalResumePdf originals;
     public BrowserAutofillService(CurrentUserService current,UserRepository users,ApplicationIdentityRepository identities,BrowserAutofillExportRepository exports,ResumeDocumentRenderer renderer,ResumePdfService latex,ObjectMapper json,org.springframework.transaction.PlatformTransactionManager transactions){this.current=current;this.users=users;this.identities=identities;this.exports=exports;this.renderer=renderer;this.latex=latex;this.json=json;this.tx=new TransactionTemplate(transactions);}
-    public Packet prepare(Input input){
-        if(!input.approved())throw error(400,"Review and authorize sharing your selected application details with the extension.");
-        String destination=destination(input.destination());Long owner=current.getCurrentUserId();Snapshot saved=tx.execute(status->read(owner,input.profileRevision(),input.resumeRevision()));
-        byte[] bytes="LATEX".equals(saved.format())?latex.export(saved.source(),saved.source(),saved.content()).bytes():saved.design()==null?originals.read(saved.resumeId(),saved.content()):null;
-        if(bytes==null)bytes=renderer.pdf(saved.content(),saved.design());
-        String id=UUID.randomUUID().toString();Instant expires=Instant.now().plusSeconds(1800);
-        var attachment=new BrowserAttachment("resume.pdf","application/pdf",Base64.getEncoder().encodeToString(bytes),hash(bytes));
-        var draft=new Packet(2,id,saved.profileRevision(),saved.resumeId(),saved.resumeRevision(),"",destination,java.net.URI.create(destination).getHost(),"Employer application",expires,saved.candidate(),attachment,null,Map.of());
+    public Packet prepare(Input input){return prepare(input.destination(),input.profileRevision(),input.resumeRevision(),input.approved(),false);}
+    public Packet details(DetailsInput input){return prepare(input.destination(),input.profileRevision(),null,input.approved(),true);}
+    private Packet prepare(String rawDestination,Long profileRevision,Long resumeRevision,boolean approved,boolean contactOnly){
+        if(!approved)throw error(400,"Review and authorize sharing your selected application details with the extension.");
+        String destination=destination(rawDestination);Long owner=current.getCurrentUserId();Snapshot saved=tx.execute(status->read(owner,profileRevision,resumeRevision,contactOnly));
+        BrowserAttachment attachment=null;
+        if(!contactOnly){
+            byte[] bytes="LATEX".equals(saved.format())?latex.export(saved.source(),saved.source(),saved.content()).bytes():saved.design()==null?originals.read(saved.resumeId(),saved.content()):null;
+            if(bytes==null)bytes=renderer.pdf(saved.content(),saved.design());
+            attachment=new BrowserAttachment("resume.pdf","application/pdf",Base64.getEncoder().encodeToString(bytes),hash(bytes));
+        }
+        String id=UUID.randomUUID().toString();Instant expires=Instant.now().plusSeconds(1800);int schema=contactOnly?3:2;
+        var draft=new Packet(schema,id,saved.profileRevision(),saved.resumeId(),contactOnly?null:saved.resumeRevision(),"",destination,java.net.URI.create(destination).getHost(),"Employer application",expires,saved.candidate(),attachment,null,Map.of());
         String payloadHash;try{payloadHash=hash(json.writeValueAsBytes(draft));}catch(Exception failure){throw new IllegalStateException("Could not prepare the selected application details.");}
-        tx.executeWithoutResult(status->{Snapshot latest=read(owner,input.profileRevision(),input.resumeRevision());if(saved.authVersion()!=latest.authVersion()||!saved.resumeId().equals(latest.resumeId()))throw error(409,"Your account or default resume changed. Reconnect and review the latest details.");
-            var audit=new BrowserAutofillExport();audit.setId(id);audit.setUser(users.getReferenceById(owner));audit.setResume(em.getReference(Resume.class,saved.resumeId()));audit.setProfileRevision(saved.profileRevision());audit.setResumeRevision(saved.resumeRevision());audit.setPayloadHash(payloadHash);audit.setDestinationHash(hash(destination.getBytes(StandardCharsets.UTF_8)));audit.setDestinationHost(java.net.URI.create(destination).getHost());audit.setDestinationPath(java.net.URI.create(destination).getRawPath());audit.setCreatedAt(Instant.now());audit.setExpiresAt(expires);exports.saveAndFlush(audit);});
-        return new Packet(2,id,saved.profileRevision(),saved.resumeId(),saved.resumeRevision(),payloadHash,destination,draft.employer(),draft.jobTitle(),expires,saved.candidate(),attachment,null,Map.of());
+        tx.executeWithoutResult(status->{Snapshot latest=read(owner,profileRevision,resumeRevision,contactOnly);if(saved.authVersion()!=latest.authVersion()||!Objects.equals(saved.resumeId(),latest.resumeId()))throw error(409,"Your account or default resume changed. Reconnect and review the latest details.");
+            var audit=new BrowserAutofillExport();audit.setId(id);audit.setUser(users.getReferenceById(owner));audit.setContactOnly(contactOnly);audit.setResume(saved.resumeId()==null?null:em.getReference(Resume.class,saved.resumeId()));audit.setProfileRevision(saved.profileRevision());audit.setResumeRevision(saved.resumeRevision());audit.setPayloadHash(payloadHash);audit.setDestinationHash(hash(destination.getBytes(StandardCharsets.UTF_8)));audit.setDestinationHost(java.net.URI.create(destination).getHost());audit.setDestinationPath(java.net.URI.create(destination).getRawPath());audit.setCreatedAt(Instant.now());audit.setExpiresAt(expires);exports.saveAndFlush(audit);});
+        return new Packet(schema,id,saved.profileRevision(),saved.resumeId(),contactOnly?null:saved.resumeRevision(),payloadHash,destination,draft.employer(),draft.jobTitle(),expires,saved.candidate(),attachment,null,Map.of());
     }
     public void check(Check input){Long owner=current.getCurrentUserId();tx.executeWithoutResult(status->checked(owner,input));}
     @org.springframework.transaction.annotation.Transactional(readOnly=true)
@@ -56,16 +62,18 @@ public class BrowserAutofillService {
         users.findForApplicationCreation(owner).orElseThrow(()->error(404,"Account not found."));var audit=exports.owned(input.exportId(),owner).orElseThrow(()->error(404,"Autofill snapshot not found."));em.refresh(audit);
         if(!audit.getExpiresAt().isAfter(Instant.now())||!audit.getPayloadHash().equals(input.payloadHash())||!audit.getDestinationHash().equals(hash(destination(input.destination()).getBytes(StandardCharsets.UTF_8))))throw error(409,"This autofill snapshot expired or changed. Request the latest details.");
         if(audit.getReportedAt()!=null)throw error(409,"This autofill snapshot was already used. Request a fresh snapshot before another fill.");
-        var saved=read(owner,audit.getProfileRevision(),audit.getResumeRevision());if(audit.getResume()==null||!audit.getResume().getId().equals(saved.resumeId()))throw error(409,"Your default resume changed. Review the latest details.");return audit;
+        var saved=read(owner,audit.getProfileRevision(),audit.getResumeRevision(),audit.isContactOnly());if(!audit.isContactOnly()&&(audit.getResume()==null||!audit.getResume().getId().equals(saved.resumeId())))throw error(409,"Your default resume changed. Review the latest details.");return audit;
     }
-    private Snapshot read(Long owner,Long profileRevision,Long resumeRevision){
+    private Snapshot read(Long owner,Long profileRevision,Long resumeRevision,boolean contactOnly){
         var user=users.findForApplicationCreation(owner).orElseThrow(()->error(404,"Account not found."));em.refresh(user);
-        var identity=identities.findById(owner).orElseThrow(()->error(422,"Confirm your application details and default resume in Profile first."));em.refresh(identity);
+        var identity=identities.findById(owner).orElseThrow(()->error(422,"Confirm your application details in Profile first."));em.refresh(identity);
         if(!Objects.equals(identity.getRevision(),profileRevision))throw error(409,"Your application details changed. Review the latest details in Pathwise.");
+        Map<String,String> details;try{details=json.readValue(identity.getDetailsJson(),new TypeReference<Map<String,String>>(){});}catch(Exception invalid){throw new IllegalStateException("Cannot read confirmed application details.");}
+        var candidate=new BrowserCandidate(identity.getFullName(),identity.getEmail(),identity.getPhone(),Map.copyOf(details));
+        if(contactOnly)return new Snapshot(null,0,identity.getRevision(),user.getAuthVersion(),null,null,null,null,candidate);
         var resume=identity.getDefaultResume();if(resume==null)throw error(422,"Choose and confirm a default resume in Profile first.");try{em.refresh(resume,LockModeType.PESSIMISTIC_READ);}catch(OptimisticLockException changed){throw error(409,"The selected resume changed while preparing autofill. Review the latest version.");}
         if(!resume.getUser().getId().equals(owner)||!Objects.equals(resume.getRevision(),resumeRevision)||!Objects.equals(identity.getDefaultResumeHash(),hash(resume.getContent().getBytes(StandardCharsets.UTF_8))))throw error(409,"Your default resume changed. Review and confirm it in Profile before filling.");
-        Map<String,String> details;try{details=json.readValue(identity.getDetailsJson(),new TypeReference<Map<String,String>>(){});}catch(Exception invalid){throw new IllegalStateException("Cannot read confirmed application details.");}
-        return new Snapshot(resume.getId(),resume.getRevision(),identity.getRevision(),user.getAuthVersion(),resume.getContent(),resume.getLatexSource(),resume.getFormat(),ResumeDesign.parse(resume.getDesignSource()),new BrowserCandidate(identity.getFullName(),identity.getEmail(),identity.getPhone(),Map.copyOf(details)));
+        return new Snapshot(resume.getId(),resume.getRevision(),identity.getRevision(),user.getAuthVersion(),resume.getContent(),resume.getLatexSource(),resume.getFormat(),ResumeDesign.parse(resume.getDesignSource()),candidate);
     }
     static String destination(String raw){
         try{var uri=java.net.URI.create(raw);String host=Objects.toString(uri.getHost(),"").toLowerCase(Locale.ROOT),path=Objects.toString(uri.getRawPath(),"");

@@ -9,6 +9,7 @@ public class BrowserAutofillExport {
     @Id @Column(length=36) private String id;
     @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="user_id",nullable=false) private User user;
     @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="resume_id") @org.hibernate.annotations.OnDelete(action=org.hibernate.annotations.OnDeleteAction.SET_NULL) private Resume resume;
+    @Column(nullable=false) private boolean contactOnly;
     private long profileRevision;private long resumeRevision;
     @Column(nullable=false,length=64) private String payloadHash;
     @Column(nullable=false,length=64) private String destinationHash;

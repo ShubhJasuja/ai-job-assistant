@@ -5,6 +5,13 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResumeRevisionTest {
+    @Test void pdfWrappedBulletCannotLoseItsContinuationDuringReordering(){
+        String original="Projects\n- Prepared invoice reports.\n- Built Java services using\nSpring Boot and PostgreSQL.\n\nSkills\nJava, Spring Boot, PostgreSQL";
+        var plan=ResumeRevision.local(original,"Requirements: Develop Java services using Spring Boot and PostgreSQL.");
+        String result=ResumeRevision.apply(original,plan,true).text();
+        assertTrue(result.contains("- Prepared invoice reports.\n- Developed Java services using\nSpring Boot and PostgreSQL."));
+        assertEquals(original.split("\\R").length,result.split("\\R").length);
+    }
     @Test void localRefinesFirstPersonAndResponsibilityStatementsFromImportedText() {
         String original="Asha Rao\nExperience\nI was responsible for developing Java services in order to support 20 clients.\nResponsible for managing supplier invoices using Excel.\n- Utilizing PostgreSQL for reports";
         var result=ResumeRevision.apply(original,ResumeRevision.local(original,"Required Java services, supplier invoices, Excel and PostgreSQL reports"),true);

@@ -6,3 +6,5 @@ main{padding:24px 20px 16px;max-width:560px;margin:auto}fieldset{border:0;paddin
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes appear{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@media(max-width:380px){.app-header{padding:0 14px}.header-actions{gap:0}.connection-status{font-size:11px}main{padding:20px 16px 14px}#fields{grid-template-columns:minmax(0,1fr)}.name-fields{grid-template-columns:minmax(0,1fr);gap:0}h1{font-size:24px}dialog{padding:16px}.resume-row{gap:9px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 #settings-error{font-size:13px;color:var(--red);background:#fff1f0;padding:12px;border-radius:8px}
+
+.profile-links {padding:16px 0;border-bottom:1px solid var(--border,#e3e8f0);margin-bottom:16px}.profile-links dl {display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;margin:12px 0}.profile-links dt {color:#64748b;font-size:12px}.profile-links dd {margin:0;overflow-wrap:anywhere;font-size:12px}

@@ -25,7 +25,7 @@ export async function applicationForm(request) {
   const valueFor = descriptor => {
     const key = JSON.stringify([descriptor.id, descriptor.name, descriptor.label, descriptor.type]);
     if (Object.hasOwn(request.fieldAnswers || {}, key)) return String(request.fieldAnswers[key]).slice(0, 3000);
-    const aliases = {firstname: request.givenName, givenname: request.givenName, lastname: request.familyName, familyname: request.familyName, fullname: candidate.name, name: candidate.name, email: candidate.email, emailaddress: candidate.email, phone: candidate.phone, phonenumber: candidate.phone, telephone: candidate.phone, mobile: candidate.phone, coverletter: request.application.coverLetter, linkedin: details.linkedin, linkedinprofile: details.linkedin, linkedinurl: details.linkedin, github: details.github, githuburl: details.github, portfolio: details.portfolio, website: details.portfolio, currentlocation: details.location, city: details.location};
+    const aliases = {firstname: request.givenName, givenname: request.givenName, lastname: request.familyName, familyname: request.familyName, fullname: candidate.name, name: candidate.name, email: candidate.email, emailaddress: candidate.email, phone: candidate.phone, phonenumber: candidate.phone, telephone: candidate.phone, mobile: candidate.phone, coverletter: request.application.coverLetter, linkedin: details.linkedin, linkedinprofile: details.linkedin, linkedinurl: details.linkedin, linkedinprofileurl: details.linkedin, linkedinprofilelink: details.linkedin, linkedinlink: details.linkedin, github: details.github, githuburl: details.github, portfolio: details.portfolio, portfoliourl: details.portfolio, portfoliolink: details.portfolio, personalportfolio: details.portfolio, website: details.portfolio, websiteurl: details.portfolio, personalwebsite: details.portfolio, personalwebsiteurl: details.portfolio, websiteportfolio: details.portfolio, currentlocation: details.location, city: details.location};
     const answer = Object.entries(answers).filter(([key]) => normal(key) && [descriptor.name.replace(/^answer_/, ''), descriptor.id.replace(/^answer_/, ''), descriptor.label.replace(/\*$/, '').trim()].some(identity => normal(identity) && normal(identity) === normal(key)));
     if (answer.length === 1) return answer[0][1];
     if (location.hostname.includes('greenhouse') && descriptor.id === 'country' && descriptor.role === 'combobox' && details.phone_country) return details.phone_country;
@@ -36,13 +36,17 @@ export async function applicationForm(request) {
   const fields = controls.map((el, index) => {
     const descriptor = describe(el), identity = [el.id, el.name, descriptor.label].map(normal);
     const resume = el.type === 'file' && identity.some(key => ['resume', 'resumeupload', 'resumecv', 'cv'].includes(key));
-    const proposed = resume ? request.application.resume.name : valueFor(descriptor);
+    const proposed = el.type === 'file' ? null : valueFor(descriptor);
     const customCurrent = el.getAttribute('role') === 'combobox' && (el.closest('[class*="control"]') || el.parentElement.parentElement).querySelector('[class*="singleValue"],[class*="single-value"]')?.textContent.trim();
     const existing = el.type === 'file' ? el.files.length > 0 : el.type === 'radio' ? [...form.querySelectorAll('input[type=radio]')].some(other=>other.name===el.name&&other.checked) : el.type === 'checkbox' ? el.checked : !!el.value || !!customCurrent;
     let reason = proposed == null ? 'Needs your answer' : existing ? 'Existing value kept' : 'Ready to fill';
     if (el.getAttribute('role') === 'combobox' && !proposed) reason = 'Enter the exact dropdown option you want';
-    if (el.type === 'file' && !resume) reason = 'Attach this document manually';
-    if (resume && el.accept && !el.accept.split(',').some(type => { type = type.trim().toLowerCase(); return type === request.application.resume.contentType || type === '.' + request.application.resume.name.split('.').pop().toLowerCase() || type === '*/*'; })) reason = 'This employer does not accept the selected attachment type';
+    if (el.type === 'file') reason = existing ? 'Existing value kept' : resume ? 'Attach your resume manually on the employer page' : 'Attach this document manually';
+    if (proposed && identity.some(key => /linkedin|portfolio|website/.test(key))) {
+      try {const url = new URL(proposed);if(url.protocol !== 'https:' || url.username || url.password)throw Error();
+        if(identity.some(key => /linkedin/.test(key)) && !/(^|\.)linkedin\.com$/i.test(url.hostname))throw Error();
+      } catch {reason = 'Correct this profile link in Pathwise or enter it manually';}
+    }
     if (el.tagName === 'SELECT' && proposed != null && !descriptor.choices.some(option => option.value === proposed || normal(option.label) === normal(proposed))) reason = 'No exact dropdown option matches your answer';
     if (el.tagName === 'SELECT' && el.multiple) reason = 'Choose multiple selections yourself on the employer page';
     if (el.tagName === 'SELECT' && el.options.length > 500) reason = 'This dropdown exceeds the supported option limit';
@@ -56,7 +60,7 @@ export async function applicationForm(request) {
   const occurrences = new Map();for (const field of fields) occurrences.set(field.key,(occurrences.get(field.key)||0)+1);
   for (const field of fields) if (occurrences.get(field.key)>1) {field.ready=false;field.reason='Ambiguous duplicate field; complete it on the employer page';}
   const fingerprint = await digest(fields.map(({index, proposed, reason, ready, ...descriptor}) => descriptor));
-  const plan = await digest({fields: fields.map(f => [f.index, f.proposed]), resume: request.application.resume.sha256, destination: canonical(location.href)});
+  const plan = await digest({fields: fields.map(f => [f.index, f.proposed]), documents: 'manual', destination: canonical(location.href)});
   const notes = [];
   if (document.querySelector('iframe[src*="recaptcha"],iframe[src*="hcaptcha"],[data-sitekey]')) notes.push('Complete any CAPTCHA yourself on the employer page.');
   if (request.mode === 'inspect') {
@@ -74,12 +78,7 @@ export async function applicationForm(request) {
     const el = controls[field.index];
     try {
       if (!el.isConnected) throw Error('The page replaced this field. Inspect again.');
-      if (el.type === 'file') {
-        const attachment = request.application.resume, bytes = Uint8Array.from(atob(attachment.base64), c => c.charCodeAt(0));
-        const actual = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(n => n.toString(16).padStart(2, '0')).join('');
-        if (actual !== attachment.sha256 || bytes.length > 8000000) throw Error('Attachment integrity failed');
-        const transfer = new DataTransfer(); transfer.items.add(new File([bytes], attachment.name, {type: attachment.contentType})); el.files = transfer.files;
-      } else if (el.getAttribute('role') === 'combobox') {
+      if (el.type === 'file') { throw Error('File uploads must be completed manually on the employer page'); } else if (el.getAttribute('role') === 'combobox') {
         el.focus();el.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, which: 40, bubbles: true}));
         let list;
         for (let attempt = 0; attempt < 20; attempt++) { await new Promise(resolve => setTimeout(resolve, 50)); list = document.getElementById(el.getAttribute('aria-controls')); if (list) break; if(attempt===2){const control=el.closest('[class*="control"]');if(control?.tagName==='DIV'&&form.contains(control))control.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1}));} }
@@ -97,7 +96,7 @@ export async function applicationForm(request) {
       }
       el.dispatchEvent(new Event('input', {bubbles: true, composed: true})); el.dispatchEvent(new Event('change', {bubbles: true, composed: true}));
       await new Promise(resolve => setTimeout(resolve, 40));
-      const valid = el.isConnected && el.checkValidity() && (el.type === 'file' ? el.files.length === 1 && el.files[0].name === request.application.resume.name : el.getAttribute('role') === 'combobox' ? normal(el.parentElement.parentElement.textContent).includes(normal(field.proposed)) : ['checkbox', 'radio'].includes(el.type) ? el.checked === (el.type === 'radio' || field.proposed === 'true') : el.tagName === 'SELECT' ? !!el.value : el.value === field.proposed);
+      const valid = el.isConnected && el.checkValidity() && (el.getAttribute('role') === 'combobox' ? normal(el.parentElement.parentElement.textContent).includes(normal(field.proposed)) : ['checkbox', 'radio'].includes(el.type) ? el.checked === (el.type === 'radio' || field.proposed === 'true') : el.tagName === 'SELECT' ? !!el.value : el.value === field.proposed);
       results.push({label: field.label, status: valid ? 'Filled and checked' : 'Needs your verification'});
     } catch { results.push({label: field.label, status: 'Could not fill; complete manually'}); }
   }

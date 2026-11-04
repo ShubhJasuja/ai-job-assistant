@@ -4,15 +4,15 @@ import {applicationForm} from './form-engine.js';
 
 const $ = id => document.getElementById(id);
 const hostedSites = ['job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co'];
-let tabId = Number(location.hash.slice(1)), queuedTab = null, previewUrl = '';
+let tabId = Number(location.hash.slice(1)), queuedTab = null;
 let application, report, fieldAnswers = {}, pending = false, phase = 'disconnected', recovery = 'refresh';
 
 const copy = {
-  disconnected: ['APPLICATION ASSISTANT', 'Less typing. More opportunity.', 'Fill application forms with your saved details and resume. You stay in control.'],
+  disconnected: ['APPLICATION ASSISTANT', 'Less typing. More opportunity.', 'Fill application forms with your saved contact details and profile links. You stay in control.'],
   connecting: ['CONNECT YOUR ACCOUNT', 'Continue in Pathwise', 'Approve the connection in the Pathwise tab that opened, then come back here.'],
   ready: ['READY', 'Ready when you are', 'Open a hosted Greenhouse or Lever application and click the Pathwise toolbar icon.'],
   detecting: ['CHECKING APPLICATION', 'Finding your form', 'Loading your confirmed details and checking which fields can be filled.'],
-  detected: ['APPLICATION DETECTED', 'Ready to fill', 'Your saved details and resume, matched to this form. Nothing changes until you approve.'],
+  detected: ['APPLICATION DETECTED', 'Ready to fill', 'Your saved contact details and profile links, matched to this form. Nothing changes until you approve.'],
   filling: ['FILLING APPLICATION', 'Adding your details', 'Keep the employer page open. We’re filling only the fields you approved.'],
   review: ['REVIEW REQUIRED', 'A final check is yours', 'Your application has not been submitted. Review every field on the employer page.'],
   unsupported: ['SITE NOT SUPPORTED', 'This page needs a manual application', 'Autofill currently works on hosted Greenhouse and Lever forms. Custom career sites and embedded forms need manual completion.'],
@@ -26,7 +26,7 @@ function setState(next) {
   $('idle').hidden = !!application || !['disconnected', 'connecting', 'ready', 'unsupported', 'error'].includes(next);
   $('connect').hidden = connection.active();
   $('show-page').hidden = !connection.active();
-  $('ready-resume').hidden = !connection.active();
+  $('ready-details').hidden = !connection.active();
   $('report').hidden = next !== 'detected';
   $('outcome').hidden = next !== 'review';
   $('inspect').hidden = !application || next !== 'ready';
@@ -102,8 +102,8 @@ async function display(value) {
   $('employer').textContent = hostedSites.includes(application.employer) ? 'Employer-hosted application' : application.employer;
   $('destination').textContent = application.destination;
   $('provider').textContent = new URL(application.destination).hostname === 'jobs.lever.co' ? 'LEVER APPLICATION' : 'GREENHOUSE APPLICATION';
-  $('resume-name').textContent = application.resume.name;
-  $('resume-type').textContent = `${application.schemaVersion === 2 ? 'Confirmed default · ' : ''}${application.resume.contentType === 'application/pdf' ? 'PDF document' : 'Text document'}`;
+  $('linkedin-link').textContent = application.candidate.details.linkedin || 'Not saved in Profile';
+  $('portfolio-link').textContent = application.candidate.details.portfolio || 'Not saved in Profile';
   for (const [label, value] of [['Candidate',application.candidate.name], ['Email',application.candidate.email], ['Phone',application.candidate.phone || 'Not supplied']]) $('summary').append(entry('dt',label),entry('dd',value));
   $('candidate').hidden = false; $('name-settings').hidden = false; setState('ready');
 }
@@ -165,7 +165,7 @@ $('fill').addEventListener('click', () => run(async () => {
   const token = report.token, selected = [...document.querySelectorAll('#fields input[data-index]:checked')].map(input => Number(input.dataset.index));
   if (!selected.length) throw Error('No supported empty fields were selected. Supply missing values, then inspect again.');
   dirty();
-  if (packet.schemaVersion === 2) {
+  if (packet.schemaVersion >= 2) {
     const checked = await connection.request('CHECK',{exportId:packet.exportId,payloadHash:packet.payloadHash,destination:(await chrome.tabs.get(tabId)).url});
     if (!checked?.valid || application !== packet || !connection.active()) throw Error('Request and review current application details before filling.');
   }
@@ -179,17 +179,16 @@ $('fill').addEventListener('click', () => run(async () => {
   $('outcome-attention').textContent = `${skipped.length} skipped · ${uncertain.length} need verification${remaining.length ? ': ' + remaining.slice(0,3).map(field => field.label || 'Unlabelled field').join(', ') + (remaining.length > 3 ? `, and ${remaining.length-3} more` : '') : ''}. Complete these on the employer page.`;
   const resultNodes = [...outcome.results.map(result => { const node = entry('li',`${result.label}: ${result.status}`); node.dataset.success = String(result.status === 'Filled and checked'); return node; }), ...skipped.map(field => { const node = entry('li',`${field.label || 'Unlabelled field'}: Skipped — complete manually`); node.dataset.success = 'false'; return node; })];
   $('results').replaceChildren(...resultNodes); setState('review'); $('outcome-heading').focus();
-  if (packet.schemaVersion === 2) try { await connection.request('REPORT',{exportId:packet.exportId,payloadHash:packet.payloadHash,destination:packet.destination,filledFields:filled,manualFields}); }
+  if (packet.schemaVersion >= 2) try { await connection.request('REPORT',{exportId:packet.exportId,payloadHash:packet.payloadHash,destination:packet.destination,filledFields:filled,manualFields}); }
   catch { $('error').textContent = 'The fields were filled, but the activity report could not be saved. Review the employer page. No submission was recorded.'; $('error').hidden = false; }
 },'filling'));
 async function showEmployer() { const tab = await chrome.tabs.update(tabId,{active:true}); await chrome.windows.update(tab.windowId,{focused:true}); }
 for (const id of ['return','show-page','manual-continue']) $(id).addEventListener('click', () => run(showEmployer));
 function clear(resetFile = true) {
-  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = ''; }
   application = undefined; report = undefined; fieldAnswers = {}; $('given').value = ''; $('family').value = ''; $('fill').disabled = true;
   for (const id of ['candidate','name-settings','report','outcome']) $(id).hidden = true;
   for (const id of ['fields','summary','results']) $(id).replaceChildren();
-  for (const id of ['job','employer','resume-name','resume-type','destination','notes','outcome-message','attention-summary','outcome-attention']) $(id).textContent = '';
+  for (const id of ['job','employer','linkedin-link','portfolio-link','destination','notes','outcome-message','attention-summary','outcome-attention']) $(id).textContent = '';
   toggle('review-fields','field-review',false); toggle('review-results','results',false);
   if (resetFile) $('package').value = '';
   resetError(); setState(connection.active() ? 'ready' : 'disconnected');
@@ -210,7 +209,7 @@ async function loadConnected() { return run(async () => {
   const tab = await chrome.tabs.get(tabId); let url; try { url = new URL(tab.url); } catch { throw Error('Open the employer application and click the Pathwise toolbar icon.'); }
   clear(false);
   if (url.protocol !== 'https:' || !hostedSites.includes(url.hostname)) throw Error('This release supports hosted Greenhouse and Lever application pages.');
-  setState('detecting'); const value = await connection.request('PACKAGE',{destination:url.href}); await display(value);
+  setState('detecting'); const value = await connection.request('PACKAGE',{contactOnly:true,destination:url.href}); await display(value);
   if (tab.title && !tab.title.includes(url.hostname)) $('job').textContent = tab.title;
   setState('detecting'); await inspectForm();
 },'detecting'); }
@@ -223,10 +222,5 @@ $('retry').addEventListener('click', () => {
   else if (recovery === 'portal') void run(() => chrome.tabs.create({url:new URL($('site').value).origin}));
   else if (connection.active()) void loadConnected();
   else if (application) void run(inspectForm,'detecting');
-});
-$('view-resume').addEventListener('click', () => {
-  if (!application) return;
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  const bytes = Uint8Array.from(atob(application.resume.base64),character => character.charCodeAt(0)); previewUrl = URL.createObjectURL(new Blob([bytes],{type:application.resume.contentType})); window.open(previewUrl,'_blank','noopener');
 });
 setState('disconnected');

@@ -12,6 +12,23 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class ResumeAiRankerTest {
+    @Test void rateLimitHonorsProviderRetryAndDoesNotKeepSpendingRequests() {
+        var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var client=new ResumeAiRanker(true,"test-key","model",new ObjectMapper(),builder.build());
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After","180").body("private provider error"));
+        for(int attempt=0;attempt<2;attempt++){
+            var error=assertThrows(ResponseStatusException.class,()->client.improve("- Developed Java services","Required Java services"));
+            assertEquals(429,error.getStatusCode().value());assertTrue(error.getReason().contains("3 minutes"));assertFalse(error.getReason().contains("private"));
+        }
+        server.verify();
+    }
+    @Test void completeResumeIsSentOnceWithStableIdsInsteadOfDuplicatedEditableText()throws Exception{
+        var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var mapper=new ObjectMapper();var client=new ResumeAiRanker(true,"test-key","model",mapper,builder.build());
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions")).andExpect(request->{
+            var body=mapper.readTree(((org.springframework.mock.http.client.MockClientHttpRequest)request).getBodyAsString());var data=mapper.readTree(body.at("/messages/1/content").asText());
+            assertEquals(2,data.get("completeResume").size());assertEquals(1,data.at("/completeResume/1/id").asInt());assertFalse(data.has("editableLines"));assertEquals(1,data.at("/editableLineIds/0").asInt());
+        }).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        assertThrows(ResponseStatusException.class,()->client.improve("Candidate Example\n- Developed Java services","Required Java services"));server.verify();
+    }
     @Test void unchangedAiPlanGetsOneEvidenceGuidedCorrectionRatherThanSilentLocalFallback() throws Exception {
         var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var mapper=new ObjectMapper();
         var client=new ResumeAiRanker(true,"test-key","model",mapper,builder.build());

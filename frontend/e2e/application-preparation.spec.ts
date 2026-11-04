@@ -30,7 +30,7 @@ test('reviewed employer handoff preserves exact materials and never claims submi
     await page.getByLabel('I reviewed these details and authorize exporting this application for browser autofill.').check();
     const packageDownload=page.waitForEvent('download');await packageButton.click();const exportedDownload=await packageDownload;expect(exportedDownload.suggestedFilename()).toBe('pathwise-application.json');
     const stream=await exportedDownload.createReadStream();const chunks:Buffer[]=[];for await(const chunk of stream!)chunks.push(Buffer.from(chunk));const exported=JSON.parse(Buffer.concat(chunks).toString('utf8'));expect(exported.destination).toBe(job.applicationUrl);expect(Buffer.from(exported.resume.base64,'base64').toString('utf8')).toBe(original);expect(exported.candidate.email).toBe(`prepare-${suffix}@example.test`);expect(exported.accessToken).toBeUndefined();
-    expect((await validatePackage(exported)).resume.sha256).toBe(exported.resume.sha256);
+    expect((await validatePackage(exported)).resume?.sha256).toBe(exported.resume.sha256);
     const proceed=page.getByRole('button',{name:'Review and continue on employer site →'});await expect(proceed).toBeDisabled();
     await page.getByLabel('I reviewed the destination, candidate details, screening answers and exact resume attachment.').check();
     await page.screenshot({path:'../target/application-review-desktop.png',fullPage:true});await proceed.click();

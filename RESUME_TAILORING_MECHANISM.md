@@ -42,3 +42,10 @@ Tailored: Implemented thread-safe key-value storage using ConcurrentHashMap to a
 ```
 
 The 20-client fact was retained, and Docker/Kubernetes remained missing evidence. This is a concrete fixture result, not an ATS-score promise or a claim to have tested the owner's unseen PDF. Earlier live runs exposed unsafe capacity wording, Unicode/citation rejection and provider rate limits; they were retained in ignored logs and prompted the guards and explicit partial-result handling above. Browser assertions allow different valid technical explanations rather than requiring one exact sentence construction.
+
+
+## November 5 follow-up
+
+See CONTACT_AUTOFILL_UPDATE.md and the newest PROJECT_REVIEW.md entry. Generation now supplies the complete numbered source only once and explicitly prioritizes evidence synthesis within a project/employer block. Provider Retry-After prevents repeated requests during a cooldown; it does not increase account limits. Failed attempts clear the active result while retaining saved history. Possible PDF continuation text is protected during evidence reordering.
+
+The final real-provider synthetic PDF run retained two independently reviewed contextual edits plus deterministic cleanup and measured 52 to 58. For example, existing endpoint/authentication/order evidence was combined with its documented Java and Spring Boot REST implementation. Local refinement measured 52 to 54. The original, 20-client fact, missing Docker/Kubernetes qualifications and rendered saved export were retained. These fixture results do not guarantee any ATS score or verify the owner's still-unselected PDF. Full gates and corrected intermediate failures are recorded in the review.
