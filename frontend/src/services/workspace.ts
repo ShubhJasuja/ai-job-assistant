@@ -6,6 +6,7 @@ export type ItemKind =
   | "SAVED_SEARCH"
   | "REMINDER";
 export interface ResumeAnalysis {
+  matchedTerms?: string[]; missingTerms?: string[];
   originalScore: number | null; tailoredScore: number | null; improvement: number | null; algorithm: string; explanation: string; requiredTerms: string[]; preferredTerms: string[]; unsupportedTerms: string[]; unchangedLines: number; changes: {type: string; line: number; before: string; after: string}[];
 }
 export interface WorkspaceItem {

@@ -13,7 +13,7 @@ public class ResumeDraftService {
     public enum Method { LOCAL, AI }
     public record Request(@NotBlank @Size(max=255) String title, @NotBlank @Size(min=30,max=30000) String jobDescription,
                           @NotNull Method method, boolean consent) {}
-    public record Result(WorkspaceService.ItemResponse draft,String explanation) {}
+    public record Result(WorkspaceService.ItemResponse draft,String explanation,String warning) {}
     private final ResumeService resumes;
     private final WorkspaceService workspace;
     private final ResumeAiRanker ai;
@@ -53,13 +53,19 @@ public class ResumeDraftService {
             }
             tailored=String.join("\n",accepted);
         }
+        if(useAi){
+            var savedLines=new HashSet<>(Arrays.asList(tailored.split("\\R",-1)));
+            if(plan.edits().stream().noneMatch(edit->plan.verifiedIds().contains(edit.id())&&savedLines.contains(edit.text())))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"The reviewed AI rewrites could not be retained by the document's evidence or template checks. No duplicate draft was saved. Review the original formatting before retrying.");
+        }
+        if(tailored.equals(text.replace("\r\n","\n")))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+            "No supported improvements were found. Your original is unchanged; no duplicate draft was saved. Local mode can clarify and prioritize existing evidence. Add factual detail to the original or use AI for contextual rewriting.");
         var draft=workspace.save(null,new WorkspaceService.ItemRequest(WorkspaceItem.Kind.RESUME_VERSION,
             request.title(),tailored,null,id,null,description,text,null));
         var analysis=ResumeReview.compare(text,tailored,description);
-        boolean changed=!analysis.changes().isEmpty();
-        String explanation=(useAi?"AI edit plan":"Local deterministic editing")+": "+(changed?analysis.changes().size()+" line changes saved for review.":"No meaningful changes were made. The available content was already ordered or could not be improved safely; no optimization is claimed.")
-            +" "+String.join(" ",applied.notes())+" Review all edits against your actual experience before approval.";
-        return new Result(draft,explanation);
+        String explanation=(useAi?plan.verifiedIds().size()+" contextual rewrites passed a separate evidence review; "+(plan.edits().size()-plan.verifiedIds().size())+" deterministic clarity edits supplemented untouched lines.":"Local evidence optimization.")+" "+analysis.changes().size()+" changed lines saved for review. "
+            +String.join(" ",applied.notes())+" Reordering and clearer wording do not automatically raise relevance. Review every factual claim before approval.";
+        return new Result(draft,explanation,plan.warnings().isEmpty()?null:String.join(" ",plan.warnings()));
     }
     private synchronized void throttle() {
         long now=System.currentTimeMillis();Long user=current.getCurrentUserId();

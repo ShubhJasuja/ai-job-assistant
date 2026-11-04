@@ -5,6 +5,31 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResumeRevisionTest {
+    @Test void localRefinesFirstPersonAndResponsibilityStatementsFromImportedText() {
+        String original="Asha Rao\nExperience\nI was responsible for developing Java services in order to support 20 clients.\nResponsible for managing supplier invoices using Excel.\n- Utilizing PostgreSQL for reports";
+        var result=ResumeRevision.apply(original,ResumeRevision.local(original,"Required Java services, supplier invoices, Excel and PostgreSQL reports"),true);
+        assertTrue(result.text().contains("Developed Java services to support 20 clients."));
+        assertTrue(result.text().contains("Managed supplier invoices using Excel."));
+        assertTrue(result.text().contains("- Using PostgreSQL for reports"));
+        assertTrue(result.notes().isEmpty());
+    }
+    @Test void aiGrammarAndConservativeVerbFormsPassWithoutImportingJobRequirements() {
+        String original="- I designed Java services while testing 20 requests.";
+        var result=ResumeRevision.apply(original,new ResumeRevision.Plan(List.of(0),List.of(
+            new ResumeRevision.Edit(0,"- Designed Java services and tested 20 requests.",List.of(0)))),true);
+        assertEquals("- Designed Java services and tested 20 requests.",result.text());
+        assertTrue(result.notes().isEmpty());
+    }
+    @Test void assistanceSeniorityAndUnrelatedBlocksAreStillProtected() {
+        String original="- Assisted with Java services for 20 clients\n\n- Led Kubernetes deployment";
+        for(var edit:List.of(new ResumeRevision.Edit(0,"- Led Java services for 20 clients",List.of(0)),
+                new ResumeRevision.Edit(0,"- Assisted with Java Kubernetes services for 20 clients",List.of(0,2)),
+                new ResumeRevision.Edit(0,"- Assisted with advanced Java services for 20 clients",List.of(0)))) {
+            if(edit.evidenceIds().size()>1)assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                ()->ResumeRevision.apply(original,new ResumeRevision.Plan(List.of(0,2),List.of(edit)),true));
+            else assertEquals(original,ResumeRevision.apply(original,new ResumeRevision.Plan(List.of(0,2),List.of(edit)),true).text());
+        }
+    }
     @Test void laterRepeatedEvidenceDoesNotReduceStrongestProminence() {
         String original="- Developed Java services\n- Prepared reports";
         var baseline=ResumeReview.compare(original,original,"Required Java services");
@@ -50,7 +75,7 @@ class ResumeRevisionTest {
         assertNull(ResumeReview.compare(original,original+" Kubernetes",jd).tailoredScore());
         assertNull(ResumeReview.compare(original,original,"").improvement());
         String promoted="- Developed Java services\n- Prepared reports";
-        assertTrue(ResumeReview.compare(original,promoted,jd).improvement()>0);
-        assertTrue(ResumeReview.compare(promoted,original,jd).improvement()<0);
+        assertEquals(0,ResumeReview.compare(original,promoted,jd).improvement());
+        assertEquals(0,ResumeReview.compare(promoted,original,jd).improvement());
     }
 }

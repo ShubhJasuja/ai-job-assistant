@@ -19,16 +19,17 @@ export default function ResumeChanges({
   if (!change)
     return (
       <div className="change-review">
-        <strong>No wording changes to review</strong>
+        <strong>This version matches your original</strong>
         <p>
-          The saved comparison contains no changed lines. No improvement is
-          implied.
+          No safe edits were applied. Local refinement aligns equivalent job terminology
+          and prioritizes existing evidence; AI tailoring can restructure statements after a separate evidence review.
+          Neither mode should add experience or promise a higher relevance score.
         </p>
       </div>
     );
   const lines = text.split(/\r?\n/);
   const canRestore =
-    change.type === "Reworded" && lines[change.line - 1] === change.after;
+    (change.type === "Reworded" || change.type === "Reordered and reworded") && lines[change.line - 1] === change.after;
   return (
     <motion.section
       initial={{ opacity: 0, y: 10 }}

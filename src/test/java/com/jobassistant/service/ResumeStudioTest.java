@@ -57,4 +57,21 @@ class ResumeStudioTest {
         verify(workspace).save(isNull(),argThat(r->r.resumeId()==3L && r.jobId()==null && r.expectedOriginalContent().equals(original) && r.jobDescription().contains("Accountant") && r.content().startsWith("- Managed invoices")));
         verifyNoInteractions(ai);
     }
+    @Test void unchangedLocalResultDoesNotSaveADuplicateDraft(){
+        var resumes=mock(ResumeService.class);var workspace=mock(WorkspaceService.class);var ai=mock(ResumeAiRanker.class);
+        when(resumes.getById(3L)).thenReturn(new ResumeResponse(3L,"Original","- Developed Java services",true));
+        var service=new ResumeDraftService(resumes,workspace,ai,mock(CurrentUserService.class));
+        assertEquals(422,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Requirements: Develop Java services.",ResumeDraftService.Method.LOCAL,false))).getStatusCode().value());
+        verifyNoInteractions(workspace,ai);
+    }
+    @Test void aiCannotSaveLocalOnlyCleanupWhenNoReviewedRewriteSurvives(){
+        var resumes=mock(ResumeService.class);var workspace=mock(WorkspaceService.class);var ai=mock(ResumeAiRanker.class);var current=mock(CurrentUserService.class);
+        when(current.getCurrentUserId()).thenReturn(1L);when(ai.available()).thenReturn(true);
+        when(resumes.getById(3L)).thenReturn(new ResumeResponse(3L,"Original","- Created Java services",true));
+        when(ai.improve(anyString(),anyString())).thenReturn(new ResumeRevision.Plan(List.of(0),List.of(new ResumeRevision.Edit(0,"- Developed Java services",List.of(0)))));
+        var service=new ResumeDraftService(resumes,workspace,ai,current);
+        assertEquals(422,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Requirements: Develop Java services.",ResumeDraftService.Method.AI,true))).getStatusCode().value());
+        verifyNoInteractions(workspace);
+    }
+
 }

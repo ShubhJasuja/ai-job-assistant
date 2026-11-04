@@ -343,6 +343,7 @@ function ResumeEditor({
         const result = await api.post<{
           draft: WorkspaceItem;
           explanation: string;
+          warning?: string | null;
         }>(
           `/resume-studio/${base.id}/tailor`,
           {
@@ -352,7 +353,7 @@ function ResumeEditor({
             method,
             consent,
           },
-          { timeout: 55000 },
+          { timeout: 105000 },
         );
         rememberVersion(result.data.draft);
         setDirection(1);setStep(2);setLibraryOpen(false);
@@ -360,9 +361,7 @@ function ResumeEditor({
         setDescription(result.data.draft.jobDescription || description);
         setExplanation(result.data.explanation);
         setPreview(false);
-        setNotice(
-          "Tailored draft created and saved. Compare it with your original, then approve when ready.",
-        );
+        setNotice(result.data.warning ? "Partial AI draft saved. "+result.data.warning : "Tailored draft created and saved. Compare it with your original, then approve when ready.");
       },
     );
   }
@@ -677,9 +676,9 @@ function ResumeEditor({
                     setConsent(false);
                   }}
                 >
-                  <option value="LOCAL">Local · keyword relevance</option>
+                  <option value="LOCAL">Local · evidence optimization</option>
                   <option value="AI" disabled={!capabilities?.aiAvailable}>
-                    AI · semantic relevance
+                    AI · contextual rewriting
                     {!capabilities?.aiAvailable ? " (setup required)" : ""}
                   </option>
                 </select>
@@ -688,6 +687,10 @@ function ResumeEditor({
                 Tailoring improves supported wording and prioritizes relevant evidence.
                 Review every change against your original; missing qualifications must not be added.
                 LaTeX versions keep bullet positions and template structure.
+              </p>
+              <p className="resume-help">
+                {method === 'LOCAL' ? 'Local mode removes supported filler, clarifies work and prioritizes existing evidence. It does not perform open-ended semantic rewriting. An unchanged result will not create a duplicate draft.' : 'AI rewrites how your actual work, methods and evidenced results are explained for this job, then checks the edits against your original evidence. Missing qualifications are not added.'}
+                {' '}Review every change. LaTeX versions retain bullet positions and template structure.
               </p>
               {!capabilities?.aiAvailable && (
                 <details className="resume-ai-setup">
@@ -763,7 +766,7 @@ function ResumeEditor({
               </div>
             ) : (
               <>
-                {draft.analysis && <section className="resume-score" aria-label="Job Relevance Improvement Score"><h3>Job Relevance Improvement Score</h3>{draftDirty || contextDirty ? <p>Save your changes to refresh the comparison. These edits have not been scored.</p> : <><motion.div key={`${draft.analysis.originalScore}-${draft.analysis.tailoredScore}`} initial={{opacity:.4}} animate={{opacity:1}} transition={{duration:.35}} className="resume-score-grid"><div>Original Resume Relevance<strong>{draft.analysis.originalScore === null ? "Unavailable" : `${draft.analysis.originalScore}/100`}</strong></div><div>Tailored Resume Relevance<strong>{draft.analysis.tailoredScore === null ? "Unavailable" : `${draft.analysis.tailoredScore}/100`}</strong></div><div>Improvement<strong>{draft.analysis.improvement === null ? "Unavailable" : `${draft.analysis.improvement > 0 ? "+" : ""}${draft.analysis.improvement} percentage points`}</strong></div></motion.div><p>{draft.analysis.explanation}</p><details><summary>Requirements and change summary · {draft.analysis.changes.length} changed lines</summary><p>Required concepts: {draft.analysis.requiredTerms.join(", ") || "Not identified"}</p><p>Preferred concepts: {draft.analysis.preferredTerms.join(", ") || "None explicitly marked"}</p><p>{draft.analysis.unchangedLines} lines unchanged. No meaningful changes: {draft.analysis.changes.length === 0 ? "Yes; no improvement is claimed." : "No."}</p>{draft.analysis.changes.map((c,i)=><article className="resume-change" key={i}><strong>{c.type} · line {c.line}</strong><div><del>{c.before || "(empty)"}</del></div><div><ins>{c.after || "(removed)"}</ins></div></article>)}</details></>}</section>}
+                {draft.analysis && <section className="resume-score" aria-label="Job Relevance Improvement Score"><h3>Job Relevance Improvement Score</h3>{draftDirty || contextDirty ? <p>Save your changes to refresh the comparison. These edits have not been scored.</p> : <><motion.div key={`${draft.analysis.originalScore}-${draft.analysis.tailoredScore}`} initial={{opacity:.4}} animate={{opacity:1}} transition={{duration:.35}} className="resume-score-grid"><div>Original Resume Relevance<strong>{draft.analysis.originalScore === null ? "Unavailable" : `${draft.analysis.originalScore}/100`}</strong></div><div>Tailored Resume Relevance<strong>{draft.analysis.tailoredScore === null ? "Unavailable" : `${draft.analysis.tailoredScore}/100`}</strong></div><div>Improvement<strong>{draft.analysis.improvement === null ? "Unavailable" : `${draft.analysis.improvement > 0 ? "+" : ""}${draft.analysis.improvement} percentage points`}</strong></div></motion.div><p>Internal relevance estimate, not an ATS score or hiring prediction. Clearer writing may keep the same score when the documented qualifications are unchanged.</p><details><summary>Requirements and change summary · {draft.analysis.changes.length} changed lines</summary><p>{draft.analysis.explanation}</p><p>Required concepts: {draft.analysis.requiredTerms.join(", ") || "Not identified"}</p><p>Preferred concepts: {draft.analysis.preferredTerms.join(", ") || "None explicitly marked"}</p><p>{draft.analysis.unchangedLines} lines unchanged. Text changes: {draft.analysis.changes.length === 0 ? "None." : "Review the edits below; a changed line alone does not prove better writing."}</p>{draft.analysis.changes.map((c,i)=><article className="resume-change" key={i}><strong>{c.type} · line {c.line}</strong><div><del>{c.before || "(empty)"}</del></div><div><ins>{c.after || "(removed)"}</ins></div></article>)}</details></>}</section>}
                 {draft.analysis && !draftDirty && !contextDirty && <ResumeChanges analysis={draft.analysis} text={draftText} disabled={!!busy} onChange={text=>{setDraftText(text);setDraftDirty(true);setNotice("Original wording restored in this edit. Save the draft to persist your decision.");}} />}
                 {explanation && (
                   <p className="resume-explanation">{explanation}</p>

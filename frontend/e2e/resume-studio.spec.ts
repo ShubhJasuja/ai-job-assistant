@@ -320,7 +320,7 @@ test("resume APIs enforce validation, ownership, unavailable AI and stale-write 
     ).toBe(503);
   const payload = {
     title: resume.title,
-    content: "Updated original",
+    content: "Updated original\n- Responsible for managing supplier invoices using Excel.",
     revision: resume.revision,
   };
   expect(

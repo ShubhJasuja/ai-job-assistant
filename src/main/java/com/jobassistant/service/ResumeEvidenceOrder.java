@@ -1,7 +1,6 @@
 package com.jobassistant.service;
 
 import java.util.*;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,11 +13,10 @@ final class ResumeEvidenceOrder {
         for(int i=0;i<lines.length;i++) if(isBullet(lines[i])) result.add(new Bullet(i,lines[i]));
         return result;
     }
-    static boolean isBullet(String line) { return line.stripLeading().matches("(?:[-*•▪●]|\\d+[.)])\\s+.+"); }
+    static boolean isBullet(String line) { return line.stripLeading().matches("(?:[-*•▪●]\\h*|\\d+[.)]\\h+).+"); }
     static List<Integer> localOrder(String original,String description) {
-        Set<String> words=new HashSet<>(Arrays.asList(description.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}+#]+")));
-        words.removeIf(w->w.length()<3 || Set.of("the","and","with","for","you","our","are","will","your","this","that","from","have").contains(w));
-        return bullets(original).stream().sorted(Comparator.comparingLong((Bullet b)->words.stream().filter(w->Pattern.compile("(?<![\\p{L}\\p{N}])"+Pattern.quote(w)+"(?![\\p{L}\\p{N}])",Pattern.CASE_INSENSITIVE).matcher(b.text()).find()).count()).reversed()).map(Bullet::id).toList();
+        Set<String> words=ResumeReview.requirementConcepts(description);
+        return bullets(original).stream().sorted(Comparator.comparingLong((Bullet b)->ResumeRevision.concepts(b.text()).stream().filter(words::contains).count()).reversed()).map(Bullet::id).toList();
     }
     static String apply(String original,List<Integer> order) {
         List<Integer> expected=bullets(original).stream().map(Bullet::id).toList();
