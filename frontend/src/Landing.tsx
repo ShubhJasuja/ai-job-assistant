@@ -47,6 +47,7 @@ export default function Landing({
 }) {
   const [active, setActive] = useState(0);
   const reduced = useReducedMotion();
+  const HeroHeading = token ? 'h2' : 'h1';
   const enterAt = (delay: number, y = 18) => ({
     initial: reduced ? (false as const) : { opacity: 0, transform: `translateY(${y}px)` },
     animate: { opacity: 1, transform: "none" },
@@ -57,9 +58,10 @@ export default function Landing({
     },
   });
   return (
-    <div className="landing cinematic-landing">
+    <div className={`landing cinematic-landing ${token ? 'authenticated-home' : ''}`}>
       <ProductHeader home authenticated={!!token} name={accountName} navigate={navigate} signIn={signIn} signOut={signOut} />
-      <main id="landing-content">
+      <main id="landing-content" tabIndex={-1}>
+        {token && <HomePersonalization token={token} name={accountName} navigate={navigate} />}
         <section className="landing-hero">
           <div className="hero-atmosphere" aria-hidden="true">
             <div className="hero-light" />
@@ -68,10 +70,7 @@ export default function Landing({
             </svg>
           </div>
           <div className="hero-copy">
-            <p className="landing-eyebrow">
-              <span /> YOUR AI CAREER WORKSPACE
-            </p>
-            <h1 aria-label="Your next opportunity. A clearer path to it.">
+            <HeroHeading className="hero-title" aria-label="Your next opportunity. A clearer path to it.">
               <span className="headline-mask">
                 <motion.span
                   className="headline-line"
@@ -104,7 +103,7 @@ export default function Landing({
                   A clearer path to it.
                 </motion.span>
               </span>
-            </h1>
+            </HeroHeading>
             <motion.p className="hero-subtitle" {...enterAt(0.48)}>
               Discover jobs. Understand your fit. Tailor your resume.
               <br className="desktop-break" /> Move forward confidently.
@@ -191,7 +190,6 @@ export default function Landing({
             </small>
           </motion.div>
         </section>
-        {token && <HomePersonalization token={token} name={accountName} navigate={navigate} />}
         <Reveal className="landing-section problem-section">
           <p className="landing-eyebrow">LESS SCATTERED. MORE INTENTIONAL.</p>
           <h2>

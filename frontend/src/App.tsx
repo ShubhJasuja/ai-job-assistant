@@ -77,6 +77,11 @@ function initials(company?: string) {
 export default function App() {
   const [landing, setLanding] = useState(() => !window.location.hash || ['#home', '#overview', '#product', '#how-it-works'].includes(window.location.hash.toLowerCase()));
   const [view, changeView] = useState<View>(() => { let route = ''; try { route = decodeURIComponent(window.location.hash.slice(1)); } catch { /* Invalid URL falls back to discovery. */ } const next = navigation.find(n => n.label.toLowerCase() === route.toLowerCase() || route.toLowerCase()==='resume studio'&&n.label==='Resumes')?.label || 'Discover jobs'; return getAccessToken() || ['Overview','Discover jobs','Saved jobs'].includes(next) ? next : 'Discover jobs'; });
+  const contentId = landing ? 'landing-content' : 'workspace-content';
+  useEffect(() => {
+    const pageTitle = view === 'Resumes' ? 'Resume Studio' : view;
+    document.title = landing ? 'Pathwise — Your AI career workspace' : `${pageTitle} · Pathwise`;
+  }, [landing, view]);
   const [requestedView, setRequestedView] = useState<View | null>(null);
   function setView(next: View):boolean {
     if (!getAccessToken() && !['Overview', 'Discover jobs', 'Saved jobs'].includes(next)) { setRequestedView(next); setRegisterMode(false); setAuthOpen(true); return false; }
@@ -583,8 +588,11 @@ export default function App() {
 
   return (
     <div className={`app-shell ${landing ? 'show-landing' : ''}`}>
-      <a className="skip-link" href={landing ? '#landing-content' : '#workspace-content'}>Skip to content</a>
-      {landing && <Suspense fallback={<div className="landing-loading" role="status">↗ Pathwise</div>}><Landing token={token} accountName={accountName} navigate={next=>setView(next as View)} signOut={()=>void signOut()} enter={() => setView('Discover jobs')} signIn={() => { setRegisterMode(false); openAuth(); }} /></Suspense>}
+      <a className="skip-link" href={`#${contentId}`} onClick={event => {
+        event.preventDefault();
+        document.getElementById(contentId)?.focus();
+      }}>Skip to content</a>
+      {landing && <Suspense fallback={<div id="landing-content" tabIndex={-1} className="landing-loading" role="status">↗ Pathwise</div>}><Landing token={token} accountName={accountName} navigate={next=>setView(next as View)} signOut={()=>void signOut()} enter={() => setView('Discover jobs')} signIn={() => { setRegisterMode(false); openAuth(); }} /></Suspense>}
       {!landing && <div>
       <ProductHeader authenticated={!!token} name={accountName} navigate={next=>setView(next as View)} signIn={openAuth} signOut={()=>void signOut()} />
       {!selectedJob && !authOpen && returnPrompt}
@@ -751,8 +759,8 @@ export default function App() {
               <>
                 <div className="discovery-search-row">
                   <div className="autocomplete-field search-autocomplete">
-                    <label className="search-box">
-                      <span className="search-icon">⌕</span>
+                    <div className="search-box">
+                      <span className="search-icon" aria-hidden="true">⌕</span>
                       <input
                         role="combobox"
                         aria-label="Search jobs by role, technology, or company"
@@ -768,8 +776,13 @@ export default function App() {
                         onKeyDown={(event) => handleSuggestionKeyDown(event, 'keyword', keywordSuggestions)}
                         placeholder="Search roles, technologies, companies..."
                       />
-                      {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); setActiveSuggestionIndex(-1); }}>×</button>}
-                    </label>
+                      {query && <button type="button" aria-label="Clear search" onClick={event => {
+                        event.currentTarget.parentElement?.querySelector('input')?.focus();
+                        setQuery('');
+                        setKeywordSuggestions([]);
+                        setActiveSuggestionIndex(-1);
+                      }}>×</button>}
+                    </div>
                     {activeSuggestionField === 'keyword' && keywordSuggestions.length > 0 && (
                       <div className="suggestion-list" id="keyword-suggestions" role="listbox" aria-label="Search suggestions">
                         {keywordSuggestions.map((suggestion, index) => (
@@ -843,7 +856,7 @@ export default function App() {
                       <option value="APPLIED">Applied</option>
                     </select>
                   </label>}
-                  <div className="results-count">
+                  <div className="results-count" aria-live="polite" aria-atomic="true">
                     {loading ? 'Finding roles...' : totalJobCount > filteredJobs.length
                       ? `${filteredJobs.length} of ${totalJobCount} roles`
                       : `${totalJobCount} ${totalJobCount === 1 ? 'role' : 'roles'}`}
@@ -966,7 +979,7 @@ export default function App() {
                           <div className="job-company">{job.company || 'Company'} <span>·</span> {job.location || job.remoteStatus || 'Location flexible'}</div>
                           <JobPay job={job}/>
                           <div className="job-tags">
-                            {job.employmentType && <span className="job-tag">{job.employmentType}</span>}
+                            {job.employmentType && <span className="job-tag">{job.employmentType.replace(/^[A-Z]+(?:_[A-Z]+)*$/, value => value[0] + value.slice(1).toLowerCase().replace(/_/g, ' '))}</span>}
                             {job.remoteStatus && <span className="job-tag tag-green">{job.remoteStatus.replace(/_/g, ' ')}</span>}
                             {job.source && <span className="job-tag tag-muted">via {[...new Set([job.source,...(job.provenance||[]).map(p=>p.source)])].join(' · ')}</span>}
                             {(job.isActive===false||job.applicationCapability==='UNAVAILABLE')&&<span className="job-tag tag-muted">Applications unavailable</span>}
@@ -1047,7 +1060,7 @@ export default function App() {
               <label>Application URL<input type="url" value={manualJob.applicationUrl} onChange={(event) => setManualJob({ ...manualJob, applicationUrl: event.target.value })} /></label>
               <label className="manual-job-wide">Skills, separated by commas<input value={manualJob.skills} onChange={(event) => setManualJob({ ...manualJob, skills: event.target.value })} /></label>
               <label className="manual-job-wide">Description<textarea rows={4} value={manualJob.description} onChange={(event) => setManualJob({ ...manualJob, description: event.target.value })} /></label>
-              {manualJobError && <div className="form-error manual-job-wide">{manualJobError}</div>}
+              {manualJobError && <div role="alert" className="form-error manual-job-wide">{manualJobError}</div>}
               <div className="manual-job-actions manual-job-wide">
                 <button type="button" className="secondary-button" onClick={() => setManualJobOpen(false)}>Cancel</button>
                 <button className="primary-button" disabled={manualJobBusy}>{manualJobBusy ? 'Adding job...' : 'Add job'}</button>
@@ -1062,7 +1075,6 @@ export default function App() {
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <button className="modal-close" aria-label="Close sign in" onClick={closeAuth}>×</button>
             <span className="brand-mark auth-mark"><span /></span>
-            <div className="section-kicker">{registerMode ? 'START YOUR NEXT CHAPTER' : 'GOOD TO HAVE YOU BACK'}</div>
             <h2 id="auth-title">{registerMode ? 'Create your space' : 'Welcome back'}</h2>
             <p>{selectedJob && pendingState ? `Sign in to update your status for ${selectedJob.title}.` : selectedJob ? `Sign in to use your private tools for ${selectedJob.title}.` : 'Sign in to keep your search and applications together.'}</p>
             <form className="auth-form" onSubmit={(event) => void submitApplication(event)}>
@@ -1070,7 +1082,7 @@ export default function App() {
               <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
               <label>Password<input type="password" autoComplete={registerMode ? 'new-password' : 'current-password'} required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></label>
               {registerMode && <label>Confirm password<input required type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>}
-              {authError && <div className="form-error">{authError}</div>}
+              {authError && <div role="alert" className="form-error">{authError}</div>}
               <button className="primary-button auth-submit" disabled={authBusy}>{authBusy ? 'One moment...' : registerMode ? 'Create account' : 'Sign in'} <span>→</span></button>
               {!registerMode&&<a className="text-link" href="#account/forgot">Forgot password?</a>}
             </form>

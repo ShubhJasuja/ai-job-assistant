@@ -946,7 +946,7 @@ button:disabled {
   background: #7995ff;
   border-radius: 50%;
 }
-.landing h1 {
+.landing .hero-title {
   color: #f7f9fc;
   font-size: clamp(42px, 5.6vw, 72px);
   line-height: 1.15;
@@ -955,7 +955,7 @@ button:disabled {
   font-weight: 600;
   animation: reveal 0.7s both 0.15s;
 }
-.landing h1 > span {
+.landing .hero-title > span {
   color: #879eff;
 }
 .hero-subtitle {
@@ -979,6 +979,10 @@ button:disabled {
   font-size: 14px;
 }
 .hero-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
   font-size: 13px;
   color: #d5ddee;
 }
@@ -1606,7 +1610,7 @@ button:disabled {
   .landing-hero {
     padding: 48px 20px;
   }
-  .landing h1 {
+  .landing .hero-title {
     font-size: 42px;
     letter-spacing: -1.8px;
     line-height: 1.18;
@@ -1715,7 +1719,7 @@ button:disabled {
   .journey-line {
     stroke-dashoffset: 0;
   }
-  .landing h1,
+  .landing .hero-title,
   .hero-subtitle,
   .hero-actions,
   .career-preview {
@@ -1761,7 +1765,7 @@ button:disabled {
 }
 .change-after {
   background: var(--soft-blue);
-  border-left: 3px solid var(--blue);
+  border: 1px solid #c7d3f9;
 }
 .change-review small {
   font-size: 10px;

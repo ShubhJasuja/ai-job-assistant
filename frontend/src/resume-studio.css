@@ -213,7 +213,8 @@
   line-height: 1.7;
   background: #f2f8f7;
   padding: 16px;
-  border-left: 3px solid #158b7d;
+  border: 1px solid #bfddd6;
+  border-radius: 10px;
 }
 .resume-paper {
   padding: 32px;
