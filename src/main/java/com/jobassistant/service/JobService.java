@@ -106,13 +106,11 @@ public class JobService {
     public JobSearchPage<JobResponse> searchPage(
             String keyword, String company, String location, Boolean remote,
             String employmentType, Boolean active, String skill, int offset, int limit) {
-        validatePageWindow(offset, limit);
         Page<Job> results = pageEntities(keyword, company, location, remote, employmentType, active, skill, offset, limit, null, null, "ALL");
         List<JobResponse> items = results.getContent().stream()
                 .map(this::responseFor)
                 .toList();
-        return new JobSearchPage<>(items, results.getTotalElements(),
-                (long) offset + items.size() < results.getTotalElements());
+        return JobSearchPage.atOffset(items, results.getTotalElements(), offset);
     }
 
     @Transactional(readOnly=true)
@@ -124,7 +122,7 @@ public class JobService {
     public JobSearchPage<JobResponse> recentPage(String keyword,String company,String location,Boolean remote,
             String employmentType,Boolean active,String skill,int offset,int limit,Integer days,JobFeedFilters filters) {
         Page<Job> page=pageEntities(keyword,company,location,remote,employmentType,active,skill,offset,limit,days,null,"ALL",filters);
-        return new JobSearchPage<>(page.map(this::responseFor).getContent(),page.getTotalElements(),offset+(long)page.getNumberOfElements()<page.getTotalElements());
+        return JobSearchPage.atOffset(page.map(this::responseFor).getContent(),page.getTotalElements(),offset);
     }
 
     public Page<Job> pageEntities(String keyword,String company,String location,Boolean remote,String employmentType,
@@ -133,7 +131,7 @@ public class JobService {
     }
     public Page<Job> pageEntities(String keyword,String company,String location,Boolean remote,String employmentType,
             Boolean active,String skill,int offset,int limit,Integer days,Long userId,String state,JobFeedFilters filters) {
-        validatePageWindow(offset,limit);
+        JobSearchPage.validateWindow(offset,limit);
         boolean rank=filters.relevance();
         var profile=rank&&userId!=null&&rankingProfiles!=null?rankingProfiles.findByUserId(userId).orElse(null):null;
         var rankSkills=new java.util.LinkedHashSet<String>();
@@ -218,12 +216,6 @@ public class JobService {
         return jobRepository.findAll(searchSpecification(search.keyword(),search.company(),search.location(),search.remote(),search.employmentType(),true,search.skill()).and(eligibility).and(search.feed().specification(adapters)),org.springframework.data.domain.PageRequest.of(0,21,Sort.by("id"))).getContent();
     }
 
-    private void validatePageWindow(int offset, int limit) {
-        if (offset < 0 || limit < 1 || limit > 100) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Offset must be non-negative and limit must be between 1 and 100");
-        }
-    }
-
     @Transactional(readOnly = true)
     public List<Job> searchJobs(String keyword, String company, String location,
                                 Boolean remote, String employmentType, Boolean active, String skill) {
@@ -242,7 +234,10 @@ public class JobService {
         String normalizedSkill = normalizeFilter(skill);
         return (root, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
-            if (active != null) predicates.add(builder.equal(root.get("isActive"), active));
+            if (active != null) {
+                var open = JobFeedFilters.openPosting(root, builder);
+                predicates.add(active ? open : builder.not(open));
+            }
             if (normalizedCompany != null) {
                 predicates.add(contains(builder, root.get("company"), normalizedCompany));
             }
@@ -370,24 +365,25 @@ public class JobService {
         String escapedPrefix = escapeLike(prefix);
         String prefixPattern = escapedPrefix + "%";
         String wordPattern = "% " + escapedPrefix + "%";
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         Pageable suggestionLimit = PageRequest.of(0, 25);
         if (normalizedField.equals("location")) {
             addCandidates(suggestions, jobRepository.findLocationSuggestions(
-                    prefixPattern, wordPattern, suggestionLimit), "LOCATION", prefix, false);
+                    today, prefixPattern, wordPattern, suggestionLimit), "LOCATION", prefix, false);
         } else if (normalizedField.equals("company")) {
             addCandidates(suggestions, jobRepository.findCompanySuggestions(
-                    prefixPattern, wordPattern, suggestionLimit), "COMPANY", prefix, false);
+                    today, prefixPattern, wordPattern, suggestionLimit), "COMPANY", prefix, false);
         } else if (normalizedField.equals("skill")) {
             addCandidates(suggestions, jobRepository.findSkillSuggestions(
-                    prefixPattern, wordPattern, suggestionLimit), "TECHNOLOGY", prefix, false);
+                    today, prefixPattern, wordPattern, suggestionLimit), "TECHNOLOGY", prefix, false);
         } else {
             List<JobSuggestionCandidate> titles = jobRepository.findTitleSuggestions(
-                    prefixPattern, wordPattern, suggestionLimit);
+                    today, prefixPattern, wordPattern, suggestionLimit);
             addCandidates(suggestions, titles, "ROLE", prefix, true);
             addCandidates(suggestions, jobRepository.findCompanySuggestions(
-                    prefixPattern, wordPattern, suggestionLimit), "COMPANY", prefix, false);
+                    today, prefixPattern, wordPattern, suggestionLimit), "COMPANY", prefix, false);
             addCandidates(suggestions, jobRepository.findSkillSuggestions(
-                    prefixPattern, wordPattern, suggestionLimit), "TECHNOLOGY", prefix, false);
+                    today, prefixPattern, wordPattern, suggestionLimit), "TECHNOLOGY", prefix, false);
         }
 
         return suggestions.values().stream()

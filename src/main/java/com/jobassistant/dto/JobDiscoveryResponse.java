@@ -66,7 +66,7 @@ public class JobDiscoveryResponse {
         response.setSourceUpdatedAt(job.getSourceUpdatedAt());
         response.setIngestedAt(job.getIngestedAt());
         response.setLastSeenAt(job.getLastSeenAt());
-        response.setIsActive(job.getIsActive());
+        response.setIsActive(job.isOpen());
         response.setSkills(job.getJobSkills().stream().map(skill -> skill.getSkill_name()).distinct().toList());
         response.setMatchScore(match != null ? match.getScore() : null);
         response.setExplanation(match != null ? match.getExplanation() : null);

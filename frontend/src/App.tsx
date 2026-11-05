@@ -270,9 +270,11 @@ export default function App() {
         ? await jobsAPI.discoverPage(filters)
         : await jobsAPI.searchPage({ ...filters, active: true });
       if (requestSequence !== jobRequestSequence.current) return;
-      const updatedJobs = append ? [...jobsRef.current, ...result.items] : result.items;
+      const pageJobs = new Map((append ? jobsRef.current : []).map(job => [job.id, job]));
+      for (const job of result.items) pageJobs.set(job.id, job);
+      const updatedJobs = [...pageJobs.values()];
       jobsRef.current = updatedJobs;
-      jobCountRef.current = updatedJobs.length;
+      jobCountRef.current = filters.offset + result.items.length;
       setJobs(updatedJobs);
       setTotalJobCount(result.totalElements);
       setHasMoreJobs(result.hasNext);

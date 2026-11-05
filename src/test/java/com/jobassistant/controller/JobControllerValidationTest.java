@@ -23,6 +23,15 @@ class JobControllerValidationTest {
     private MockMvc mvc;
     @BeforeEach void setup(){mvc=MockMvcBuilders.standaloneSetup(new JobController(service)).setControllerAdvice(new GlobalExceptionHandler()).build();}
 
+    @Test void formerlyUnreachableOffsetsAreAcceptedAndTheLastPageDoesNotAdvertiseAnother() throws Exception {
+        var first = com.jobassistant.dto.JobSearchPage.atOffset(List.of("job"), 10_700, 10_008);
+        org.junit.jupiter.api.Assertions.assertTrue(first.hasNext());
+        var last = com.jobassistant.dto.JobSearchPage.atOffset(List.of("job"), 200_000, com.jobassistant.dto.JobSearchPage.MAX_OFFSET);
+        org.junit.jupiter.api.Assertions.assertFalse(last.hasNext());
+        mvc.perform(get("/api/v1/jobs/search").param("offset","10008")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/jobs/search").param("offset","100001")).andExpect(status().isBadRequest());
+    }
+
     static Stream<Arguments> oversizedFields(){return Stream.of(
         Arguments.of("title","x".repeat(513)),Arguments.of("company","x".repeat(256)),
         Arguments.of("location","x".repeat(4001)),Arguments.of("employmentType","x".repeat(51)),

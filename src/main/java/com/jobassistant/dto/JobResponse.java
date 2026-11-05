@@ -53,7 +53,7 @@ public class JobResponse {
         dto.setCompensationCheckedAt(job.getCompensationCheckedAt());
         dto.setExperienceLevel(job.getExperienceLevel());
         dto.setLastCheckedAt(job.getLastCheckedAt()!=null?job.getLastCheckedAt():job.getLastSeenAt());
-        dto.setApplicationCapability(Boolean.TRUE.equals(job.getIsActive())&&job.getApplicationUrl()!=null&&!job.getApplicationUrl().isBlank()?"EXTERNAL_APPLY":"UNAVAILABLE");
+        dto.setApplicationCapability(job.isOpen()&&job.getApplicationUrl()!=null&&!job.getApplicationUrl().isBlank()?"EXTERNAL_APPLY":"UNAVAILABLE");
         dto.setTitle(job.getTitle());
         dto.setCompany(job.getCompany());
         dto.setLocation(job.getLocation());
@@ -68,7 +68,7 @@ public class JobResponse {
         dto.setLastSeenAt(job.getLastSeenAt());
         dto.setDeadline(job.getDeadline());
         dto.setIngestedAt(job.getIngestedAt());
-        dto.setIsActive(job.getIsActive());
+        dto.setIsActive(job.isOpen());
         dto.setUpdatedAt(job.getUpdatedAt());
         dto.setSkills(job.getJobSkills().stream()
                 .map(skill -> skill.getSkill_name())

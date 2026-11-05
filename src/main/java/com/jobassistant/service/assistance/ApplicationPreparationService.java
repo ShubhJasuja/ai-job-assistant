@@ -54,7 +54,7 @@ public class ApplicationPreparationService {
     public View save(ReviewedApplication.Input input){Long user=current.getCurrentUserId();return tx(()->{
         lockUser(user);Job job=jobs.findById(input.jobId()).orElseThrow(()->error(404,"Job not found"));
         ensureNotSubmitted(user,job.getId());
-        if(!Boolean.TRUE.equals(job.getIsActive()))throw error(409,"This posting is no longer available");
+        if(!job.isOpen())throw error(409,"This posting is no longer available");
         var draft=drafts.findByUserIdAndJobId(user,job.getId()).orElse(null);
         if(draft!=null){draft=owned(draft.getId(),user);checkRevision(draft,input.revision());if(draft.getActiveTaskId()!=null||List.of("SUBMITTING","SUBMITTED","UNCERTAIN","USER_REPORTED").contains(draft.getStatus()))throw error(409,"Cancel preparation first, or wait for the submitted/uncertain outcome to be resolved");}
         else{if(input.revision()!=null)throw error(409,"Preparation changed; reload it");draft=new ApplicationDraft();draft.setUser(users.findById(user).orElseThrow());draft.setJob(job);}
@@ -108,7 +108,7 @@ public class ApplicationPreparationService {
         if(!approval.approve()||!Objects.equals(approval.hash(),d.getVersionHash()))throw error(409,"Approve the exact reviewed application payload");
         if(d.getActiveTaskId()!=null||!List.of("AWAITING_REVIEW","READY_FOR_REVIEW","APPROVED","FAILED","USER_ACTION_REQUIRED","UNSUPPORTED","CANCELLED").contains(d.getStatus()))throw error(409,"This application is not available for another submission attempt");
         var snapshot=read(d);if(!unresolved(snapshot).isEmpty())throw error(422,"Complete all required candidate details and select a resume");
-        if(!Boolean.TRUE.equals(d.getJob().getIsActive())||!Objects.equals(d.getJob().getApplicationUrl(),snapshot.destination()))throw error(409,"The job or its destination changed. Prepare and review again");
+        if(!d.getJob().isOpen()||!Objects.equals(d.getJob().getApplicationUrl(),snapshot.destination()))throw error(409,"The job or its destination changed. Prepare and review again");
         if(!hash(serialize(snapshot).getBytes(StandardCharsets.UTF_8)).equals(d.getVersionHash()))throw error(409,"The stored payload does not match its approval hash");
     }
     private void ensureNotSubmitted(Long user,Long job){
@@ -185,7 +185,7 @@ public class ApplicationPreparationService {
             var task=tasks.findById(candidate.getId()).orElseThrow();var d=task.getDraft();Long user=d.getUser().getId();lockUser(user);d=owned(d.getId(),user);
             if(!Objects.equals(d.getActiveTaskId(),task.getId())||!Objects.equals(d.getVersionHash(),task.getPayloadHash())){task.setStatus("CANCELLED");tasks.save(task);return null;}
             if("SUBMIT".equals(task.getAction())){
-                try{readyForSubmission(d,d.getApprovalFormHash());if(d.getApprovalUsedAt()==null||d.getApprovalExpiresAt()==null||!d.getApprovalExpiresAt().isAfter(LocalDateTime.now())||!Boolean.TRUE.equals(d.getJob().getIsActive())||!Objects.equals(d.getJob().getApplicationUrl(),d.getDestinationUrl()))throw error(409,"Approval or destination changed");var supported=adapters.capability(d.getJob());if(!Objects.equals(supported.adapterId(),d.getAdapterId())||!supported.method().equals(d.getCapability()))throw error(409,"Authorized support changed");}
+                try{readyForSubmission(d,d.getApprovalFormHash());if(d.getApprovalUsedAt()==null||d.getApprovalExpiresAt()==null||!d.getApprovalExpiresAt().isAfter(LocalDateTime.now())||!d.getJob().isOpen()||!Objects.equals(d.getJob().getApplicationUrl(),d.getDestinationUrl()))throw error(409,"Approval or destination changed");var supported=adapters.capability(d.getJob());if(!Objects.equals(supported.adapterId(),d.getAdapterId())||!supported.method().equals(d.getCapability()))throw error(409,"Authorized support changed");}
                 catch(RuntimeException invalid){task.setStatus("FAILED");tasks.saveAndFlush(task);d.setActiveTaskId(null);d.setStatus("FAILED");d.setResultMessage("Approval expired or the destination/form changed before execution. No submission was started. Prepare and approve again.");drafts.saveAndFlush(d);event(d);return null;}
             }
             d.setStatus(task.getAction().equals("FILL")?"OPENING_FORM":"SUBMITTING");drafts.saveAndFlush(d);event(d);var observed=report(d);return new Work(task.getId(),d.getId(),user,task.getPayloadHash(),task.getAction(),observed==null?null:observed.schemaHash(),read(d));

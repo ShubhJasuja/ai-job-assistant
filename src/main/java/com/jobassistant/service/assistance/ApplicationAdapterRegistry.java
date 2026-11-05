@@ -22,7 +22,7 @@ public class ApplicationAdapterRegistry {
         }
     }
     public Capability capability(Job job){
-        if(!Boolean.TRUE.equals(job.getIsActive())||job.getApplicationUrl()==null||job.getApplicationUrl().isBlank())return new Capability("UNAVAILABLE",null,"The posting is unavailable in the current catalog or has no supported destination. Check the original source for its current status.");
+        if(!job.isOpen()||job.getApplicationUrl()==null||job.getApplicationUrl().isBlank())return new Capability("UNAVAILABLE",null,"The posting is unavailable in the current catalog or has no supported destination. Check the original source for its current status.");
         for(var target:targets.values())try{
             var c=target.config();if(c.getSource().equals(job.getSource())&&job.getSourceJobId().startsWith(c.getSourceJobPrefix())){target.http().validate(URI.create(job.getApplicationUrl()));if(c.getMode().equals("ASSISTED_APPLY")&&!browserEnabled)return new Capability("EXTERNAL_APPLY",null,"The permitted browser worker is disabled. Prepare your materials and complete the employer form manually.");return new Capability(c.getMode(),c.getId(),"Authorized employer integration. The exact application requires your review and approval.");}
         }catch(RuntimeException ignored){}
@@ -35,7 +35,7 @@ public class ApplicationAdapterRegistry {
             if(target.config().getMode().equals("ASSISTED_APPLY")&&!browserEnabled)continue;
             var c=target.config();String prefix=c.getSourceJobPrefix().replace("\\","\\\\").replace("%","\\%").replace("_","\\_");
             String url=c.getOrigin().replaceAll("/$","")+c.getPathPrefix();
-            predicates.add(b.and(b.isTrue(root.get("isActive")),b.equal(root.get("source"),c.getSource()),b.like(root.get("sourceJobId"),prefix+"%",'\\'),b.like(root.get("applicationUrl"),url+"%")));
+            predicates.add(b.and(com.jobassistant.service.JobFeedFilters.openPosting(root,b),b.equal(root.get("source"),c.getSource()),b.like(root.get("sourceJobId"),prefix+"%",'\\'),b.like(root.get("applicationUrl"),url+"%")));
         }
         return b.or(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
     };}

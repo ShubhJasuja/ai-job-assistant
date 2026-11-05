@@ -49,12 +49,14 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
             SELECT new com.jobassistant.dto.JobSuggestionCandidate(j.title, COUNT(j.id))
             FROM Job j
             WHERE j.isActive = true
+              AND (j.deadline IS NULL OR j.deadline >= :today)
               AND (LOWER(j.title) LIKE :prefixPattern ESCAPE '\\'
                    OR LOWER(j.title) LIKE :wordPattern ESCAPE '\\')
             GROUP BY j.title
             ORDER BY COUNT(j.id) DESC, LOWER(j.title) ASC
             """)
     List<JobSuggestionCandidate> findTitleSuggestions(
+            @Param("today") java.time.LocalDate today,
             @Param("prefixPattern") String prefixPattern,
             @Param("wordPattern") String wordPattern,
             Pageable pageable);
@@ -63,12 +65,14 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
             SELECT new com.jobassistant.dto.JobSuggestionCandidate(j.company, COUNT(j.id))
             FROM Job j
             WHERE j.isActive = true
+              AND (j.deadline IS NULL OR j.deadline >= :today)
               AND (LOWER(j.company) LIKE :prefixPattern ESCAPE '\\'
                    OR LOWER(j.company) LIKE :wordPattern ESCAPE '\\')
             GROUP BY j.company
             ORDER BY COUNT(j.id) DESC, LOWER(j.company) ASC
             """)
     List<JobSuggestionCandidate> findCompanySuggestions(
+            @Param("today") java.time.LocalDate today,
             @Param("prefixPattern") String prefixPattern,
             @Param("wordPattern") String wordPattern,
             Pageable pageable);
@@ -77,12 +81,14 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
             SELECT new com.jobassistant.dto.JobSuggestionCandidate(j.location, COUNT(j.id))
             FROM Job j
             WHERE j.isActive = true
+              AND (j.deadline IS NULL OR j.deadline >= :today)
               AND (LOWER(j.location) LIKE :prefixPattern ESCAPE '\\'
                    OR LOWER(j.location) LIKE :wordPattern ESCAPE '\\')
             GROUP BY j.location
             ORDER BY COUNT(j.id) DESC, LOWER(j.location) ASC
             """)
     List<JobSuggestionCandidate> findLocationSuggestions(
+            @Param("today") java.time.LocalDate today,
             @Param("prefixPattern") String prefixPattern,
             @Param("wordPattern") String wordPattern,
             Pageable pageable);
@@ -92,12 +98,14 @@ public interface JobRepository extends JpaRepository<Job, Long>, JpaSpecificatio
             FROM JobSkill js
             JOIN js.job j
             WHERE j.isActive = true
+              AND (j.deadline IS NULL OR j.deadline >= :today)
               AND (LOWER(js.skill_name) LIKE :prefixPattern ESCAPE '\\'
                    OR LOWER(js.skill_name) LIKE :wordPattern ESCAPE '\\')
             GROUP BY js.skill_name
             ORDER BY COUNT(DISTINCT j.id) DESC, LOWER(js.skill_name) ASC
             """)
     List<JobSuggestionCandidate> findSkillSuggestions(
+            @Param("today") java.time.LocalDate today,
             @Param("prefixPattern") String prefixPattern,
             @Param("wordPattern") String wordPattern,
             Pageable pageable);

@@ -116,14 +116,14 @@ public class JobDiscoveryService {
                 Optional.ofNullable(states.get(job.getId())).map(Enum::name).orElse("NONE");
             return responseFor(job,match,userState);
         }).toList();
-        return new JobSearchPage<>(responses,page.getTotalElements(),offset+(long)responses.size()<page.getTotalElements());
+        return JobSearchPage.atOffset(responses,page.getTotalElements(),offset);
     }
 
     @Transactional
     public JobDiscoveryResponse updateState(Long jobId, JobStateRequest.JobState requestedState) {
         User user = currentUserService.getCurrentUser();
         Job job = jobRepository.findById(jobId)
-                .filter(found -> Boolean.TRUE.equals(found.getIsActive()))
+                .filter(Job::isOpen)
                 .orElseThrow(() -> new NoSuchElementException("Active job not found"));
         Optional<Application> application = applicationRepository.findByUserIdAndJobId(user.getId(), jobId);
         if (application.isPresent() && requestedState != JobStateRequest.JobState.APPLIED) {

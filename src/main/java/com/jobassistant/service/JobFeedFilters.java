@@ -10,6 +10,12 @@ public record JobFeedFilters(String source,String arrangement,String experience,
     public JobFeedFilters(String source,String arrangement,String experience,String capability){this(source,arrangement,experience,capability,"RECENT");}
     public boolean relevance(){if(sort!=null&&!List.of("RECENT","RELEVANCE").contains(sort))throw invalid();return "RELEVANCE".equals(sort);}
     public static final JobFeedFilters EMPTY=new JobFeedFilters(null,null,null,null);
+    public static jakarta.persistence.criteria.Predicate openPosting(jakarta.persistence.criteria.Root<Job> root,
+            jakarta.persistence.criteria.CriteriaBuilder builder) {
+        var deadline = root.<java.time.LocalDate>get("deadline");
+        return builder.and(builder.isTrue(root.get("isActive")),
+            builder.or(builder.isNull(deadline), builder.greaterThanOrEqualTo(deadline, java.time.LocalDate.now(java.time.ZoneOffset.UTC))));
+    }
     public Specification<Job> specification(){return specification(null);}
     public Specification<Job> specification(com.jobassistant.service.assistance.ApplicationAdapterRegistry adapters){return (root,query,b)->{
         List<jakarta.persistence.criteria.Predicate> p=new ArrayList<>();
@@ -31,7 +37,7 @@ public record JobFeedFilters(String source,String arrangement,String experience,
         }
         if(capability!=null&&!capability.isBlank()){
             if(!List.of("EXTERNAL_APPLY","DIRECT_APPLY","ASSISTED_APPLY","MANUAL_COMPLETION_REQUIRED","UNAVAILABLE").contains(capability))throw invalid();
-            var available=b.and(b.isTrue(root.get("isActive")),b.isNotNull(root.get("applicationUrl")),b.notEqual(root.get("applicationUrl"),""));
+            var available=b.and(openPosting(root,b),b.isNotNull(root.get("applicationUrl")),b.notEqual(root.get("applicationUrl"),""));
             var supported=adapters==null?b.disjunction():adapters.supported(java.util.Set.of("DIRECT_APPLY","ASSISTED_APPLY")).toPredicate(root,query,b);
             p.add(capability.equals("EXTERNAL_APPLY")?b.and(available,b.not(supported)):capability.equals("UNAVAILABLE")?b.not(available):adapters==null?b.disjunction():adapters.supported(java.util.Set.of(capability)).toPredicate(root,query,b));
         }

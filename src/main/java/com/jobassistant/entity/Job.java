@@ -105,6 +105,11 @@ public class Job {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isOpen() {
+        return Boolean.TRUE.equals(isActive) && (deadline == null || !deadline.isBefore(LocalDate.now(java.time.ZoneOffset.UTC)));
+    }
+
     @PrePersist
     void prePersist() {
         ingestedAt = LocalDateTime.now();

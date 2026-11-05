@@ -5,10 +5,8 @@ import com.jobassistant.dto.JobSearchPage;
 import com.jobassistant.dto.JobStateRequest;
 import com.jobassistant.service.JobDiscoveryService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -52,16 +50,9 @@ public class JobDiscoveryController {
             @RequestParam(defaultValue="RECENT") String sort,
             @RequestParam(required=false) String pay,
             @RequestParam(defaultValue = "24") int limit) {
-        validatePageWindow(offset, limit);
+        JobSearchPage.validateWindow(offset, limit);
         return ResponseEntity.ok(discoveryService.recentPage(
                 keyword, company, location, remote, employmentType, skill, state, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort,pay)));
-    }
-
-    private void validatePageWindow(int offset, int limit) {
-        if (offset < 0 || offset > 10000 || limit < 1 || limit > 100) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Offset must be non-negative and limit must be between 1 and 100");
-        }
     }
 
     @PutMapping("/{jobId}/state")

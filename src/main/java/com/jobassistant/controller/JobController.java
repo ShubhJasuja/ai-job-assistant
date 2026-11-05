@@ -72,16 +72,9 @@ public class JobController {
             @RequestParam(defaultValue="RECENT") String sort,
             @RequestParam(required=false) String pay,
             @RequestParam(defaultValue = "24") int limit) {
-        validatePageWindow(offset, limit);
+        JobSearchPage.validateWindow(offset, limit);
         return ResponseEntity.ok(jobService.recentPage(
                 keyword, company, location, remote, employmentType, active, skill, offset, limit, postedWithinDays,new com.jobassistant.service.JobFeedFilters(source,arrangement,experience,capability,sort,pay)));
-    }
-
-    private void validatePageWindow(int offset, int limit) {
-        if (offset < 0 || offset > 10000 || limit < 1 || limit > 100) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Offset must be non-negative and limit must be between 1 and 100");
-        }
     }
 
     @GetMapping("/suggestions")
