@@ -90,6 +90,7 @@ public class ApplicationService {
 
     @Transactional
     public Application updateStatus(Long applicationId, UpdateStatusRequest request, Long currentUserId) {
+        userRepository.findForApplicationCreation(currentUserId);
         Application app = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Application not found"));
         if (app.getUser() == null || !app.getUser().getId().equals(currentUserId)) {
@@ -162,14 +163,60 @@ public class ApplicationService {
         return ApplicationResponse.from(app);
     }
 
-    public record DetailsRequest(@jakarta.validation.constraints.Size(max=10000) String notes,
-            java.time.LocalDate followUpDate, @jakarta.validation.constraints.Size(max=255) String recruiter,
-            @jakarta.validation.constraints.Size(max=500) String tags) {}
+    public static final class DetailsRequest {
+        private enum Field { NOTES, FOLLOW_UP_DATE, RECRUITER, TAGS }
+        private final EnumSet<Field> supplied = EnumSet.noneOf(Field.class);
+        @jakarta.validation.constraints.Size(max=10000)
+        private String notes;
+        private java.time.LocalDate followUpDate;
+        @jakarta.validation.constraints.Size(max=255)
+        private String recruiter;
+        @jakarta.validation.constraints.Size(max=500)
+        private String tags;
+
+        public DetailsRequest() {}
+
+        public DetailsRequest(String notes, java.time.LocalDate followUpDate, String recruiter, String tags) {
+            setNotes(notes);
+            setFollowUpDate(followUpDate);
+            setRecruiter(recruiter);
+            setTags(tags);
+        }
+
+        public void setNotes(String notes) {
+            supplied.add(Field.NOTES);
+            this.notes = notes;
+        }
+
+        public void setFollowUpDate(java.time.LocalDate followUpDate) {
+            supplied.add(Field.FOLLOW_UP_DATE);
+            this.followUpDate = followUpDate;
+        }
+
+        public void setRecruiter(String recruiter) {
+            supplied.add(Field.RECRUITER);
+            this.recruiter = recruiter;
+        }
+
+        public void setTags(String tags) {
+            supplied.add(Field.TAGS);
+            this.tags = tags;
+        }
+
+        private void applyTo(Application application) {
+            if (supplied.contains(Field.NOTES)) application.setNotes(notes);
+            if (supplied.contains(Field.FOLLOW_UP_DATE)) application.setFollowUpDate(followUpDate);
+            if (supplied.contains(Field.RECRUITER)) application.setRecruiter(recruiter);
+            if (supplied.contains(Field.TAGS)) application.setTags(tags);
+        }
+    }
     @Transactional
     public ApplicationResponse updateDetails(Long id, Long userId, DetailsRequest request) {
+        userRepository.findForApplicationCreation(userId);
         Application app=applicationRepository.findById(id).filter(a -> a.getUser().getId().equals(userId))
             .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Application not found"));
-        app.setNotes(request.notes()); app.setFollowUpDate(request.followUpDate()); app.setRecruiter(request.recruiter()); app.setTags(request.tags());
+        if (request.supplied.isEmpty()) return ApplicationResponse.from(app);
+        request.applyTo(app);
         createEvent(app,app.getStatus(),app.getStatus(),"Updated application notes and follow-up details");
         return ApplicationResponse.from(applicationRepository.save(app));
     }
