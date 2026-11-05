@@ -14,6 +14,19 @@ $env:POSTGRES_PASSWORD=[Convert]::ToBase64String([Security.Cryptography.RandomNu
 $env:DB_PASSWORD=$env:POSTGRES_PASSWORD
 $env:JWT_SECRET=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
 $created=@()
+function Invoke-CatalogBurst {
+    $client=[Net.Http.HttpClient]::new()
+    try {
+        $requests=@(1..24 | ForEach-Object { $client.GetAsync('http://127.0.0.1:18088/api/v1/jobs/search?limit=1') })
+        $success=0
+        foreach($request in $requests) {
+            $response=$request.GetAwaiter().GetResult()
+            try { if([int]$response.StatusCode -eq 200){ $success++ } }
+            finally { $response.Dispose() }
+        }
+        if($success -lt 16){throw "Catalog burst did not exercise the proxy budget ($success successful reads)."}
+    } finally { $client.Dispose() }
+}
 try {
     docker network create $network | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot create isolated test network.'}
@@ -57,12 +70,23 @@ try {
     if($auth.refreshToken){throw 'Refresh credential was exposed in JSON.'}
     $cookie=$setCookie.Split(';')[0]
     # Header-level HTTP smoke only: real Secure-cookie behavior still requires TLS staging.
+    Invoke-CatalogBurst
     $rotated=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/refresh' -Method Post -Body '{}' -ContentType 'application/json' -Headers @{Origin='https://pathwise.example';Cookie=$cookie}
     if($rotated.StatusCode -ne 200){throw 'Same-origin refresh proxy failed.'}
     $replay=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/refresh' -Method Post -Body '{}' -ContentType 'application/json' -Headers @{Origin='https://pathwise.example';Cookie=$cookie} -SkipHttpErrorCheck
     if($replay.StatusCode -ne 401){throw 'Used refresh credential was accepted.'}
-    $revoked=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/profile' -Headers @{Authorization="Bearer $($auth.accessToken)"} -SkipHttpErrorCheck
-    if($revoked.StatusCode -ne 401){throw 'Replayed session still has access.'}
+    $revoked=Invoke-WebRequest 'http://127.0.0.1:18080/api/v1/profile' -Headers @{Authorization="Bearer $($auth.accessToken)"} -SkipHttpErrorCheck
+    if($revoked.StatusCode -ne 401){throw 'Replayed session still has access at the backend.'}
+    $login=Invoke-WebRequest 'http://127.0.0.1:18080/api/v1/auth/login' -Method Post -Body $body -ContentType 'application/json'
+    $active=$login.Content | ConvertFrom-Json
+    $activeCookie=($login.Headers['Set-Cookie'] -join '; ').Split(';')[0]
+    Start-Sleep -Seconds 5
+    Invoke-CatalogBurst
+    $loggedOut=Invoke-WebRequest 'http://127.0.0.1:18088/api/v1/auth/logout' -Method Post -Body '{}' -ContentType 'application/json' -Headers @{Origin='https://pathwise.example';Cookie=$activeCookie;Authorization="Bearer $($active.accessToken)"}
+    if($loggedOut.StatusCode -ne 204){throw 'Sign-out was blocked after a catalog burst.'}
+    $signedOut=Invoke-WebRequest 'http://127.0.0.1:18080/api/v1/profile' -Headers @{Authorization="Bearer $($active.accessToken)"} -SkipHttpErrorCheck
+    if($signedOut.StatusCode -ne 401){throw 'Sign-out did not revoke the active session.'}
+    Start-Sleep -Seconds 5
     $auth=Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/auth/login' -Method Post -Body $body -ContentType 'application/json'
     $headers=@{Authorization="Bearer $($auth.accessToken)"}
     $resumeBody=@{title='Container resume';content='Confirmed structured resume';design=@{template='MODERN';fullName='Fixture Candidate';headline='Operations coordinator';contact='India';sections=@(@{heading='Experience';body='- Prepared supplier reports.'})}} | ConvertTo-Json -Depth 8
@@ -113,6 +137,8 @@ try {
         $env:PATHWISE_EXTENSION_SITE='https://localhost:18443'
         node --test --test-name-pattern 'connected defaults' (Join-Path $root 'extension/test/autofill.test.mjs')
         if($LASTEXITCODE -ne 0){throw 'Owned HTTPS connected-extension verification failed.'}
+        node --test (Join-Path $root 'extension/test/profile-links.test.mjs')
+        if($LASTEXITCODE -ne 0){throw 'Owned HTTPS profile link autofill verification failed.'}
     } finally {if($null -eq $previousExtensionSite){Remove-Item Env:PATHWISE_EXTENSION_SITE -ErrorAction SilentlyContinue}else{$env:PATHWISE_EXTENSION_SITE=$previousExtensionSite}}
     docker stop $redis | Out-Null
     $unready=Invoke-WebRequest 'http://127.0.0.1:18080/actuator/health/readiness' -SkipHttpErrorCheck
@@ -128,7 +154,28 @@ try {
     $env:CAPACITY_BASE_URL='http://127.0.0.1:18080'
     Push-Location (Join-Path $root 'frontend')
     try{node checks/read-capacity.mjs;if($LASTEXITCODE -ne 0){throw 'Bounded production-container read journeys failed.'}}finally{Pop-Location;Remove-Item Env:CAPACITY_BASE_URL -ErrorAction SilentlyContinue}
-    Write-Output 'Production container smoke passed: fresh migrations, health privacy, same-origin API/cookie rotation/replay revocation, USER denial, ADMIN OpenAPI, HTTPS browser, and shared-store outage/write protection/recovery. Public DNS/CA deployment remains required.'
+    @'
+INSERT INTO jobs (title, company, location, source, source_job_id)
+SELECT 'Owned pagination fixture ' || i, 'Owned pagination fixture', 'India', 'pagination_fixture', i::text
+FROM generate_series(1,10050) i;
+'@ | docker exec -i $db psql -U audit -d audit -v ON_ERROR_STOP=1 | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Cannot seed the isolated pagination catalog.'}
+    foreach($route in @('jobs/search','discovery/page')){
+        $url="http://127.0.0.1:18080/api/v1/${route}?source=pagination_fixture&active=true&limit=24"
+        $first=Invoke-RestMethod "${url}&offset=9984" -Headers $headers
+        $next=Invoke-RestMethod "${url}&offset=10008" -Headers $headers
+        $last=Invoke-RestMethod "${url}&offset=10032" -Headers $headers
+        if($first.items.Count -ne 24 -or !$first.hasNext -or $next.items.Count -ne 24 -or !$next.hasNext -or $last.items.Count -ne 18 -or $last.hasNext){throw "Paging contract failed for $route."}
+        if(@(($first.items+$next.items+$last.items).id | Sort-Object -Unique).Count -ne 66){throw "Paging returned overlapping IDs for $route in a stable catalog."}
+    }
+    $application=Invoke-RestMethod "http://127.0.0.1:18080/api/v1/applications?jobId=$($first.items[0].id)" -Method Post -Headers $headers
+    $applicationUrl="http://127.0.0.1:18080/api/v1/applications/$($application.id)"
+    Invoke-RestMethod $applicationUrl -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"notes":"Before","recruiter":"Fixture","tags":"Priority","followUpDate":"2030-01-04"}' | Out-Null
+    $patched=Invoke-RestMethod $applicationUrl -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"notes":"After"}'
+    if($patched.notes -ne 'After' -or $patched.recruiter -ne 'Fixture' -or $patched.tags -ne 'Priority' -or $patched.followUpDate -ne '2030-01-04'){throw 'The tracker PATCH discarded omitted fields.'}
+    $cleared=Invoke-RestMethod $applicationUrl -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"recruiter":null}'
+    if($null -ne $cleared.recruiter -or $cleared.notes -ne 'After'){throw 'The tracker PATCH failed to clear only the supplied field.'}
+    Write-Output 'Production container smoke passed: fresh migrations, paging beyond 10,000, session renewal and revocation under catalog load, role permissions, HTTPS browser, and shared-store recovery.'
 } finally {
     foreach($container in $created){docker rm -f $container | Out-Null}
     docker network rm $network | Out-Null

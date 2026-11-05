@@ -31,7 +31,16 @@ test('connected profile links fill without a default resume and leave every file
   await review.locator('#fill').click();await review.locator('#outcome').waitFor();assert.equal(await employer.locator('#resume').evaluate(input=>input.files.length),0);assert.equal(await employer.locator('#linkedin_profile_url').inputValue(),'https://www.linkedin.com/in/asha-example');assert.equal(await employer.locator('#personal_website').inputValue(),'https://asha.example.test');assert.equal(await employer.locator('#email').inputValue(),'asha@example.test');assert.equal(submissions,0);assert.equal((await(await context.request.get(api+'/applications',{headers})).json()).length,0);
   let activity=[];for(let n=0;n<30;n++){activity=await(await context.request.get(api+'/browser-autofill/exports',{headers})).json();if(activity[0]?.state==='BROWSER_REPORTED')break;await new Promise(resolve=>setTimeout(resolve,200));}assert.equal(activity[0]?.state,'BROWSER_REPORTED');
   // The user can attach their own exact file; another inspection must preserve it.
-  await employer.locator('#resume').setInputFiles({name:'user-selected.pdf',mimeType:'application/pdf',buffer:bytes});await review.locator('#settings-open').click();await review.locator('#load').click();await review.locator('#report').waitFor();assert.equal(await employer.locator('#resume').evaluate(input=>input.files[0].name),'user-selected.pdf');assert.deepEqual(Buffer.from(await employer.locator('#resume').evaluate(async input=>[...new Uint8Array(await input.files[0].arrayBuffer())])),bytes);
+  const attachment=employer.locator('#resume');
+  await attachment.setInputFiles({name:'user-selected.pdf',mimeType:'application/pdf',buffer:bytes});
+  await attachment.evaluate(input=>{window.ownedFixtureAttachment=input.files[0];});
+  await review.locator('#settings-open').click();await review.locator('#load').click();await review.locator('#report').waitFor();
+  // The same immutable File object preserves the exact attachment without a background-tab blob read.
+  assert.deepEqual(await attachment.evaluate(input=>({
+    retained:input.files[0]===window.ownedFixtureAttachment,
+    name:input.files[0]?.name,
+    size:input.files[0]?.size
+  })),{retained:true,name:'user-selected.pdf',size:bytes.length});
   assert.equal((await (await context.request.get(api+'/resumes',{headers})).json()).length,0);
   await writeFile(path.join(output,'profile-links-evidence.json'),JSON.stringify({defaultResumeRequired:false,resumeAutofilled:false,manualAttachmentPreserved:true,linkedinFilled:true,portfolioFilled:true,inspectionWroteNothing:true,explicitFillApproval:true,submissions:0}));await review.screenshot({path:path.join(output,'profile-links-reviewed.png'),fullPage:true});
  }finally{
