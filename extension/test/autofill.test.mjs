@@ -14,7 +14,7 @@ const bundle=()=>({schemaVersion:1,draftId:1,revision:0,payloadHash:'a'.repeat(6
 let context,worker,extensionId,profile,fixturePosts=0;
 const html=`<!doctype html><html><head><title>Backend Developer at Owned employer fixture</title></head><body><div id="root"></div><script src="/react.js"></script><script src="/react-dom.js"></script><script>
 const e=React.createElement;
-function App(){const [values,set]=React.useState({}),[country,countrySet]=React.useState(''),[open,openSet]=React.useState(false),[file,fileSet]=React.useState('');const field=(id,label,type='text')=>e('label',null,label,e('input',{id,type,value:values[id]||'',onChange:event=>set({...values,[id]:event.target.value})}));return e('form',{id:'application-form',onSubmit:event=>{event.preventDefault();fetch('/final-submit',{method:'POST'});}},field('first_name','First Name*'),field('last_name','Last Name*'),field('email','Email*'),e('label',null,'Country*',e('div',null,e('span',{'data-country':true},country),e('div',null,e('input',{id:'country',role:'combobox','aria-controls':open?'country-list':undefined,onKeyDown:()=>openSet(true)})))),open&&e('div',{id:'country-list',role:'listbox'},e('div',{role:'option',onMouseDown:event=>event.preventDefault(),onClick:()=>{countrySet('India +91');openSet(false);}},'India +91')),field('phone','Phone*','tel'),e('label',null,'Resume/CV*',e('input',{id:'resume',type:'file',accept:'.pdf,.txt',onChange:event=>fileSet(event.target.files[0]?.name||'')})),e('span',{'data-file':true},file),field('question_notice','Notice Period*'),field('question_sponsor','Do you require sponsorship?*'),field('constructor','Unrecognized field'),e('output',{'data-state':true},JSON.stringify(values)),e('button',{type:'submit'},'Submit application'));}ReactDOM.createRoot(document.getElementById('root')).render(e(App));
+function App(){const [values,set]=React.useState({}),[country,countrySet]=React.useState(''),[open,openSet]=React.useState(false),[file,fileSet]=React.useState('');const field=(id,label,type='text')=>e('label',null,label,e('input',{id,type,value:values[id]||'',onChange:event=>set({...values,[id]:event.target.value})}));return e('form',{id:'application-form',onSubmit:event=>{event.preventDefault();fetch('/final-submit',{method:'POST'});}},field('first_name','First Name*'),field('last_name','Last Name*'),field('email','Email*'),e('label',null,'Country*',e('div',null,e('span',{'data-country':true,className:'select__single-value'},country),e('div',null,e('input',{id:'country',role:'combobox','aria-controls':open?'country-list':undefined,onKeyDown:()=>openSet(true)})))),open&&e('div',{id:'country-list',role:'listbox'},e('div',{role:'option',onMouseDown:event=>event.preventDefault(),onClick:()=>{countrySet('India +91');openSet(false);}},'India +91')),field('phone','Phone*','tel'),e('label',null,'Resume/CV*',e('input',{id:'resume',type:'file',accept:'.pdf,.txt',onChange:event=>fileSet(event.target.files[0]?.name||'')})),e('span',{'data-file':true},file),field('question_notice','Notice Period*'),field('question_sponsor','Do you require sponsorship?*'),field('constructor','Unrecognized field'),e('output',{'data-state':true},JSON.stringify(values)),e('button',{type:'submit'},'Submit application'));}ReactDOM.createRoot(document.getElementById('root')).render(e(App));
 </script></body></html>`;
 before(async()=>{
  await mkdir(output,{recursive:true});profile=await mkdtemp(path.join(output,'profile-'));const extensionPath=path.join(profile,'extension');await cp(path.join(root,'extension'),extensionPath,{recursive:true});const manifest=JSON.parse(await readFile(path.join(extensionPath,'manifest.json'),'utf8'));
@@ -27,6 +27,69 @@ before(async()=>{
 after(async()=>{await context?.close();if(profile&&path.resolve(profile).startsWith(path.resolve(output)+path.sep))await rm(profile,{recursive:true,force:true});});
 async function employer(){const page=await context.newPage();await page.goto(url);await page.locator('#email').waitFor();return page;}
 async function evaluateForm(page,request){const result=await page.evaluate(applicationForm,request);if(result.error)throw Error(result.error);return result;}
+
+test('fill-only approval cannot activate a submit label or link disguised as a dropdown option', async () => {
+ const page = await context.newPage();
+ try {
+  await page.route(url, route => route.fulfill({contentType:'text/html', body:`<form method="post" action="/final-submit">
+   <input type="email" id="email"><input type="file" id="resume">
+   <label>Country<input id="country" role="combobox" aria-controls="list"></label>
+   <label>Location<input id="location" role="combobox" aria-controls="places"></label>
+   <div role="listbox" id="list"><label role="option" for="final">India</label></div>
+   <div role="listbox" id="places"><a href="/next"><div role="option">Pune</div></a></div>
+   <button type="submit" id="final">Submit</button></form>`}));
+  await page.goto(url);
+  const review = await reviewFor(page);
+  try {
+   const packet = bundle();
+   packet.answers.Location = 'Pune';
+   await importPreparation(review, packet);
+   await review.locator('#inspect').click();
+   await review.locator('#report').waitFor();
+   await review.locator('#fill').click();
+   await review.locator('#outcome').waitFor();
+   assert.equal(page.url(), url);
+   assert.equal(await page.locator('#email').inputValue(), 'asha@example.test');
+   assert.equal(fixturePosts, 0);
+  } finally { await review.close(); }
+ } finally { await page.close(); }
+});
+
+test('rechecks each field and verifies final values across the whole approved fill', async () => {
+ const page = await context.newPage();
+ try {
+  await page.route(url, route => route.fulfill({contentType:'text/html', body:`<form>
+   <input type="email" id="email"><input type="file" id="resume">
+   <label>First name<input id="first_name" onchange="document.getElementById('last_name').value='Page value'"></label>
+   <label>Last name<input id="last_name"></label>
+   <fieldset disabled><input id="phone"></fieldset>
+   <input id="linkedin" readonly>
+   <label>Emergency contact name<input id="name"></label>
+   <label>Department<select id="department" onchange="this.value='other'"><option value="">Choose</option><option value="it">IT</option><option value="other">Other</option></select></label>
+   <label>A<input type="radio" id="radio-a" name="choice" value="a"></label>
+   <label>B<input type="radio" id="radio-b" name="choice" value="b"></label>
+   <label>Country<input id="country" role="combobox" aria-controls="list"></label>
+   <div role="listbox" id="list"><div role="option">India</div></div>
+   </form>`}));
+  await page.goto(url);
+  const request = {mode:'inspect', application:{...bundle(), answers:{Department:'IT'}}, givenName:'Asha', familyName:'Example', fieldAnswers:{}};
+  const initial = await evaluateForm(page, request);
+  assert.ok(!initial.fields.some(field => ['phone', 'linkedin'].includes(field.id)));
+  assert.equal(initial.fields.find(field => field.id === 'name').proposed, '');
+  for (const field of initial.fields.filter(field => field.type === 'radio')) request.fieldAnswers[field.key] = field.id.at(-1);
+  const report = await evaluateForm(page, request);
+  const outcome = await evaluateForm(page, {...request, mode:'fill', token:report.token, approved:true, selected:report.fields.map(field => field.index)});
+  const status = label => outcome.results.find(result => result.label === label).status;
+  assert.equal(await page.locator('#last_name').inputValue(), 'Page value');
+  assert.match(status('Last name'), /Could not fill/);
+  assert.equal(await page.locator('#department').inputValue(), 'other');
+  assert.equal(status('Department'), 'Needs your verification');
+  assert.equal(status('Country'), 'Needs your verification');
+  assert.equal(await page.locator('input[type=radio]:checked').count(), 0);
+  assert.match(status('A'), /Could not fill/);
+  assert.match(status('B'), /Could not fill/);
+ } finally { await page.close(); }
+});
 
 async function reviewFor(page,width=480){
  const tabId=await worker.evaluate(async destination=>(await chrome.tabs.query({})).find(tab=>tab.url===destination).id,page.url());
@@ -118,7 +181,7 @@ test('Unicode answers do not spread through empty identifiers and duplicate fiel
  const request={mode:'inspect',application:{...bundle(),answers:{'?':'Must never spread','आपका नोटिस':'30 दिन'}},givenName:'Asha',familyName:'Example',fieldAnswers:{}};const report=await evaluateForm(page,request);assert.equal(report.fields.find(field=>field.id==='email').proposed,'asha@example.test');assert.equal(report.fields.find(field=>field.id==='hindi_question').proposed,'30 दिन');assert.equal(report.fields.find(field=>field.id==='question_sponsor').proposed,'');assert.ok(report.fields.filter(field=>field.name==='duplicate').every(field=>!field.ready));assert.equal(fixturePosts,0);await page.close();
 });
 test('custom dropdown mouse activation supports a complete country list',async()=>{
- const page=await context.newPage();const menuOnly=html.replace("e('div',null,e('span',{'data-country':true}","e('div',{className:'select__control',onMouseDown:()=>openSet(true)},e('span',{'data-country':true}").replace('onKeyDown:()=>openSet(true)','onKeyDown:()=>{}').replace("e('div',{id:'country-list',role:'listbox'},e('div'","e('div',{id:'country-list',role:'listbox'},...Array.from({length:220},(_,index)=>e('div',{role:'option',key:index},'Other country '+index)),e('div'");
+ const page=await context.newPage();const menuOnly=html.replace("e('div',null,e('span',{'data-country':true,className:'select__single-value'}","e('div',{className:'select__control',onMouseDown:()=>openSet(true)},e('span',{'data-country':true,className:'select__single-value'}").replace('onKeyDown:()=>openSet(true)','onKeyDown:()=>{}').replace("e('div',{id:'country-list',role:'listbox'},e('div'","e('div',{id:'country-list',role:'listbox'},...Array.from({length:220},(_,index)=>e('div',{role:'option',key:index},'Other country '+index)),e('div'");
  await page.route(url,route=>route.fulfill({contentType:'text/html',body:menuOnly}));await page.goto(url);await page.locator('#country').waitFor();const request={mode:'inspect',application:bundle(),givenName:'Asha',familyName:'Example',fieldAnswers:{}};const report=await evaluateForm(page,request);const country=report.fields.find(field=>field.id==='country');await evaluateForm(page,{...request,mode:'fill',token:report.token,approved:true,selected:[country.index]});assert.equal(await page.locator('[data-country]').textContent(),'India +91');assert.equal(fixturePosts,0);await page.close();
 });
 test('verification controls remain manual even when an answer is supplied',async()=>{

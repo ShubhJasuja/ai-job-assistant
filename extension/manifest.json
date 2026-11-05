@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pathwise Autofill",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "minimum_chrome_version": "120",
   "description": "Review and fill your selected job application in your own browser. Final submission stays with you.",
   "permissions": [
