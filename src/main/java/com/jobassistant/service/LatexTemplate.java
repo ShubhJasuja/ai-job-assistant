@@ -9,17 +9,32 @@ import org.springframework.web.server.ResponseStatusException;
 public final class LatexTemplate {
     record Region(int outerStart,int start,int end,int outerEnd,String text) {}
     private LatexTemplate() {}
-    public static boolean looksLikeTex(String s){return s!=null&&s.contains("\\documentclass")&&s.contains("\\begin{document}");}
+    public static boolean looksLikeTex(String s){
+        if (s == null || s.length() > 200000) return false;
+        String visible = maskComments(s);
+        return visible.contains("\\documentclass") && visible.contains("\\begin{document}");
+    }
     private static List<Region> regions(String source) {
-        int body=source.indexOf("\\begin{document}");if(body<0||!source.contains("\\end{document}"))throw invalid("Upload a complete single-file LaTeX document.");
-        List<Region> result=new ArrayList<>();Matcher m=Pattern.compile("\\\\resumeItem\\s*\\{|\\\\item(?![A-Za-z])(?:\\[[^\\]]*\\])?\\s*").matcher(source);m.region(body,source.length());
+        String visible=maskComments(source);
+        int body=visible.indexOf("\\begin{document}"), documentEnd=visible.lastIndexOf("\\end{document}");
+        if(body<0||documentEnd<body)throw invalid("Upload a complete single-file LaTeX document.");
+        List<Region> result=new ArrayList<>();Matcher m=Pattern.compile("\\\\resumeItem\\s*\\{|\\\\item(?![A-Za-z])(?:\\[[^\\]]*\\])?\\h*").matcher(visible);m.region(body,documentEnd);
         while(m.find()) {
             int start=m.end(),end,outerEnd;
-            if(m.group().startsWith("\\resumeItem")){end=closing(source,start-1);outerEnd=end+1;}
-            else {end=source.indexOf('\n',start);if(end<0)end=source.length();int stop=source.indexOf("\\end{",start);if(stop>=0&&stop<end)end=stop;outerEnd=end;}
-            String raw=source.substring(start,end),text=plain(raw).replaceAll("\\s+"," ").trim();
+            if(m.group().startsWith("\\resumeItem")){
+                end=closing(visible,start-1);
+                if (end >= documentEnd) throw invalid("Unbalanced braces in LaTeX content.");
+                outerEnd=end+1;
+            } else {
+                end=start;
+                while (end<documentEnd && source.charAt(end)!='\r' && source.charAt(end)!='\n'
+                    && !(source.charAt(end)=='%' && visible.charAt(end)==' ') && !visible.startsWith("\\end{",end)) end++;
+                while (end>start && Character.isWhitespace(source.charAt(end-1))) end--;
+                outerEnd=end;
+            }
+            String text=plain(visible.substring(start,end)).replaceAll("\\s+"," ").trim();
             if(!text.isBlank())result.add(new Region(m.start(),start,end,outerEnd,text));
-            m.region(Math.max(outerEnd,m.end()),source.length());
+            m.region(Math.max(outerEnd,m.end()),documentEnd);
         }
         return result;
     }
@@ -27,8 +42,9 @@ public final class LatexTemplate {
         if(source.length()>200000)throw invalid("LaTeX source exceeds 200,000 characters.");
         List<Region> regions=regions(source);StringBuilder body=new StringBuilder(source);
         for(int i=regions.size()-1;i>=0;i--){var r=regions.get(i);body.replace(r.outerStart,r.outerEnd,"\nPATHWISEBULLET"+i+"END\n");}
-        int from=body.indexOf("\\begin{document}")+"\\begin{document}".length(),to=body.lastIndexOf("\\end{document}");
-        String text=plain(body.substring(from,to));
+        String visible=maskComments(body.toString());
+        int from=visible.indexOf("\\begin{document}")+"\\begin{document}".length(),to=visible.lastIndexOf("\\end{document}");
+        String text=plain(visible.substring(from,to));
         for(int i=0;i<regions.size();i++)text=text.replace("PATHWISEBULLET"+i+"END","- "+regions.get(i).text);
         return text.lines().map(String::trim).filter(l->!l.isBlank()).reduce((a,b)->a+"\n"+b).orElse("");
     }
@@ -49,6 +65,7 @@ public final class LatexTemplate {
         return result.toString();
     }
     private static String formatReplacement(String raw,String replacement) {
+        if (!raw.equals(maskComments(raw))) throw invalid("This bullet contains inline LaTeX comments. Keep it unchanged to preserve its source.");
         String result=escape(replacement);Matcher m=Pattern.compile("\\\\([A-Za-z]+)\\s*\\{").matcher(raw);List<String[]> atoms=new ArrayList<>();StringBuilder uncovered=new StringBuilder();int consumed=0;
         while(m.find()) {
             String command=m.group(1);int start=m.end(),end=closing(raw,start-1),outerEnd=end+1;String visible=plain(raw.substring(start,end));String fragment;
@@ -75,8 +92,19 @@ public final class LatexTemplate {
         StringBuilder b=new StringBuilder();for(char c:text.toCharArray())b.append(switch(c){case '\\'->"\\textbackslash{}";case '%'->"\\%";case '&'->"\\&";case '_'->"\\_";case '$'->"\\$";case '#'->"\\#";case '{'->"\\{";case '}'->"\\}";case '~'->"\\textasciitilde{}";case '^'->"\\textasciicircum{}";default->String.valueOf(c);});return b.toString();
     }
     private static int closing(String s,int open) {int depth=1;for(int i=open+1;i<s.length();i++){if(s.charAt(i)=='\\'){i++;continue;}if(s.charAt(i)=='{')depth++;if(s.charAt(i)=='}'&&--depth==0)return i;}throw invalid("Unbalanced braces in LaTeX content.");}
+    private static String maskComments(String source) {
+        var masked = new StringBuilder(source);
+        for (int i = 0; i < source.length(); i++) {
+            if (source.charAt(i) == '\\') {
+                i++;
+            } else if (source.charAt(i) == '%') {
+                while (i < source.length() && source.charAt(i) != '\r' && source.charAt(i) != '\n') masked.setCharAt(i++, ' ');
+            }
+        }
+        return masked.toString();
+    }
     static String plain(String s) {
-        s=s.replaceAll("(?m)(?<!\\\\)%.*$","");
+        s=maskComments(s);
         s=s.replaceAll("\\\\href\\{[^{}]*}\\{([^{}]*)}","$1").replaceAll("\\\\(?:begin|end)\\{[^{}]*}","\n")
             .replaceAll("\\\\(?:vspace|hspace|fontsize|setlength)\\*?(?:\\[[^\\]]*])?\\{[^{}]*}","")
             .replaceAll("\\\\(?:textbackslash)\\{\\}","/")

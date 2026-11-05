@@ -62,6 +62,7 @@ public class ResumeAiRanker {
                 """;
             Map<Integer,ResumeRevision.Edit> retained=new LinkedHashMap<>();List<Integer> order=null;List<String> warnings=new ArrayList<>();
             List<Map<String,String>> messages=new ArrayList<>(List.of(Map.of("role","system","content",instruction),Map.of("role","user","content",data)));
+            Set<String> requirements = ResumeReview.requirementConcepts(description);
             for(int attempt=0;attempt<2;attempt++){
               try{
                 String content=completion(messages,4500);var parsed=mapper.readValue(content,ResumeRevision.Plan.class);
@@ -82,7 +83,10 @@ public class ResumeAiRanker {
                 List<ResumeRevision.Edit> eligible=new ArrayList<>();Map<Integer,String> feedback=new LinkedHashMap<>();
                 for(var edit:raw.edits()){
                     if(retained.containsKey(edit.id()))continue;
-                    String issue=ResumeRevision.groundingIssue(lines[edit.id()],edit.text(),edit.evidenceIds().stream().map(id->lines[id]).collect(java.util.stream.Collectors.joining("\n")));
+                    String evidence=edit.evidenceIds().stream().map(id->lines[id]).collect(java.util.stream.Collectors.joining("\n"));
+                    String issue=ResumeRevision.groundingIssue(lines[edit.id()],edit.text(),evidence);
+                    if (issue==null && ResumeRevision.introducesUnsupportedRequirements(edit.text(),ResumeRevision.concepts(evidence),requirements))
+                        issue="Do not introduce job requirements that are absent from the cited resume evidence.";
                     if(issue==null&&ResumeRevision.cosmetic(lines[edit.id()],edit.text()))issue="A verb/connector substitution alone is cosmetic. Improve explanation, context or substantial concision, or leave it unchanged.";
                     if(issue==null&&!edit.text().equals(lines[edit.id()]))eligible.add(edit);else if(issue!=null)feedback.put(edit.id(),issue);
                 }

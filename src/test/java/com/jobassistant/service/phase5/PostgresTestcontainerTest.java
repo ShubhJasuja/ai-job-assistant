@@ -25,6 +25,54 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @org.springframework.test.context.ActiveProfiles("test")
 @org.springframework.test.annotation.DirtiesContext(classMode=org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 public class PostgresTestcontainerTest {
+    @org.springframework.beans.factory.annotation.Autowired com.jobassistant.service.ResumeDraftService resumeDrafts;
+
+    @Test void concurrentTailoringReusesOneDraftAndANewOriginalRevisionGetsANewDraft() throws Exception {
+        var user = users.saveAndFlush(com.jobassistant.entity.User.builder()
+            .email("draft-" + java.util.UUID.randomUUID() + "@example.test").passwordHash("fixture").build());
+        var resume = privateResumes.saveAndFlush(com.jobassistant.entity.Resume.builder()
+            .user(user).title("Fixture resume").content("- Created Java services and utilized PostgreSQL.").format("TEXT").isBase(true).build());
+        var request = new com.jobassistant.service.ResumeDraftService.Request("Backend draft",
+            "Required Java services and PostgreSQL experience.", com.jobassistant.service.ResumeDraftService.Method.LOCAL, false);
+        java.util.concurrent.Callable<Long> tailor = () -> {
+            var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+            context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(user.getEmail(), null));
+            try { return resumeDrafts.generate(resume.getId(), request).draft().id(); }
+            finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); }
+        };
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {start.await(); return tailor.call();});
+            var second = pool.submit(() -> {start.await(); return tailor.call();});
+            start.countDown();
+            long id = first.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            org.junit.jupiter.api.Assertions.assertEquals(id, second.get(15, java.util.concurrent.TimeUnit.SECONDS));
+            org.junit.jupiter.api.Assertions.assertEquals(id, tailor.call());
+            org.junit.jupiter.api.Assertions.assertEquals(1, items.findByUserIdOrderByUpdatedAtDesc(user.getId()).size());
+            resume.setContent("- Created Java inventory services and utilized PostgreSQL.");
+            privateResumes.saveAndFlush(resume);
+            org.junit.jupiter.api.Assertions.assertNotEquals(id, tailor.call());
+        }
+    }
+
+    @Test void expiredPostingsAreExcludedFromActivePagesAndUnavailableById() {
+        String source = "deadline-" + java.util.UUID.randomUUID();
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        var expired = jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source(source).sourceJobId("expired")
+            .title("Expired fixture").company("Owned deadline fixture").location("India").deadline(today.minusDays(1))
+            .applicationUrl("https://example.test/jobs/expired").build());
+        var dueToday = jobs.saveAndFlush(com.jobassistant.entity.Job.builder().source(source).sourceJobId("today")
+            .title("Due today fixture").company("Owned deadline fixture").location("India").deadline(today)
+            .applicationUrl("https://example.test/jobs/today").build());
+        var active = jobService.searchPage(null, "Owned deadline fixture", null, null, null, true, null, 0, 24);
+        org.assertj.core.api.Assertions.assertThat(active.items()).extracting(com.jobassistant.dto.JobResponse::getId).containsExactly(dueToday.getId());
+        var closed = jobService.searchPage(null, "Owned deadline fixture", null, null, null, false, null, 0, 24);
+        org.assertj.core.api.Assertions.assertThat(closed.items()).extracting(com.jobassistant.dto.JobResponse::getId).containsExactly(expired.getId());
+        org.assertj.core.api.Assertions.assertThat(closed.items().getFirst().getApplicationCapability()).isEqualTo("UNAVAILABLE");
+        org.assertj.core.api.Assertions.assertThat(jobService.searchSuggestions("Expired fixture","keyword")).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(jobService.searchSuggestions("Due today fixture","keyword")).isNotEmpty();
+        org.assertj.core.api.Assertions.assertThat(jobs.findById(expired.getId()).orElseThrow().getIsActive()).isTrue();
+    }
     @Test void retainedPdfMigrationStoresByteaExportsItPrivatelyAndCascadesOnResumeDeletion()throws Exception{
         var user=users.saveAndFlush(com.jobassistant.entity.User.builder().email("retained-pdf-"+java.util.UUID.randomUUID()+"@example.test").passwordHash("fixture").build());
         byte[] bytes="synthetic retained PDF storage fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);

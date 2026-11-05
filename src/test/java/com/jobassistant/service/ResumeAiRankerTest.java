@@ -12,6 +12,23 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class ResumeAiRankerTest {
+    @Test void copiedRequirementsAreRejectedBeforeTheVerifierAndCannotRaiseRelevance() throws Exception {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var client = new ResumeAiRanker(true,"test-key","model",new ObjectMapper(),builder.build());
+        String original = "- Built Java services for inventory.";
+        String invented = "- Developed Java services for inventory, deployed nationwide.";
+        String description = "Build Java services for inventory and deploy nationwide.";
+        String plan = "{\"order\":[0],\"edits\":[{\"id\":0,\"text\":\"" + invented + "\",\"evidenceIds\":[0]}]}";
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
+            .andRespond(withSuccess(envelope(plan),MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions"))
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("absent from the cited resume evidence")))
+            .andRespond(withSuccess(envelope(plan),MediaType.APPLICATION_JSON));
+        assertEquals(422, assertThrows(ResponseStatusException.class, () -> client.improve(original,description)).getStatusCode().value());
+        assertTrue(ResumeReview.compare(original,invented,description).improvement() <= 0);
+        server.verify();
+    }
     @Test void rateLimitHonorsProviderRetryAndDoesNotKeepSpendingRequests() {
         var builder=RestClient.builder();var server=MockRestServiceServer.bindTo(builder).build();var client=new ResumeAiRanker(true,"test-key","model",new ObjectMapper(),builder.build());
         server.expect(requestTo("https://api.groq.com/openai/v1/chat/completions")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After","180").body("private provider error"));

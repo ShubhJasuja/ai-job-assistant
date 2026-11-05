@@ -41,7 +41,7 @@ for(const mode of ['LOCAL','AI'] as const)test(`PDF ${mode} produces a real save
     const draft=(await(await request.get(api+'/workspace/items',{headers})).json()).find((item:{kind:string})=>item.kind==='RESUME_VERSION');
     expect(draft.content).not.toBe(original.content.replace(/\r\n?/g,'\n'));expect(draft.originalContent).toBe(original.content);
     expect(draft.content).toContain('20 clients');expect(draft.content).toContain('ConcurrentHashMap');
-    expect(draft.content).not.toMatch(/Docker|Kubernetes/);expect(draft.analysis.algorithm).toBe('relevance-v4');
+    expect(draft.content).not.toMatch(/Docker|Kubernetes/);expect(draft.analysis.algorithm).toBe('relevance-v5');
     expect(draft.analysis.unsupportedTerms).toEqual([]);expect(draft.analysis.missingTerms).toContain('kubernetes');
     expect(draft.content).toContain('example@example.test');expect(draft.content).toContain('BTech Computer Engineering');
     if(mode==='LOCAL')expect(draft.content).not.toContain('Worked on a project');

@@ -31,10 +31,10 @@ public final class ResumeReview {
         List<String> unsupported=newConcepts.stream().sorted().toList();
         Set<String> all=new LinkedHashSet<>(r.required);all.addAll(r.preferred);
         List<String> matched=all.stream().filter(support::contains).toList(),missing=all.stream().filter(term->!support.contains(term)).toList();
-        String reason="Required concept coverage 30%, preferred coverage 15% (combined 45% when none are marked preferred), requirement context within statements 35%, exact job terminology 15%, binary concept similarity 5%. Equivalent spellings are normalized for evidence but exact wording is measured separately. Reordering alone earns no points; repetition earns no extra credit. The same formula and original-evidence vocabulary are used for both texts. New grammar is allowed, while new recognized skills are flagged. This lexical estimate does not verify the truth of every claim; review remains necessary.";
-        if(original.isBlank()||r.required.isEmpty()||!unsupported.isEmpty())return new Analysis(null,null,null,"relevance-v4",(!unsupported.isEmpty()?"Comparison unavailable: the edited version contains terms not evidenced by the original. Add verified facts to the original before regenerating. ":"Comparison unavailable: insufficient resume or job-description information. ")+reason,r.required.stream().toList(),r.preferred.stream().toList(),unsupported,changes,unchanged,matched,missing);
+        String reason="Required concept coverage 30%, preferred coverage 15% (combined 45% when none are marked preferred), requirement context within statements 35%, exact evidenced job terminology 15%, binary concept similarity 5%. Equivalent spellings are normalized for evidence. Reordering alone earns no points and repetition earns no extra credit. Both texts are scored against the original evidence. New recognized skills are flagged. This lexical estimate cannot verify every claim. Review remains necessary.";
+        if(original.isBlank()||r.required.isEmpty()||!unsupported.isEmpty())return new Analysis(null,null,null,"relevance-v5",(!unsupported.isEmpty()?"Comparison unavailable: the edited version contains terms not evidenced by the original. Add verified facts to the original before regenerating. ":"Comparison unavailable: insufficient resume or job-description information. ")+reason,r.required.stream().toList(),r.preferred.stream().toList(),unsupported,changes,unchanged,matched,missing);
         int before=score(original,r,support),after=score(tailored,r,support);
-        return new Analysis(before,after,after-before,"relevance-v4",(changes.isEmpty()?"No content changes. ":after==before?"Wording changed without increasing measured relevance. ":after>before?"Existing evidence better explains requirement context or uses the job's equivalent terminology. ":"Measured evidence relevance decreased. ")+reason+" Missing evidence was not added. Internal estimate only; not an ATS score, interview probability or employment guarantee.",r.required.stream().toList(),r.preferred.stream().toList(),unsupported,changes,unchanged,matched,missing);
+        return new Analysis(before,after,after-before,"relevance-v5",(changes.isEmpty()?"No content changes. ":after==before?"Wording changed without increasing measured relevance. ":after>before?"Existing evidence better explains requirement context or uses the job's equivalent terminology. ":"Measured evidence relevance decreased. ")+reason+" Missing evidence was not added. Internal estimate only; not an ATS score, interview probability or employment guarantee.",r.required.stream().toList(),r.preferred.stream().toList(),unsupported,changes,unchanged,matched,missing);
     }
     private static Set<String> facts(String text){Set<String> words=ResumeRevision.concepts(text.replaceAll("(?i)\\bin order to\\b","to"));words.remove("responsible");return words;}
     static Set<String> requirementConcepts(String jd){Requirements r=requirements(jd);Set<String> all=new LinkedHashSet<>(r.required);all.addAll(r.preferred);return all;}
@@ -92,7 +92,9 @@ public final class ResumeReview {
         Set<String> words=ResumeRevision.concepts(text);words.retainAll(support);Set<String> all=new LinkedHashSet<>(r.required);all.addAll(r.preferred);
         double coverage=coverage(words,r.required)*(r.preferred.isEmpty()?45:30)+coverage(words,r.preferred)*15;
         long overlap=all.stream().filter(words::contains).count();double similarity=overlap/Math.sqrt(Math.max(1,words.size())*(double)Math.max(1,all.size()));
-        double exact=coverage(ResumeRevision.literalConcepts(text),r.literal);
+        Set<String> exactTerms=ResumeRevision.literalConcepts(text);
+        exactTerms.removeIf(term -> !support.containsAll(ResumeRevision.concepts(term)));
+        double exact=coverage(exactTerms,r.literal);
         return (int)Math.round(Math.min(100,coverage+15*exact+5*similarity+35*context(text,r,support)));
     }
 }

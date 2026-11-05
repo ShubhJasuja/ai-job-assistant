@@ -19,6 +19,7 @@ public class WorkspaceService {
     private final CandidateProfileRepository profiles;
     private final com.fasterxml.jackson.databind.ObjectMapper searchJson=new com.fasterxml.jackson.databind.ObjectMapper();
     @org.springframework.beans.factory.annotation.Autowired private UserRepository userLocks;
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
     public WorkspaceService(WorkspaceItemRepository items, CurrentUserService current, ResumeRepository resumes,
                             JobRepository jobs, CandidateProfileRepository profiles) {
         this.items=items; this.current=current; this.resumes=resumes; this.jobs=jobs; this.profiles=profiles;
@@ -38,6 +39,20 @@ public class WorkspaceService {
     @Transactional(readOnly=true)
     public List<ItemResponse> list() { return items.findByUserIdOrderByUpdatedAtDesc(current.getCurrentUserId()).stream().map(this::response).toList(); }
     public ItemResponse save(Long id, ItemRequest request) {
+        return save(id, request, null);
+    }
+
+    @Transactional(readOnly=true)
+    public Optional<ItemResponse> generatedDraft(String generationKey) {
+        return items.findFirstByUserIdAndGenerationKeyOrderByIdDesc(current.getCurrentUserId(), generationKey).map(this::response);
+    }
+
+    public ItemResponse saveGeneratedDraft(ItemRequest request, String generationKey) {
+        userLocks.findForApplicationCreation(current.getCurrentUserId()).orElseThrow(this::notFound);
+        return generatedDraft(generationKey).orElseGet(() -> save(null, request, generationKey));
+    }
+
+    private ItemResponse save(Long id, ItemRequest request, String generationKey) {
         if(request.kind()==WorkspaceItem.Kind.SAVED_SEARCH){SavedJobSearch.read(searchJson,request.content());if(userLocks!=null)userLocks.findForApplicationCreation(current.getCurrentUserId());if(id==null&&items.countByUserIdAndKind(current.getCurrentUserId(),WorkspaceItem.Kind.SAVED_SEARCH)>=100)throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"You can retain up to 100 saved searches. Remove an unused search before adding another.");}
         User user=current.getCurrentUser();
         WorkspaceItem item=id==null ? new WorkspaceItem() : owned(id, user.getId());
@@ -55,6 +70,12 @@ public class WorkspaceService {
         if(request.kind()==WorkspaceItem.Kind.RESUME_VERSION && item.getResume()==null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a base resume");
         if(id==null && item.getKind()==WorkspaceItem.Kind.RESUME_VERSION) {
+            if (generationKey != null) {
+                entityManager.refresh(item.getResume(), jakarta.persistence.LockModeType.PESSIMISTIC_READ);
+                if (!Objects.equals(request.expectedRevision(), item.getResume().getRevision()))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"The original resume changed. Generate a new draft from the latest original.");
+                item.setGenerationKey(generationKey);
+            }
             if(request.expectedOriginalContent()!=null && !Objects.equals(request.expectedOriginalContent(),item.getResume().getContent()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"The original resume changed. Generate a new draft from the latest original.");
             item.setOriginalContent(item.getResume().getContent());

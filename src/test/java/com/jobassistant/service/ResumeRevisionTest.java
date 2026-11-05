@@ -15,10 +15,16 @@ class ResumeRevisionTest {
     @Test void localRefinesFirstPersonAndResponsibilityStatementsFromImportedText() {
         String original="Asha Rao\nExperience\nI was responsible for developing Java services in order to support 20 clients.\nResponsible for managing supplier invoices using Excel.\n- Utilizing PostgreSQL for reports";
         var result=ResumeRevision.apply(original,ResumeRevision.local(original,"Required Java services, supplier invoices, Excel and PostgreSQL reports"),true);
-        assertTrue(result.text().contains("Developed Java services to support 20 clients."));
-        assertTrue(result.text().contains("Managed supplier invoices using Excel."));
+        assertTrue(result.text().contains("Was responsible for developing Java services to support 20 clients."));
+        assertTrue(result.text().contains("Responsible for managing supplier invoices using Excel."));
         assertTrue(result.text().contains("- Using PostgreSQL for reports"));
         assertTrue(result.notes().isEmpty());
+    }
+    @Test void verifierCannotTurnAResponsibilityIntoAnAccomplishment() {
+        String original = "- Responsible for developing Java services";
+        var plan = new ResumeRevision.Plan(List.of(0),List.of(
+            new ResumeRevision.Edit(0,"- Developed Java services",List.of(0))),java.util.Set.of(0));
+        assertEquals(original, ResumeRevision.apply(original,plan,true).text());
     }
     @Test void aiGrammarAndConservativeVerbFormsPassWithoutImportingJobRequirements() {
         String original="- I designed Java services while testing 20 requests.";

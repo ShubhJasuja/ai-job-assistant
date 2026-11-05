@@ -14,4 +14,5 @@ public interface WorkspaceItemRepository extends JpaRepository<WorkspaceItem,Lon
     int restoreVersion(@org.springframework.data.repository.query.Param("id")Long id,@org.springframework.data.repository.query.Param("user")Long user);
     List<WorkspaceItem> findByUserIdOrderByUpdatedAtDesc(Long userId);
     Optional<WorkspaceItem> findByIdAndUserId(Long id, Long userId);
+    Optional<WorkspaceItem> findFirstByUserIdAndGenerationKeyOrderByIdDesc(Long userId, String generationKey);
 }

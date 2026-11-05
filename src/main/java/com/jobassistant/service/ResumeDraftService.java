@@ -32,6 +32,10 @@ public class ResumeDraftService {
         if(description.length()<30)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Paste at least 30 characters of job requirements.");
         boolean useAi=request.method()==Method.AI;
         if(useAi && !request.consent())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Confirm sending your complete resume text and the job description to Groq before using AI.");
+        String generationKey = OriginalResumePdf.hash(id + "\n" + original.getRevision() + "\n"
+            + request.method() + "\n" + request.title().trim().length() + ":" + request.title().trim() + description);
+        var previous = workspace.generatedDraft(generationKey);
+        if (previous.isPresent()) return new Result(previous.get(), "Opened the existing draft for this request.", null);
         ResumeRevision.Plan plan;
         if(useAi) {
             if(!ai.available())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"AI is not configured. Use local tailoring while setting up Groq.");
@@ -60,8 +64,8 @@ public class ResumeDraftService {
         }
         if(tailored.equals(text.replace("\r\n","\n")))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
             "No supported improvements were found. Your original is unchanged; no duplicate draft was saved. Local mode can clarify and prioritize existing evidence. Add factual detail to the original or use AI for contextual rewriting.");
-        var draft=workspace.save(null,new WorkspaceService.ItemRequest(WorkspaceItem.Kind.RESUME_VERSION,
-            request.title(),tailored,null,id,null,description,text,null));
+        var draft=workspace.saveGeneratedDraft(new WorkspaceService.ItemRequest(WorkspaceItem.Kind.RESUME_VERSION,
+            request.title(),tailored,null,id,null,description,text,original.getRevision()),generationKey);
         var analysis=ResumeReview.compare(text,tailored,description);
         String explanation=(useAi?plan.verifiedIds().size()+" contextual rewrites passed a separate evidence review; "+(plan.edits().size()-plan.verifiedIds().size())+" deterministic clarity edits supplemented untouched lines.":"Local evidence optimization.")+" "+analysis.changes().size()+" changed lines saved for review. "
             +String.join(" ",applied.notes())+" Reordering and clearer wording do not automatically raise relevance. Review every factual claim before approval.";

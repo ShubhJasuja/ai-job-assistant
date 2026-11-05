@@ -25,6 +25,7 @@ public class WorkspaceItem {
     @Column(columnDefinition="TEXT") private String originalLatexSource;
     @Column(columnDefinition="TEXT") private String originalDesignSource;
     @Column(columnDefinition="TEXT") private String latexSource;
+    @Column(length=64) private String generationKey;
     @Version private Long revision = 0L;
     private LocalDateTime deletedAt;
     @PrePersist void create() { createdAt=LocalDateTime.now(); updatedAt=createdAt; }

@@ -18,7 +18,7 @@ public final class ResumeRevision {
     }
     public record Applied(String text,List<String> notes) {}
     private static final Set<String> UNINFLECTED=Set.of("kubernetes","redis","aws","cypress","analysis","status","news","series","species","bonus","focus");
-    private static final Map<String,String> ACTIONS=Map.ofEntries(Map.entry("testing","Tested"),Map.entry("designing","Designed"),Map.entry("implementing","Implemented"),Map.entry("maintaining","Maintained"),Map.entry("analyzing","Analyzed"),Map.entry("supporting","Supported"),Map.entry("creating","Developed"),Map.entry("building","Built"));
+    private static final Pattern RESPONSIBILITY = Pattern.compile("(?i)^(?:I\\s+)?(?:(?:was|am|were|are)\\s+)?responsible\\s+for\\b");
     public static Set<String> concepts(String text) {
         return words(ResumeTerminology.canonical(text),true);
     }
@@ -53,14 +53,9 @@ public final class ResumeRevision {
         for(var unit:units(original)) {
             if(Collections.disjoint(required,concepts(unit.text())))continue;
             String proposed=concise(unit.text()).replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)I\\s+(?=[a-z])","$1")
-                .replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)(?:(?:Was|Am)\\s+)?Responsible for developing\\b","$1Developed")
-                .replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)(?:(?:Was|Am)\\s+)?Responsible for managing\\b","$1Managed")
                 .replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)Created\\b","$1Developed")
-                .replaceAll("(?i)\\butilized\\b","used").replaceAll("(?i)\\butilizing\\b","using").replaceAll("(?i)\\bin order to\\b","to")
-                .replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)Was responsible for managing\\b","$1Managed")
-                .replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)Was responsible for developing\\b","$1Developed");
+                .replaceAll("(?i)\\butilized\\b","used").replaceAll("(?i)\\butilizing\\b","using").replaceAll("(?i)\\bin order to\\b","to");
             proposed=ResumeTerminology.align(proposed,jd);
-            for(var action:ACTIONS.entrySet())proposed=proposed.replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)(?:(?:Was|Am)\\s+)?Responsible for "+action.getKey()+"\\b","$1"+action.getValue());
             // Prefer the role's wording without changing the original action's meaning or tense.
             if(Pattern.compile("(?i)\\bdevelop(?:ed|ing|ment|s)?\\b").matcher(jd).find())
                 proposed=proposed.replaceFirst("(?i)^(\\s*(?:[-*•▪●]|\\d+[.)])?\\s*)Built\\b","$1Developed");
@@ -86,7 +81,6 @@ public final class ResumeRevision {
                 supported.addAll(concepts(lines[evidence]));
             }
             Set<String> actual=concepts(after), originalFacts=concepts(concise(before).replaceAll("(?i)\\bin order to\\b","to"));
-            originalFacts.remove("responsible");
             boolean lexical=actual.containsAll(originalFacts)&&supported.containsAll(actual);
             boolean safe=(lexical||plan.verifiedIds().contains(edit.id()))&&groundedShape(before,after,
                 edit.evidenceIds().stream().map(id->lines[id]).collect(java.util.stream.Collectors.joining("\n")));
@@ -118,6 +112,7 @@ public final class ResumeRevision {
         if(!negation(before).equals(negation(after)))return "Retain the original negations and limitations.";
         Set<String> source=concepts(cited),target=concepts(after),original=concepts(before);
         if(assisted(before)&&!assisted(after))return "Retain the candidate's assistance/contribution level.";
+        if (responsibility(before) && !responsibility(after)) return "Keep assigned responsibilities distinct from completed actions.";
         boolean supportedThreadSafety=source.stream().anyMatch(Set.of("concurrenthashmap","concurrent","concurrency","multithreading")::contains)
             &&Pattern.compile("(?i)\\bsafe(?:ly)?\\b").matcher(cited).find()
             &&Pattern.compile("(?i)\\bthread[- ]safe\\b").matcher(after).find()
@@ -134,6 +129,14 @@ public final class ResumeRevision {
             ||!containsIdentifiers(after,identifiers(before))||!containsIdentifiers(cited,identifiers(after)))
             return "Preserve the original tools/identifiers and cite the actual source line for any borrowed technical detail.";
         return null;
+    }
+    static boolean introducesUnsupportedRequirements(String proposed, Set<String> evidence, Set<String> requirements) {
+        Set<String> added = concepts(proposed);
+        added.retainAll(requirements);
+        return !evidence.containsAll(added);
+    }
+    private static boolean responsibility(String line) {
+        return RESPONSIBILITY.matcher(line.substring(prefix(line).length())).find();
     }
     static String normalizeEdit(String before,String after){
         String body=after.replace('\u2011','-').replace('\u2010','-').replaceFirst("^\\h*","");

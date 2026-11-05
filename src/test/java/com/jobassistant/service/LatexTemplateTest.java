@@ -25,4 +25,23 @@ class LatexTemplateTest {
         assertThrows(Exception.class,()->LatexTemplate.apply(source,original,original.replace("Alex Example","Someone Else")));
         assertThrows(Exception.class,()->LatexTemplate.extract("\\begin{document}\\resumeItem{broken\\end{document}"));
     }
+    @Test void ignoresCommandsInCommentsAndPreservesCommentsAndEscapesWhenEditing() {
+        String source = """
+            \\documentclass{article}
+            % \\begin{document}
+            \\begin{document}
+            \\begin{itemize}
+            % \\item Developed Python services.
+            \\item Used Java with 99\\% availability. % \\item Hidden SQL line
+            \\item Prepared reports. \\\\% \\resumeItem{Hidden Go line}
+            \\end{itemize}
+            \\end{document}
+            % \\end{document}
+            """;
+        String original = LatexTemplate.extract(source);
+        assertEquals("- Used Java with 99% availability.\n- Prepared reports.", original);
+        String revised = original.replace("Used Java", "Utilized Java");
+        assertEquals(source.replace("Used Java", "Utilized Java"), LatexTemplate.apply(source,original,revised));
+        assertThrows(Exception.class, () -> LatexTemplate.apply(source,original,original + "\n- Developed Python services."));
+    }
 }

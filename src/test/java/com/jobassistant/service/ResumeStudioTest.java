@@ -37,7 +37,7 @@ class ResumeStudioTest {
         var service=new ResumeDraftService(resumes,workspace,ai,mock(CurrentUserService.class));
         assertEquals(400,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Operations coordinator with supplier invoice responsibilities",ResumeDraftService.Method.AI,false))).getStatusCode().value());
         assertEquals(503,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Operations coordinator with supplier invoice responsibilities",ResumeDraftService.Method.AI,true))).getStatusCode().value());
-        verifyNoInteractions(workspace);
+        verify(workspace,never()).saveGeneratedDraft(any(),anyString());
     }
     @Test void staleOriginalEditAndForeignReadAreRejected() {
         var repo=mock(ResumeRepository.class);var current=mock(CurrentUserService.class);when(current.getCurrentUserId()).thenReturn(1L);
@@ -54,7 +54,7 @@ class ResumeStudioTest {
         when(resumes.getById(3L)).thenReturn(new ResumeResponse(3L,"Original",original,true));
         var service=new ResumeDraftService(resumes,workspace,ai,mock(CurrentUserService.class));
         service.generate(3L,new ResumeDraftService.Request("Accounts draft","Accountant needed to manage invoices and bookkeeping records",ResumeDraftService.Method.LOCAL,false));
-        verify(workspace).save(isNull(),argThat(r->r.resumeId()==3L && r.jobId()==null && r.expectedOriginalContent().equals(original) && r.jobDescription().contains("Accountant") && r.content().startsWith("- Managed invoices")));
+        verify(workspace).saveGeneratedDraft(argThat(r->r.resumeId()==3L && r.jobId()==null && r.expectedOriginalContent().equals(original) && r.jobDescription().contains("Accountant") && r.content().startsWith("- Managed invoices")),matches("[a-f0-9]{64}"));
         verifyNoInteractions(ai);
     }
     @Test void unchangedLocalResultDoesNotSaveADuplicateDraft(){
@@ -62,7 +62,8 @@ class ResumeStudioTest {
         when(resumes.getById(3L)).thenReturn(new ResumeResponse(3L,"Original","- Developed Java services",true));
         var service=new ResumeDraftService(resumes,workspace,ai,mock(CurrentUserService.class));
         assertEquals(422,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Requirements: Develop Java services.",ResumeDraftService.Method.LOCAL,false))).getStatusCode().value());
-        verifyNoInteractions(workspace,ai);
+        verify(workspace,never()).saveGeneratedDraft(any(),anyString());
+        verifyNoInteractions(ai);
     }
     @Test void aiCannotSaveLocalOnlyCleanupWhenNoReviewedRewriteSurvives(){
         var resumes=mock(ResumeService.class);var workspace=mock(WorkspaceService.class);var ai=mock(ResumeAiRanker.class);var current=mock(CurrentUserService.class);
@@ -71,7 +72,21 @@ class ResumeStudioTest {
         when(ai.improve(anyString(),anyString())).thenReturn(new ResumeRevision.Plan(List.of(0),List.of(new ResumeRevision.Edit(0,"- Developed Java services",List.of(0)))));
         var service=new ResumeDraftService(resumes,workspace,ai,current);
         assertEquals(422,assertThrows(ResponseStatusException.class,()->service.generate(3L,new ResumeDraftService.Request("Draft","Requirements: Develop Java services.",ResumeDraftService.Method.AI,true))).getStatusCode().value());
-        verifyNoInteractions(workspace);
+        verify(workspace,never()).saveGeneratedDraft(any(),anyString());
+    }
+
+    @Test void repeatingAnAiRequestReturnsTheSavedDraftWithoutCallingTheProvider() {
+        var resumes=mock(ResumeService.class);
+        var workspace=mock(WorkspaceService.class);
+        var ai=mock(ResumeAiRanker.class);
+        var draft=mock(WorkspaceService.ItemResponse.class);
+        when(resumes.getById(3L)).thenReturn(new ResumeResponse(3L,"Original","- Created Java services",true));
+        when(workspace.generatedDraft(anyString())).thenReturn(Optional.of(draft));
+        var service=new ResumeDraftService(resumes,workspace,ai,mock(CurrentUserService.class));
+        var request=new ResumeDraftService.Request("Draft","Requirements: Develop Java services.",ResumeDraftService.Method.AI,true);
+        assertSame(draft, service.generate(3L,request).draft());
+        verifyNoInteractions(ai);
+        verify(workspace,never()).saveGeneratedDraft(any(),anyString());
     }
 
 }

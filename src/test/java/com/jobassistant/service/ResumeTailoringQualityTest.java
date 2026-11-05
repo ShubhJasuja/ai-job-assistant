@@ -42,7 +42,7 @@ class ResumeTailoringQualityTest {
         assertTrue(original.contains("Built REST APIs using SpringBoot and Postgres"));
         assertFalse(result.text().contains("Kubernetes"));assertFalse(result.text().contains("Docker"));
         var review=ResumeReview.compare(original,result.text(),JD);
-        assertTrue(review.improvement()>0,review.toString());assertEquals("relevance-v4",review.algorithm());assertTrue(review.unsupportedTerms().isEmpty());
+        assertTrue(review.improvement()>0,review.toString());assertEquals("relevance-v5",review.algorithm());assertTrue(review.unsupportedTerms().isEmpty());
         assertTrue(review.missingTerms().containsAll(List.of("docker","kubernetes")));
         assertFalse(review.requiredTerms().contains("developer"));assertFalse(review.requiredTerms().contains("backend"));
     }
@@ -89,7 +89,7 @@ class ResumeTailoringQualityTest {
     @Test void sparseNontechnicalEvidenceIsTailoredWithoutImportingTheJobRequirements(){
         String original="Experience\n- Prepared weekly reports\n- Responsible for testing invoice reconciliation using Excel";
         var result=ResumeRevision.apply(original,ResumeRevision.local(original,"Required invoice reconciliation using Excel. Preferred payroll."),true);
-        assertEquals("Experience\n- Tested invoice reconciliation using Excel\n- Prepared weekly reports",result.text());
+        assertEquals("Experience\n- Responsible for testing invoice reconciliation using Excel\n- Prepared weekly reports",result.text());
         assertFalse(result.text().contains("payroll"));assertEquals(0,ResumeReview.compare(original,result.text(),"Required invoice reconciliation using Excel. Preferred payroll.").improvement());
     }
     @Test void pdfBulletsWithoutSpacesAreRecognizedAndHeadersAndContactsStayIntact(){
