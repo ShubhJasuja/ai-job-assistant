@@ -82,6 +82,7 @@ class AccountRecoveryIntegrationTest {
     private String email,ip,access;
     @BeforeEach void account()throws Exception{
         NativeNotificationTables.create(db);
+        emails.deleteAllInBatch();
         apiPort=port;rejectMail=false;inbox.clear();email="recovery-"+UUID.randomUUID()+"@example.test";ip="fixture-"+UUID.randomUUID();
         access=grant("/auth/register",Map.of("email",email,"password","Original-Fixture-Password1","name","Mailbox fixture"),200).path("accessToken").asText();
     }
@@ -133,7 +134,7 @@ class AccountRecoveryIntegrationTest {
         var second=grant("/auth/login",Map.of("email",email,"password","Original-Fixture-Password1"),200).path("accessToken").asText();
         var known=grant("/auth/password/forgot",Map.of("email",email.toUpperCase(Locale.ROOT)),200);
         var unknown=grant("/auth/password/forgot",Map.of("email","missing-"+UUID.randomUUID()+"@example.test"),200);assertThat(known).isEqualTo(unknown);
-        var queued=emails.findAll().stream().filter(m->m.getUser().getId().equals(users.findByEmail(email).orElseThrow().getId())).findFirst().orElseThrow();
+        var queued=emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")).findFirst().orElseThrow();
         assertThat(queued.getEncryptedBody()).doesNotContain("reset-password",email,"localhost");
         String raw=link("reset-password");grant("/auth/email/verify",Map.of("token",raw),400);
         grant("/auth/password/reset",Map.of("token",raw,"password","Replacement-Fixture-Password2"),200);
@@ -153,8 +154,9 @@ class AccountRecoveryIntegrationTest {
         grant("/auth/password/reset",Map.of("token",reset,"password","Replacement-Fixture-Password2"),400);privateStatus(access,200);
     }
     @Test void smtpFailureRemainsPendingAndRetryDeliversWithoutExposingBody()throws Exception{
+        link("verify-email");
         grant("/auth/password/forgot",Map.of("email",email),200);rejectMail=true;assertThat(mail.deliverOne()).isTrue();
-        var owner=users.findByEmail(email).orElseThrow();var queued=emails.findAll().stream().filter(m->m.getUser().getId().equals(owner.getId())).findFirst().orElseThrow();
+        var queued=emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")).findFirst().orElseThrow();
         assertThat(queued.getState()).isEqualTo("PENDING");assertThat(queued.getAttempts()).isEqualTo(1);assertThat(inbox).isEmpty();
         queued.setNextAttemptAt(Instant.now().minusSeconds(1));emails.saveAndFlush(queued);rejectMail=false;
         link("reset-password");assertThat(emails.findById(queued.getId()).orElseThrow().getState()).isEqualTo("SENT");
@@ -177,10 +179,46 @@ class AccountRecoveryIntegrationTest {
             grant("/auth/password/forgot",Map.of("email",email),200);
         }
         assertThat(tokens.countByUserIdAndPurposeAndCreatedAtAfter(owner.getId(),"RESET_PASSWORD",Instant.now().minusSeconds(86400))).isEqualTo(5);
-        assertThat(emails.findAll().stream().filter(m->m.getUser().getId().equals(owner.getId())&&m.getState().equals("PENDING"))).hasSize(1);
+        assertThat(emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")&&m.getState().equals("PENDING"))).hasSize(1);
+    }
+    @Test void registrationSendsVerificationAndOnlySuccessfulSignInsSendSecurityEmail() throws Exception {
+        assertThat(emails.findAll()).extracting(com.jobassistant.entity.OutboundEmail::getSubject)
+            .containsExactly("Verify your email address");
+        String verification = link("verify-email");
+        var owner = users.findByEmail(email).orElseThrow();
+        var token = tokens.findAll().stream().filter(t -> t.getUser().getId().equals(owner.getId())).findFirst().orElseThrow();
+        token.setCreatedAt(Instant.now().minusSeconds(120));
+        tokens.saveAndFlush(token);
+        var credentials = Map.of("email",email,"password","Original-Fixture-Password1");
+        grant("/auth/login",credentials,200);
+        assertThat(emails.count()).isEqualTo(1);
+        grant("/auth/email/verify",Map.of("token",verification),200);
+        grant("/auth/login",Map.of("email",email,"password","Wrong-Fixture-Password1"),401);
+        assertThat(emails.count()).isEqualTo(1);
+        var login = mvc.perform(post("/api/v1/auth/login").contentType("application/json")
+                .with(r->{r.setRemoteAddr(ip);return r;}).content(json.writeValueAsString(credentials)))
+            .andExpect(status().isOk()).andReturn().getResponse();
+        String cookie = login.getHeader("Set-Cookie");
+        assertThat(cookie).startsWith("pathwise_refresh=");
+        var refresh = new jakarta.servlet.http.Cookie("pathwise_refresh",cookie.substring("pathwise_refresh=".length(),cookie.indexOf(';')));
+        mvc.perform(post("/api/v1/auth/refresh").header("Origin","http://localhost:5173").cookie(refresh)
+                .contentType("application/json").content("{}"))
+            .andExpect(status().isOk());
+        assertThat(emails.findAll()).extracting(com.jobassistant.entity.OutboundEmail::getSubject)
+            .containsExactlyInAnyOrder("Verify your email address", "New sign-in to Pathwise");
+        assertThat(mail.deliverOne()).isTrue();
+        String raw = inbox.poll(5,TimeUnit.SECONDS);
+        assertThat(raw).isNotNull();
+        var notice = new MimeMessage(jakarta.mail.Session.getInstance(new Properties()),
+            new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
+        assertThat(notice.getAllRecipients()[0].toString()).isEqualTo(email);
+        assertThat(notice.getSubject()).isEqualTo("New sign-in to Pathwise");
+        assertThat((String)notice.getContent()).contains("successful sign-in","UTC",webOrigin+"/#account/forgot")
+            .doesNotContain(refresh.getValue(),verification);
     }
     @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="application.ui.integration",matches="true")
     void actualBrowserAndMailboxCompleteRecoveryAndVerification()throws Exception{
+        String verification=link("verify-email");
         try(var playwright=com.microsoft.playwright.Playwright.create();var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true));var page=browser.newPage()){
             page.navigate(webOrigin+"/#account/forgot");page.getByLabel("Email address").fill(email);page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Send reset link").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("If an account exists");
@@ -190,7 +228,7 @@ class AccountRecoveryIntegrationTest {
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Update password").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Password updated");privateStatus(access,401);
             access=grant("/auth/login",Map.of("email",email,"password","Browser-Fixture-Password2"),200).path("accessToken").asText();
-            grant("/account/email/verification",Map.of(),200);String verification=link("verify-email");page.navigate(webOrigin+"/#account/verify-email/"+verification);
+            page.navigate(webOrigin+"/#account/verify-email/"+verification);
             assertThat(users.findByEmail(email).orElseThrow().getEmailVerifiedAt()).isNull();
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Verify email address").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Email address verified");

@@ -29,6 +29,7 @@ public class AuthServiceProfileCreationTest {
     @Mock private CandidateProfileRepository profileRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private AuthSessionService sessions;
+    @Mock private AccountRecoveryService recovery;
     @Mock private AuthenticationManager authenticationManager;
 
     @InjectMocks

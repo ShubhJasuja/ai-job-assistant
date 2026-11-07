@@ -6,7 +6,6 @@ import com.jobassistant.entity.User;
 import com.jobassistant.entity.CandidateProfile;
 import com.jobassistant.repository.CandidateProfileRepository;
 import com.jobassistant.repository.UserRepository;
-import com.jobassistant.security.JwtService;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,17 +24,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final AuthSessionService sessions;
+    private final AccountRecoveryService recovery;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager entityManager;
 
     public AuthService(UserRepository userRepository,
                        CandidateProfileRepository profileRepository,
                        PasswordEncoder passwordEncoder,
-                       AuthenticationManager authenticationManager,AuthSessionService sessions) {
+                       AuthenticationManager authenticationManager,AuthSessionService sessions,
+                       AccountRecoveryService recovery) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.sessions=sessions;
+        this.recovery=recovery;
     }
 
     @Transactional
@@ -63,7 +65,9 @@ public class AuthService {
                 .build();
         profileRepository.save(profile);
 
-        return sessions.issue(saved);
+        AuthResponse grant = sessions.issue(saved);
+        recovery.queueInitialVerification(saved);
+        return grant;
     }
 
     @Transactional
@@ -76,6 +80,8 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(user.getEmail(), request.getPassword())
         );
 
-        return sessions.issue(user);
+        AuthResponse grant = sessions.issue(user);
+        recovery.onSignIn(user);
+        return grant;
     }
 }

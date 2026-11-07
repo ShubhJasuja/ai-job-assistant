@@ -57,6 +57,7 @@ springdoc:
 # Email stays off until a sender and independent encryption key are configured.
 account-mail:
   enabled: ${ACCOUNT_MAIL_ENABLED:false}
+  sign-in-enabled: ${ACCOUNT_SIGN_IN_EMAIL_ENABLED:true}
   from: ${ACCOUNT_MAIL_FROM:}
   public-origin: ${PUBLIC_APP_ORIGIN:}
   encryption-key: ${MAIL_ENCRYPTION_KEY:}

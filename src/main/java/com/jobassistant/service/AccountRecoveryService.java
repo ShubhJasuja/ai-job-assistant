@@ -14,24 +14,57 @@ import java.util.*;
 
 @Service
 public class AccountRecoveryService {
+    private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
     private final UserRepository users;
     private final AccountActionTokenRepository tokens;
     private final AccountMailService mail;
     private final AuthSessionService sessions;
     private final PasswordEncoder passwords;
+    private final boolean signInEmails;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
-    public AccountRecoveryService(UserRepository users,AccountActionTokenRepository tokens,AccountMailService mail,AuthSessionService sessions,PasswordEncoder passwords){
+    public AccountRecoveryService(UserRepository users,AccountActionTokenRepository tokens,AccountMailService mail,AuthSessionService sessions,PasswordEncoder passwords,
+            @org.springframework.beans.factory.annotation.Value("${account-mail.sign-in-enabled:true}") boolean signInEmails){
         this.users=users;this.tokens=tokens;this.mail=mail;this.sessions=sessions;this.passwords=passwords;
+        this.signInEmails=signInEmails;
     }
     @Transactional
     public void forgot(String email){
         requireMail();users.findByEmailIgnoreCase(email.trim()).ifPresent(u->queue(u.getId(),"RESET_PASSWORD"));
     }
     @Transactional
-    public void requestVerification(Long ownerId){requireMail();queue(ownerId,"VERIFY_EMAIL");}
+    public void requestVerification(Long ownerId){requireMail();queue(ownerId,VERIFY_EMAIL);}
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void queueInitialVerification(User owner) {
+        if (mail.available()) queue(owner, VERIFY_EMAIL);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void onSignIn(User owner) {
+        if (!mail.available()) return;
+        Instant now = Instant.now();
+        if (owner.getEmailVerifiedAt() == null) {
+            if (!tokens.existsByUserIdAndPurposeAndConsumedAtIsNullAndExpiresAtAfter(owner.getId(), VERIFY_EMAIL, now))
+                queue(owner, VERIFY_EMAIL);
+            return;
+        }
+        if (signInEmails) {
+            String time = java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm 'UTC'", Locale.ROOT)
+                .withZone(ZoneOffset.UTC).format(now);
+            String body = "There was a successful sign-in to your Pathwise account at " + time
+                + ".\n\nIf this was you, no action is needed. If you don't recognize this sign-in, reset your password at "
+                + mail.origin() + "/#account/forgot. A password reset signs out existing sessions.";
+            mail.enqueue(owner, "New sign-in to Pathwise", body, "sign-in:" + UUID.randomUUID(), now.plus(Duration.ofHours(24)));
+        }
+    }
+
     private void queue(Long ownerId,String purpose){
         var owner=users.findForApplicationCreation(ownerId).orElseThrow();em.refresh(owner);
-        if("VERIFY_EMAIL".equals(purpose)&&owner.getEmailVerifiedAt()!=null)return;
+        queue(owner,purpose);
+    }
+    private void queue(User owner,String purpose){
+        Long ownerId=owner.getId();
+        if(VERIFY_EMAIL.equals(purpose)&&owner.getEmailVerifiedAt()!=null)return;
         // Account-row serialization also makes the cooldown shared across API instances.
         if(tokens.existsByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minusSeconds(60)))return;
         if(tokens.countByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minus(Duration.ofDays(1)))>=5)return;
@@ -56,7 +89,7 @@ public class AccountRecoveryService {
     }
     @Transactional
     public void verify(String credential){
-        var token=consume(credential,"VERIFY_EMAIL");token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());mail.cancelConsumedLinks(token.getUser().getId());
+        var token=consume(credential,VERIFY_EMAIL);token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());mail.cancelConsumedLinks(token.getUser().getId());
     }
     @Transactional
     public void changePassword(Long ownerId,String currentPassword,String newPassword){

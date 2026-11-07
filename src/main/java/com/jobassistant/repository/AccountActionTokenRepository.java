@@ -7,6 +7,7 @@ import java.time.Instant;
 
 public interface AccountActionTokenRepository extends JpaRepository<AccountActionToken,String> {
     boolean existsByUserIdAndPurposeAndCreatedAtAfter(Long userId,String purpose,Instant cutoff);
+    boolean existsByUserIdAndPurposeAndConsumedAtIsNullAndExpiresAtAfter(Long userId,String purpose,Instant now);
     long countByUserIdAndPurposeAndCreatedAtAfter(Long userId,String purpose,Instant cutoff);
     @Modifying @Query("update AccountActionToken t set t.consumedAt=:now where t.user.id=:userId and t.purpose=:purpose and t.consumedAt is null")
     int consumeAll(@Param("userId") Long userId,@Param("purpose") String purpose,@Param("now") Instant now);

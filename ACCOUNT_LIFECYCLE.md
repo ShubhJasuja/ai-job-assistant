@@ -2,23 +2,31 @@
 
 ## Email setup
 
-Email is disabled by default. Configure a verified sender with any SMTP provider that supports authenticated STARTTLS. Public deployment requires the owner's hosting account, domain and sender verification; none has been purchased or configured by this change.
+Email is disabled by default. Pathwise supports Brevo's free transactional SMTP relay through its existing mail queue. Brevo currently includes 300 sends per day across the account. That budget covers verification, resets, sign-in notices, and any subscribed job emails. [Brevo free plan limits](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
+
+1. Create a Brevo account, enable transactional sending, authenticate your sender domain in Brevo, and add a sender such as `accounts@your-domain.example`.
+2. Open **SMTP & API → SMTP** in Brevo. Copy the SMTP login and create an SMTP key. [Brevo SMTP setup](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP)
+3. Set the variables below. Generate the independent encryption key locally with `openssl rand -base64 32` or, in PowerShell 7, `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Keep the result private and stable across restarts.
+4. Restart the backend. Use a test account and an inbox you control to check registration verification, a fresh sign-in after verification, and password reset. Open and complete each action from the test inbox.
 
 Set these in the host's secret manager, never in frontend variables or Git:
 
 | Setting | Value |
 |---|---|
 | `ACCOUNT_MAIL_ENABLED` | `true` after all settings below are ready |
+| `ACCOUNT_SIGN_IN_EMAIL_ENABLED` | `true` by default. Set to `false` to reserve provider capacity for verification and recovery |
 | `ACCOUNT_MAIL_FROM` | The verified sender address |
 | `PUBLIC_APP_ORIGIN` | The exact public HTTPS origin, without a trailing slash or path |
 | `MAIL_ENCRYPTION_KEY` | An independently generated 32-byte random key encoded in base64 |
-| `SMTP_HOST`, `SMTP_PORT` | Provider SMTP endpoint; port 587 by default |
-| `SMTP_USER`, `SMTP_PASSWORD` | SMTP credentials from the provider |
-| `SMTP_STARTTLS` | `true`; production rejects disabling it |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp-relay.brevo.com` and `587` |
+| `SMTP_USER`, `SMTP_PASSWORD` | Brevo SMTP login and SMTP key |
+| `SMTP_STARTTLS` | `true`. Production requires authenticated STARTTLS |
 
 Use the same origin in trusted CORS configuration. SMTP connections, reads and writes each have a five-second timeout. Development alone permits an HTTP loopback public origin and a local non-TLS mailbox. No real recipient was used during automated verification.
 
 ## Recovery and verification
+
+Registration queues verification once when email is enabled. Existing unverified accounts get a verification email on the next successful sign-in if they have no live link and are within the existing cooldown and daily limit. Settings can request a fresh link. Successful password sign-ins for verified accounts queue a security notice. Session refreshes and failed sign-ins generate no mail.
 
 Forgot-password requests return the same response for existing and unknown addresses. Each existing account has a database-serialized one-minute cooldown and five-request bound per rolling 24 hours for each purpose, in addition to API/proxy rate limits. Link credentials are random, hashed at rest, expire after 30 minutes for password reset or 24 hours for email verification, and work once. A newer requested link invalidates its predecessor and cancels its still-pending encrypted message. Opening a link does not consume it: verification requires a button and password reset requires a submitted form. Tokens use the URL fragment and are removed from the visible URL after the form captures them.
 

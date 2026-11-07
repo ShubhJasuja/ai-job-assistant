@@ -14,8 +14,9 @@ public class AccountMailConfiguration {
             @Value("${account-mail.smtp-password:}") String password,
             @Value("${account-mail.starttls:true}") boolean tls,
             org.springframework.core.env.Environment environment) {
-        if(host.isBlank() || environment.matchesProfiles("prod")&&!tls)
-            throw new IllegalStateException("Email requires an SMTP host and production requires STARTTLS.");
+        if (host.isBlank() || port < 1 || port > 65535 || user.isBlank() != password.isBlank()
+                || environment.matchesProfiles("prod") && (!tls || user.isBlank()))
+            throw new IllegalStateException("Email requires an SMTP host and valid port. Production requires authenticated STARTTLS.");
         var sender=new JavaMailSenderImpl();
         sender.setHost(host);sender.setPort(port);sender.setUsername(user);sender.setPassword(password);
         var properties=sender.getJavaMailProperties();
