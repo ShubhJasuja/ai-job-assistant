@@ -75,9 +75,12 @@ public class AccountMailService {
         mail.setAttempts(mail.getAttempts()+1);
         try{
             var transport=sender.getObject();var message=transport.createMimeMessage();
-            var helper=new MimeMessageHelper(message,StandardCharsets.UTF_8.name());
-            helper.setFrom(from);helper.setTo(mail.getUser().getEmail());helper.setSubject(mail.getSubject());
-            helper.setText(decrypt(mail.getId(),mail.getEncryptedBody()),false);
+            String plainText = decrypt(mail.getId(),mail.getEncryptedBody());
+            String html = AccountEmailTemplate.render(mail.getDeduplicationKey(),mail.getSubject(),plainText,origin);
+            var helper=new MimeMessageHelper(message,html != null,StandardCharsets.UTF_8.name());
+            helper.setFrom(from, "Pathwise");helper.setTo(mail.getUser().getEmail());helper.setSubject(mail.getSubject());
+            if (html == null) helper.setText(plainText);
+            else helper.setText(plainText, html);
             message.setHeader("X-Pathwise-Message-ID",mail.getId());transport.send(message);
             mail.setState("SENT");mail.setSentAt(Instant.now());mail.setEncryptedBody(null);
         }catch(Exception unavailable){

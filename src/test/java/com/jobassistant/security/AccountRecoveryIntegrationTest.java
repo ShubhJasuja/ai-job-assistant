@@ -24,6 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Real SMTP protocol against an owned loopback mailbox. Never sends to external recipients. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT) @AutoConfigureMockMvc @ActiveProfiles("test")
 class AccountRecoveryIntegrationTest {
+    private static final String RESET_SUBJECT = "Reset your Pathwise password";
+    private static final String VERIFICATION_SUBJECT = "Verify your Pathwise email address";
     static final BlockingQueue<String> inbox=new LinkedBlockingQueue<>();
     static volatile boolean rejectMail;
     static ServerSocket smtp;
@@ -93,13 +95,49 @@ class AccountRecoveryIntegrationTest {
         return response.isBlank()?json.createObjectNode():json.readTree(response);
     }
     private String link(String action)throws Exception{
+        return receivedLink(action).token();
+    }
+
+    private record AccountLink(String token,String html) {}
+
+    private AccountLink receivedLink(String action)throws Exception{
         for(int i=0;i<25;i++){
             assertThat(mail.deliverOne()).isTrue();String raw=inbox.poll(5,TimeUnit.SECONDS);if(raw==null)continue;
             var mime=new MimeMessage(jakarta.mail.Session.getInstance(new Properties()),new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
             if(!mime.getAllRecipients()[0].toString().equals(email))continue;
-            var matcher=Pattern.compile("/#account/"+action+"/([A-Za-z0-9_-]{43})").matcher((String)mime.getContent());if(matcher.find())return matcher.group(1);
+            String text = mailPart(mime,"text/plain");
+            assertThat(text).isNotNull();
+            var matcher=Pattern.compile("/#account/"+action+"/([A-Za-z0-9_-]{43})").matcher(text);
+            if(matcher.find()) {
+                String token = matcher.group(1);
+                String destination = webOrigin+matcher.group();
+                assertThat(mime.getSubject()).isEqualTo(action.equals("reset-password")?RESET_SUBJECT:VERIFICATION_SUBJECT);
+                return new AccountLink(token,assertBrandedMail(mime,destination));
+            }
         }
         throw new AssertionError("The owned mailbox did not receive this account action.");
+    }
+
+    private static String mailPart(jakarta.mail.Part part, String mimeType) throws Exception {
+        if (part.isMimeType(mimeType)) return (String) part.getContent();
+        if (part.isMimeType("multipart/*")) {
+            var multipart = (jakarta.mail.Multipart) part.getContent();
+            for (int i=0;i<multipart.getCount();i++) {
+                String content = mailPart(multipart.getBodyPart(i), mimeType);
+                if (content != null) return content;
+            }
+        }
+        return null;
+    }
+
+    private static String assertBrandedMail(MimeMessage mime, String destination) throws Exception {
+        var from = (jakarta.mail.internet.InternetAddress) mime.getFrom()[0];
+        assertThat(from.getPersonal()).isEqualTo("Pathwise");
+        assertThat(mailPart(mime,"text/plain")).contains(destination);
+        String html = mailPart(mime,"text/html");
+        assertThat(html).contains("<h1",">Pathwise</div>","href=\""+destination+"\"")
+            .doesNotContain("<script","<img");
+        return html;
     }
     private void privateStatus(String token,int status)throws Exception{mvc.perform(get("/api/v1/account/security").header("Authorization","Bearer "+token)).andExpect(status().is(status));}
 
@@ -134,7 +172,7 @@ class AccountRecoveryIntegrationTest {
         var second=grant("/auth/login",Map.of("email",email,"password","Original-Fixture-Password1"),200).path("accessToken").asText();
         var known=grant("/auth/password/forgot",Map.of("email",email.toUpperCase(Locale.ROOT)),200);
         var unknown=grant("/auth/password/forgot",Map.of("email","missing-"+UUID.randomUUID()+"@example.test"),200);assertThat(known).isEqualTo(unknown);
-        var queued=emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")).findFirst().orElseThrow();
+        var queued=emails.findAll().stream().filter(m->m.getSubject().equals(RESET_SUBJECT)).findFirst().orElseThrow();
         assertThat(queued.getEncryptedBody()).doesNotContain("reset-password",email,"localhost");
         String raw=link("reset-password");grant("/auth/email/verify",Map.of("token",raw),400);
         grant("/auth/password/reset",Map.of("token",raw,"password","Replacement-Fixture-Password2"),200);
@@ -156,7 +194,7 @@ class AccountRecoveryIntegrationTest {
     @Test void smtpFailureRemainsPendingAndRetryDeliversWithoutExposingBody()throws Exception{
         link("verify-email");
         grant("/auth/password/forgot",Map.of("email",email),200);rejectMail=true;assertThat(mail.deliverOne()).isTrue();
-        var queued=emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")).findFirst().orElseThrow();
+        var queued=emails.findAll().stream().filter(m->m.getSubject().equals(RESET_SUBJECT)).findFirst().orElseThrow();
         assertThat(queued.getState()).isEqualTo("PENDING");assertThat(queued.getAttempts()).isEqualTo(1);assertThat(inbox).isEmpty();
         queued.setNextAttemptAt(Instant.now().minusSeconds(1));emails.saveAndFlush(queued);rejectMail=false;
         link("reset-password");assertThat(emails.findById(queued.getId()).orElseThrow().getState()).isEqualTo("SENT");
@@ -179,11 +217,11 @@ class AccountRecoveryIntegrationTest {
             grant("/auth/password/forgot",Map.of("email",email),200);
         }
         assertThat(tokens.countByUserIdAndPurposeAndCreatedAtAfter(owner.getId(),"RESET_PASSWORD",Instant.now().minusSeconds(86400))).isEqualTo(5);
-        assertThat(emails.findAll().stream().filter(m->m.getSubject().equals("Reset your password")&&m.getState().equals("PENDING"))).hasSize(1);
+        assertThat(emails.findAll().stream().filter(m->m.getSubject().equals(RESET_SUBJECT)&&m.getState().equals("PENDING"))).hasSize(1);
     }
     @Test void registrationSendsVerificationAndOnlySuccessfulSignInsSendSecurityEmail() throws Exception {
         assertThat(emails.findAll()).extracting(com.jobassistant.entity.OutboundEmail::getSubject)
-            .containsExactly("Verify your email address");
+            .containsExactly(VERIFICATION_SUBJECT);
         String verification = link("verify-email");
         var owner = users.findByEmail(email).orElseThrow();
         var token = tokens.findAll().stream().filter(t -> t.getUser().getId().equals(owner.getId())).findFirst().orElseThrow();
@@ -205,7 +243,7 @@ class AccountRecoveryIntegrationTest {
                 .contentType("application/json").content("{}"))
             .andExpect(status().isOk());
         assertThat(emails.findAll()).extracting(com.jobassistant.entity.OutboundEmail::getSubject)
-            .containsExactlyInAnyOrder("Verify your email address", "New sign-in to Pathwise");
+            .containsExactlyInAnyOrder(VERIFICATION_SUBJECT, "New sign-in to Pathwise");
         assertThat(mail.deliverOne()).isTrue();
         String raw = inbox.poll(5,TimeUnit.SECONDS);
         assertThat(raw).isNotNull();
@@ -213,22 +251,35 @@ class AccountRecoveryIntegrationTest {
             new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
         assertThat(notice.getAllRecipients()[0].toString()).isEqualTo(email);
         assertThat(notice.getSubject()).isEqualTo("New sign-in to Pathwise");
-        assertThat((String)notice.getContent()).contains("successful sign-in","UTC",webOrigin+"/#account/forgot")
+        assertBrandedMail(notice,webOrigin+"/#account/forgot");
+        assertThat(mailPart(notice,"text/plain")).contains("successful sign-in","UTC",webOrigin+"/#account/forgot")
             .doesNotContain(refresh.getValue(),verification);
     }
     @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="application.ui.integration",matches="true")
     void actualBrowserAndMailboxCompleteRecoveryAndVerification()throws Exception{
-        String verification=link("verify-email");
+        AccountLink verification=receivedLink("verify-email");
         try(var playwright=com.microsoft.playwright.Playwright.create();var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true));var page=browser.newPage()){
             page.navigate(webOrigin+"/#account/forgot");page.getByLabel("Email address").fill(email);page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Send reset link").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("If an account exists");
-            String raw=link("reset-password");page.navigate(webOrigin+"/#account/reset-password/"+raw);
+            AccountLink reset=receivedLink("reset-password");
+            page.navigate("about:blank");
+            page.setViewportSize(900,600);
+            page.setContent(reset.html());
+            var resetButton=page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Reset password").setExact(true));
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(resetButton).isVisible();
+            page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/pathwise-reset-email-desktop.png")));
+            page.setViewportSize(390,590);
+            assertThat((Boolean)page.evaluate("document.documentElement.scrollWidth === innerWidth")).isTrue();
+            page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/pathwise-reset-email-mobile.png")));
+            resetButton.click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page).hasURL(webOrigin+"/#account/reset-password");
             page.getByLabel("New password",new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true)).fill("Browser-Fixture-Password2");page.getByLabel("Confirm new password").fill("Browser-Fixture-Password2");
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Update password").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Password updated");privateStatus(access,401);
             access=grant("/auth/login",Map.of("email",email,"password","Browser-Fixture-Password2"),200).path("accessToken").asText();
-            page.navigate(webOrigin+"/#account/verify-email/"+verification);
+            page.navigate("about:blank");
+            page.setContent(verification.html());
+            page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Verify email address").setExact(true)).click();
             assertThat(users.findByEmail(email).orElseThrow().getEmailVerifiedAt()).isNull();
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Verify email address").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Email address verified");

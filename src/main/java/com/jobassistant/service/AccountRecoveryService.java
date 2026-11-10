@@ -52,8 +52,8 @@ public class AccountRecoveryService {
             String time = java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm 'UTC'", Locale.ROOT)
                 .withZone(ZoneOffset.UTC).format(now);
             String body = "There was a successful sign-in to your Pathwise account at " + time
-                + ".\n\nIf this was you, no action is needed. If you don't recognize this sign-in, reset your password at "
-                + mail.origin() + "/#account/forgot. A password reset signs out existing sessions.";
+                + ".\n\nIf this was you, no action is needed. If you don't recognize this sign-in, reset your password.\n\n"
+                + mail.origin() + "/#account/forgot\n\nA password reset signs out existing sessions.";
             mail.enqueue(owner, "New sign-in to Pathwise", body, "sign-in:" + UUID.randomUUID(), now.plus(Duration.ofHours(24)));
         }
     }
@@ -75,10 +75,15 @@ public class AccountRecoveryService {
         var token=new AccountActionToken();token.setTokenHash(hash(raw));token.setUser(owner);token.setPurpose(purpose);
         token.setCreatedAt(Instant.now());token.setExpiresAt(Instant.now().plus("RESET_PASSWORD".equals(purpose)?Duration.ofMinutes(30):Duration.ofHours(24)));
         tokens.save(token);
-        String action="RESET_PASSWORD".equals(purpose)?"reset-password":"verify-email";
-        String label="RESET_PASSWORD".equals(purpose)?"Reset your password":"Verify your email address";
-        String body=label+" for Pathwise:\n\n"+mail.origin()+"/#account/"+action+"/"+raw+"\n\nThis link works once and expires "+("RESET_PASSWORD".equals(purpose)?"in 30 minutes":"in 24 hours")+". If you did not request this, ignore this email. Never share this link.";
-        mail.enqueue(owner,label,body,"account:"+token.getTokenHash(),token.getExpiresAt());
+        boolean resetting = "RESET_PASSWORD".equals(purpose);
+        String action = resetting ? "reset-password" : "verify-email";
+        String subject = resetting ? "Reset your Pathwise password" : "Verify your Pathwise email address";
+        String introduction = resetting ? "Use the link below to choose a new password for your Pathwise account."
+            : "Confirm this email address for your Pathwise account.";
+        String body = introduction + "\n\n" + mail.origin() + "/#account/" + action + "/" + raw
+            + "\n\nThis link can be used once and expires in " + (resetting ? "30 minutes" : "24 hours")
+            + ". If you didn’t request this, you can ignore this email.";
+        mail.enqueue(owner,subject,body,"account:"+token.getTokenHash(),token.getExpiresAt());
     }
     @Transactional
     public void reset(String credential,String password){
