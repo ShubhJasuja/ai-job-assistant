@@ -15,6 +15,8 @@ import java.util.*;
 @Service
 public class AccountRecoveryService {
     private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
+    public enum VerificationDelivery { NONE, QUEUED, SENT, FAILED }
+    public record SecurityStatus(String email, boolean verified, boolean accountEmail, VerificationDelivery verificationDelivery) {}
     private final UserRepository users;
     private final AccountActionTokenRepository tokens;
     private final AccountMailService mail;
@@ -31,8 +33,33 @@ public class AccountRecoveryService {
     public void forgot(String email){
         requireMail();users.findByEmailIgnoreCase(email.trim()).ifPresent(u->queue(u.getId(),"RESET_PASSWORD"));
     }
+    public SecurityStatus securityStatus(User owner) {
+        boolean verified = owner.getEmailVerifiedAt() != null;
+        VerificationDelivery delivery = VerificationDelivery.NONE;
+        if (!verified && mail.available()) {
+            delivery = tokens.findFirstByUserIdAndPurposeAndConsumedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(owner.getId(), VERIFY_EMAIL, Instant.now())
+                .map(token -> switch (mail.deliveryState("account:" + token.getTokenHash()).orElse("")) {
+                    case "PENDING" -> VerificationDelivery.QUEUED;
+                    case "SENT" -> VerificationDelivery.SENT;
+                    default -> VerificationDelivery.FAILED;
+                }).orElse(VerificationDelivery.NONE);
+        }
+        return new SecurityStatus(owner.getEmail(), verified, mail.available(), delivery);
+    }
+
     @Transactional
-    public void requestVerification(Long ownerId){requireMail();queue(ownerId,VERIFY_EMAIL);}
+    public SecurityStatus requestVerification(Long ownerId) {
+        var owner = users.findForApplicationCreation(ownerId).orElseThrow();
+        em.refresh(owner);
+        if (owner.getEmailVerifiedAt() == null) {
+            requireMail();
+            if (!queue(owner, VERIFY_EMAIL)) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Please wait at least a minute between requests. You can request up to five verification emails per day.");
+            }
+        }
+        return securityStatus(owner);
+    }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void queueInitialVerification(User owner) {
@@ -62,20 +89,22 @@ public class AccountRecoveryService {
         var owner=users.findForApplicationCreation(ownerId).orElseThrow();em.refresh(owner);
         queue(owner,purpose);
     }
-    private void queue(User owner,String purpose){
+    private boolean queue(User owner,String purpose){
         Long ownerId=owner.getId();
-        if(VERIFY_EMAIL.equals(purpose)&&owner.getEmailVerifiedAt()!=null)return;
+        boolean resetting = "RESET_PASSWORD".equals(purpose);
+        if(!resetting&&owner.getEmailVerifiedAt()!=null)return false;
         // Account-row serialization also makes the cooldown shared across API instances.
-        if(tokens.existsByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minusSeconds(60)))return;
-        if(tokens.countByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minus(Duration.ofDays(1)))>=5)return;
-        tokens.consumeAll(ownerId,purpose,Instant.now());
-        mail.cancelConsumedLinks(ownerId);
+        if(tokens.existsByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minusSeconds(60)))return false;
+        if(tokens.countByUserIdAndPurposeAndCreatedAtAfter(ownerId,purpose,Instant.now().minus(Duration.ofDays(1)))>=5)return false;
+        if (resetting) {
+            tokens.consumeAll(ownerId,purpose,Instant.now());
+            mail.cancelConsumedLinks(ownerId);
+        }
         byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
         String raw=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         var token=new AccountActionToken();token.setTokenHash(hash(raw));token.setUser(owner);token.setPurpose(purpose);
         token.setCreatedAt(Instant.now());token.setExpiresAt(Instant.now().plus("RESET_PASSWORD".equals(purpose)?Duration.ofMinutes(30):Duration.ofHours(24)));
         tokens.save(token);
-        boolean resetting = "RESET_PASSWORD".equals(purpose);
         String action = resetting ? "reset-password" : "verify-email";
         String subject = resetting ? "Reset your Pathwise password" : "Verify your Pathwise email address";
         String introduction = resetting ? "Use the link below to choose a new password for your Pathwise account."
@@ -84,6 +113,7 @@ public class AccountRecoveryService {
             + "\n\nThis link can be used once and expires in " + (resetting ? "30 minutes" : "24 hours")
             + ". If you didn’t request this, you can ignore this email.";
         mail.enqueue(owner,subject,body,"account:"+token.getTokenHash(),token.getExpiresAt());
+        return true;
     }
     @Transactional
     public void reset(String credential,String password){
@@ -94,7 +124,12 @@ public class AccountRecoveryService {
     }
     @Transactional
     public void verify(String credential){
-        var token=consume(credential,VERIFY_EMAIL);token.getUser().setEmailVerifiedAt(Instant.now());users.save(token.getUser());mail.cancelConsumedLinks(token.getUser().getId());
+        var token=consume(credential,VERIFY_EMAIL);
+        var owner=token.getUser();
+        owner.setEmailVerifiedAt(Instant.now());
+        users.save(owner);
+        tokens.consumeAll(owner.getId(),VERIFY_EMAIL,Instant.now());
+        mail.cancelConsumedLinks(owner.getId());
     }
     @Transactional
     public void changePassword(Long ownerId,String currentPassword,String newPassword){

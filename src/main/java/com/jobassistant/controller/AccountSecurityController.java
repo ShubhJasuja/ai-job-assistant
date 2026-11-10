@@ -26,9 +26,9 @@ public class AccountSecurityController {
     @PostMapping("/auth/email/verify")
     public ResponseEntity<?> verify(@Valid @RequestBody LinkRequest request){recovery.verify(request.token());return noStore(Map.of("message","Email address verified. You can return to Pathwise."));}
     @GetMapping("/account/security")
-    public ResponseEntity<?> status(){var user=current.getCurrentUser();return noStore(Map.of("email",user.getEmail(),"verified",user.getEmailVerifiedAt()!=null,"accountEmail",mail.available()));}
+    public ResponseEntity<?> status(){return noStore(recovery.securityStatus(current.getCurrentUser()));}
     @PostMapping("/account/email/verification")
-    public ResponseEntity<?> verification(){recovery.requestVerification(current.getCurrentUserId());return noStore(Map.of("message","A verification email has been queued if your address still needs verification. You can request another after one minute."));}
+    public ResponseEntity<?> verification(){return noStore(recovery.requestVerification(current.getCurrentUserId()));}
     @PostMapping("/account/password")
     public ResponseEntity<?> change(@Valid @RequestBody ChangeRequest request){recovery.changePassword(current.getCurrentUserId(),request.currentPassword(),request.password());return noStore(Map.of("message","Password updated. Sign in again on your devices."));}
     private ResponseEntity<?> noStore(Object body){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);}

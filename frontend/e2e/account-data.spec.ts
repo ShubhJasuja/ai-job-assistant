@@ -35,7 +35,7 @@ test('Settings downloads a private ZIP and deletes only the reauthenticated fixt
 });
 test('Settings password change requires the current password and signs out old sessions',async({page,request})=>{
   const owner=await account(page);await page.goto('/#Settings');await page.getByText('Change password',{exact:true}).click();
-  const section=page.locator('.account-security').filter({has:page.getByRole('heading',{name:'Email & password',exact:true})});
+  const section=page.getByRole('region',{name:'Password',exact:true});
   await section.getByLabel('Current password',{exact:true}).fill(owner.password);await section.getByLabel('New password',{exact:true}).fill('Updated-Lifecycle-Password2');await section.getByLabel('Confirm new password',{exact:true}).fill('Updated-Lifecycle-Password2');
   await section.getByRole('button',{name:'Update password',exact:true}).click();await expect(page.getByRole('dialog',{name:'Welcome back',exact:true})).toBeVisible();
   await expect(page.getByText('Your password was updated. Sign in again.',{exact:true})).toBeVisible();

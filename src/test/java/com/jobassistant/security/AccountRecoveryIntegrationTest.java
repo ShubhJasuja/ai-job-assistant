@@ -141,6 +141,11 @@ class AccountRecoveryIntegrationTest {
     }
     private void privateStatus(String token,int status)throws Exception{mvc.perform(get("/api/v1/account/security").header("Authorization","Bearer "+token)).andExpect(status().is(status));}
 
+    private ResultActions securityStatus() throws Exception {
+        return mvc.perform(get("/api/v1/account/security").header("Authorization","Bearer "+access))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"));
+    }
+
     @Test void optedInDigestsUseAllFiltersDeduplicateRemindersAndUnsubscribeWithoutAuthentication()throws Exception{
         var owner=users.findByEmail(email).orElseThrow();
         mvc.perform(put("/api/v1/notifications/preferences").header("Authorization","Bearer "+access).contentType("application/json").content("{\"frequency\":\"DAILY\",\"reminders\":true,\"timeZone\":\"UTC\"}")).andExpect(status().isUnprocessableEntity());
@@ -182,11 +187,22 @@ class AccountRecoveryIntegrationTest {
         assertThat(emails.findById(queued.getId()).orElseThrow().getEncryptedBody()).isNull();
     }
     @Test void verificationIsExplicitOwnerBoundAndExpires()throws Exception{
-        grant("/account/email/verification",Map.of(),200);grant("/account/email/verification",Map.of(),200);
+        securityStatus().andExpect(jsonPath("$.verificationDelivery").value("QUEUED"));
+        grant("/account/email/verification",Map.of(),429);
         var owner=users.findByEmail(email).orElseThrow();assertThat(tokens.findAll().stream().filter(t->t.getUser().getId().equals(owner.getId()))).hasSize(1);
         String raw=link("verify-email");assertThat(users.findById(owner.getId()).orElseThrow().getEmailVerifiedAt()).isNull();
+        securityStatus().andExpect(jsonPath("$.verificationDelivery").value("SENT"));
+        db.update("update account_action_tokens set created_at=? where user_id=? and purpose='VERIFY_EMAIL'",
+            java.sql.Timestamp.from(Instant.now().minusSeconds(61)),owner.getId());
+        assertThat(grant("/account/email/verification",Map.of(),200).path("verificationDelivery").asText()).isEqualTo("QUEUED");
+        String replacement=link("verify-email");
         grant("/auth/email/verify",Map.of("token",raw),200);assertThat(users.findById(owner.getId()).orElseThrow().getEmailVerifiedAt()).isNotNull();
         grant("/auth/email/verify",Map.of("token",raw),400);
+        grant("/auth/email/verify",Map.of("token",replacement),400);
+        securityStatus().andExpect(jsonPath("$.verified").value(true))
+            .andExpect(jsonPath("$.verificationDelivery").value("NONE"));
+        assertThat(grant("/account/email/verification",Map.of(),200).path("verified").asBoolean()).isTrue();
+        assertThat(tokens.countByUserIdAndPurposeAndCreatedAtAfter(owner.getId(),"VERIFY_EMAIL",Instant.now().minusSeconds(86400))).isEqualTo(2);
         grant("/auth/password/forgot",Map.of("email",email),200);String reset=link("reset-password");
         for(var token:tokens.findAll())if(token.getUser().getId().equals(owner.getId())&&token.getPurpose().equals("RESET_PASSWORD")){token.setExpiresAt(Instant.now().minusSeconds(1));tokens.saveAndFlush(token);}
         grant("/auth/password/reset",Map.of("token",reset,"password","Replacement-Fixture-Password2"),400);privateStatus(access,200);
@@ -258,7 +274,9 @@ class AccountRecoveryIntegrationTest {
     @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="application.ui.integration",matches="true")
     void actualBrowserAndMailboxCompleteRecoveryAndVerification()throws Exception{
         AccountLink verification=receivedLink("verify-email");
-        try(var playwright=com.microsoft.playwright.Playwright.create();var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true));var page=browser.newPage()){
+        try(var playwright=com.microsoft.playwright.Playwright.create();
+            var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true));
+            var context=browser.newContext();var page=context.newPage()){
             page.navigate(webOrigin+"/#account/forgot");page.getByLabel("Email address").fill(email);page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Send reset link").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("If an account exists");
             AccountLink reset=receivedLink("reset-password");
@@ -276,14 +294,39 @@ class AccountRecoveryIntegrationTest {
             page.getByLabel("New password",new com.microsoft.playwright.Page.GetByLabelOptions().setExact(true)).fill("Browser-Fixture-Password2");page.getByLabel("Confirm new password").fill("Browser-Fixture-Password2");
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Update password").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Password updated");privateStatus(access,401);
-            access=grant("/auth/login",Map.of("email",email,"password","Browser-Fixture-Password2"),200).path("accessToken").asText();
+            var settings=context.newPage();
+            settings.setViewportSize(1300,900);
+            settings.navigate(webOrigin+"/#Discover%20jobs");
+            settings.getByRole(com.microsoft.playwright.options.AriaRole.NAVIGATION,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Main navigation"))
+                .getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Settings").setExact(true)).click();
+            var signIn=settings.getByRole(com.microsoft.playwright.options.AriaRole.DIALOG,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Welcome back"));
+            signIn.getByLabel("Email address").fill(email);
+            signIn.getByLabel("Password",new com.microsoft.playwright.Locator.GetByLabelOptions().setExact(true)).fill("Browser-Fixture-Password2");
+            signIn.locator("button[type=submit], .auth-submit").click();
+            var emailSection=settings.getByRole(com.microsoft.playwright.options.AriaRole.REGION,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Email verification").setExact(true));
+            var passwordSection=settings.getByRole(com.microsoft.playwright.options.AriaRole.REGION,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Password").setExact(true));
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection).containsText("Verification needed");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection).containsText("Verify your Pathwise email address");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(passwordSection.getByText("Change password")).isVisible();
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection.getByText("Change password")).hasCount(0);
+            settings.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/account-settings-verification-desktop.png")));
             page.navigate("about:blank");
             page.setContent(verification.html());
             page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Verify email address").setExact(true)).click();
             assertThat(users.findByEmail(email).orElseThrow().getEmailVerifiedAt()).isNull();
             page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Verify email address").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("Email address verified");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Go to account settings").setExact(true))).hasAttribute("href","#Settings");
             page.setViewportSize(390,844);page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/account-verification-mobile.png")).setFullPage(true));
+            settings.bringToFront();
+            settings.evaluate("window.dispatchEvent(new Event('focus'))");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection).containsText("Verification is complete.");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON)).hasCount(0);
+            settings.setViewportSize(390,844);
+            settings.reload();
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection).containsText("Verification is complete.");
+            assertThat((Boolean)settings.evaluate("document.documentElement.scrollWidth === innerWidth")).isTrue();
+            settings.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setPath(java.nio.file.Path.of("target/account-settings-verification-mobile.png")));
         }
     }
 }

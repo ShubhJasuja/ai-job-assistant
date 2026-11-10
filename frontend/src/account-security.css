@@ -1,1 +1,26 @@
 .account-access{min-height:100vh;background:var(--cloud,#f7f9fc);padding:32px 20px;color:#171c29}.account-access>.brand{color:#171c29;display:inline-flex;gap:10px;align-items:center;text-decoration:none}.account-access-card{max-width:480px;margin:64px auto;padding:32px}.account-access-card h1{font-size:28px;margin:0 0 16px}.account-access-card p{line-height:1.7;color:#526176}.account-access-card .text-link{display:inline-flex;align-items:center;min-height:44px;margin-top:16px}.account-security{margin:24px 0;min-width:0}.account-security p{overflow-wrap:anywhere}.account-security summary{cursor:pointer;padding:12px 0;font-weight:600}.account-security .auth-form{max-width:440px}.account-notice{border:1px solid #c7d3f9;border-radius:10px;padding:12px;background:#edf2ff}.settings-columns{align-items:start}.account-session-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:600px){.account-access{padding:24px 16px}.account-access-card{margin:32px auto;padding:24px}}
+.email-verification-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  overflow-wrap: anywhere;
+}
+.email-verification-identity > span { min-width: 0; }
+.email-verification-badge {
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #fff4dd;
+  color: #784800;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.email-verification-badge[data-verified="true"] {
+  background: #e7f5ed;
+  color: #1b6240;
+}
+.account-security.account-password {
+  padding-top: 20px;
+  border-top: 1px solid var(--line, #e3e8f0);
+}
+.account-password summary { width: fit-content; }

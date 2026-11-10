@@ -43,6 +43,7 @@ public class AccountMailService {
     }
     public boolean available(){return enabled;}
     public String origin(){return origin;}
+    public Optional<String> deliveryState(String key){return emails.findDeliveryState(key);}
     public String notificationUnsubscribeToken(Long owner){
         if(!enabled)throw new IllegalStateException("Email is not configured.");
         try{var mac=javax.crypto.Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));return owner+"."+Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(("notification-unsubscribe:"+owner).getBytes(StandardCharsets.UTF_8)));}
