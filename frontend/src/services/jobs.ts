@@ -80,7 +80,9 @@ export const jobsAPI = {
     throw new Error('Collection continues in the background. You can keep using Pathwise and return to source health later.');
   },
   authenticate: (email: string, password: string, register: boolean, profile?: {name: string; preferredRole: string; location: string}) =>
-    withSessionLock(()=>api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, { email, password, ...(register ? profile : {}) }).then((r) => {setAccessToken(r.data.accessToken,true);return r.data;})),
+    withSessionLock(()=>api.post<{ accessToken: string; refreshToken?: string }>(`/auth/${register ? 'register' : 'login'}`, {
+      email, password, ...(register ? profile : {timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}),
+    }).then((r) => {setAccessToken(r.data.accessToken,true);return r.data;})),
 };
 
 export const matchAPI = {

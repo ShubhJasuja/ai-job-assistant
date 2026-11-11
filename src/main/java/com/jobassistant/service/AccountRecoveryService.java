@@ -8,6 +8,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.security.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -15,6 +16,7 @@ import java.util.*;
 @Service
 public class AccountRecoveryService {
     private static final String VERIFY_EMAIL = "VERIFY_EMAIL";
+    private static final DateTimeFormatter SIGN_IN_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm", Locale.ROOT);
     public enum VerificationDelivery { NONE, QUEUED, SENT, FAILED }
     public record SecurityStatus(String email, boolean verified, boolean accountEmail, VerificationDelivery verificationDelivery) {}
     private final UserRepository users;
@@ -67,7 +69,7 @@ public class AccountRecoveryService {
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void onSignIn(User owner) {
+    public void onSignIn(User owner, String timeZone) {
         if (!mail.available()) return;
         Instant now = Instant.now();
         if (owner.getEmailVerifiedAt() == null) {
@@ -76,13 +78,26 @@ public class AccountRecoveryService {
             return;
         }
         if (signInEmails) {
-            String time = java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm 'UTC'", Locale.ROOT)
-                .withZone(ZoneOffset.UTC).format(now);
+            String time = formatSignInTime(now, timeZone);
             String body = "There was a successful sign-in to your Pathwise account at " + time
                 + ".\n\nIf this was you, no action is needed. If you don't recognize this sign-in, reset your password.\n\n"
                 + mail.origin() + "/#account/forgot\n\nA password reset signs out existing sessions.";
             mail.enqueue(owner, "New sign-in to Pathwise", body, "sign-in:" + UUID.randomUUID(), now.plus(Duration.ofHours(24)));
         }
+    }
+
+    private static String formatSignInTime(Instant now, String timeZone) {
+        if (timeZone != null && timeZone.length() <= 64) {
+            try {
+                var local = now.atZone(ZoneId.of(timeZone));
+                if (!local.getOffset().equals(ZoneOffset.UTC)) {
+                    return SIGN_IN_TIME.format(local) + " (UTC" + local.getOffset() + ")";
+                }
+            } catch (DateTimeException invalid) {
+                // A browser's display preference must never prevent sign-in.
+            }
+        }
+        return SIGN_IN_TIME.withZone(ZoneOffset.UTC).format(now) + " UTC";
     }
 
     private void queue(Long ownerId,String purpose){

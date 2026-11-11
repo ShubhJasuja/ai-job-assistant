@@ -81,7 +81,7 @@ public class AuthService {
         );
 
         AuthResponse grant = sessions.issue(user);
-        recovery.onSignIn(user);
+        recovery.onSignIn(user, request.getTimeZone());
         return grant;
     }
 }

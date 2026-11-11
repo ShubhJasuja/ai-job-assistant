@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobassistant.repository.*;
 import com.jobassistant.service.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +17,11 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.Pattern;
@@ -235,7 +243,10 @@ class AccountRecoveryIntegrationTest {
         assertThat(tokens.countByUserIdAndPurposeAndCreatedAtAfter(owner.getId(),"RESET_PASSWORD",Instant.now().minusSeconds(86400))).isEqualTo(5);
         assertThat(emails.findAll().stream().filter(m->m.getSubject().equals(RESET_SUBJECT)&&m.getState().equals("PENDING"))).hasSize(1);
     }
-    @Test void registrationSendsVerificationAndOnlySuccessfulSignInsSendSecurityEmail() throws Exception {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"Asia/Kolkata", "Invalid/TimeZone"})
+    void registrationSendsVerificationAndOnlySuccessfulSignInsSendSecurityEmail(String timeZone) throws Exception {
         assertThat(emails.findAll()).extracting(com.jobassistant.entity.OutboundEmail::getSubject)
             .containsExactly(VERIFICATION_SUBJECT);
         String verification = link("verify-email");
@@ -249,9 +260,13 @@ class AccountRecoveryIntegrationTest {
         grant("/auth/email/verify",Map.of("token",verification),200);
         grant("/auth/login",Map.of("email",email,"password","Wrong-Fixture-Password1"),401);
         assertThat(emails.count()).isEqualTo(1);
+        var signInRequest = new HashMap<>(credentials);
+        if (timeZone != null) signInRequest.put("timeZone", timeZone);
+        Instant signInStarted = Instant.now().truncatedTo(ChronoUnit.MINUTES);
         var login = mvc.perform(post("/api/v1/auth/login").contentType("application/json")
-                .with(r->{r.setRemoteAddr(ip);return r;}).content(json.writeValueAsString(credentials)))
+                .with(r->{r.setRemoteAddr(ip);return r;}).content(json.writeValueAsString(signInRequest)))
             .andExpect(status().isOk()).andReturn().getResponse();
+        Instant signInFinished = Instant.now();
         String cookie = login.getHeader("Set-Cookie");
         assertThat(cookie).startsWith("pathwise_refresh=");
         var refresh = new jakarta.servlet.http.Cookie("pathwise_refresh",cookie.substring("pathwise_refresh=".length(),cookie.indexOf(';')));
@@ -267,16 +282,27 @@ class AccountRecoveryIntegrationTest {
             new ByteArrayInputStream(raw.getBytes(StandardCharsets.UTF_8)));
         assertThat(notice.getAllRecipients()[0].toString()).isEqualTo(email);
         assertThat(notice.getSubject()).isEqualTo("New sign-in to Pathwise");
-        assertBrandedMail(notice,webOrigin+"/#account/forgot");
-        assertThat(mailPart(notice,"text/plain")).contains("successful sign-in","UTC",webOrigin+"/#account/forgot")
+        String html = assertBrandedMail(notice,webOrigin+"/#account/forgot");
+        String plain = mailPart(notice,"text/plain");
+        assertThat(plain).contains("successful sign-in",webOrigin+"/#account/forgot")
             .doesNotContain(refresh.getValue(),verification);
+        var timestamp = Pattern.compile("at (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})").matcher(plain);
+        assertThat(timestamp.find()).isTrue();
+        boolean inIndia = "Asia/Kolkata".equals(timeZone);
+        String formatted = timestamp.group(1) + (inIndia ? " (UTC+05:30)" : " UTC");
+        assertThat(plain).contains(formatted + ".");
+        assertThat(html).contains(formatted + ".");
+        ZoneId displayZone = inIndia ? ZoneId.of("Asia/Kolkata") : ZoneOffset.UTC;
+        assertThat(LocalDateTime.parse(timestamp.group(1), DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm", Locale.ROOT))
+            .atZone(displayZone).toInstant()).isBetween(signInStarted, signInFinished);
     }
     @Test @org.junit.jupiter.api.condition.EnabledIfSystemProperty(named="application.ui.integration",matches="true")
     void actualBrowserAndMailboxCompleteRecoveryAndVerification()throws Exception{
         AccountLink verification=receivedLink("verify-email");
         try(var playwright=com.microsoft.playwright.Playwright.create();
             var browser=playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true));
-            var context=browser.newContext();var page=context.newPage()){
+            var context=browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setTimezoneId("Asia/Kolkata"));
+            var page=context.newPage()){
             page.navigate(webOrigin+"/#account/forgot");page.getByLabel("Email address").fill(email);page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Send reset link").setExact(true)).click();
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.STATUS)).containsText("If an account exists");
             AccountLink reset=receivedLink("reset-password");
@@ -302,7 +328,9 @@ class AccountRecoveryIntegrationTest {
             var signIn=settings.getByRole(com.microsoft.playwright.options.AriaRole.DIALOG,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Welcome back"));
             signIn.getByLabel("Email address").fill(email);
             signIn.getByLabel("Password",new com.microsoft.playwright.Locator.GetByLabelOptions().setExact(true)).fill("Browser-Fixture-Password2");
-            signIn.locator("button[type=submit], .auth-submit").click();
+            var loginRequest = settings.waitForRequest(request -> request.url().endsWith("/api/v1/auth/login"),
+                () -> signIn.locator("button[type=submit], .auth-submit").click());
+            assertThat(json.readTree(loginRequest.postData()).path("timeZone").asText()).isIn("Asia/Kolkata", "Asia/Calcutta");
             var emailSection=settings.getByRole(com.microsoft.playwright.options.AriaRole.REGION,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Email verification").setExact(true));
             var passwordSection=settings.getByRole(com.microsoft.playwright.options.AriaRole.REGION,new com.microsoft.playwright.Page.GetByRoleOptions().setName("Password").setExact(true));
             com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(emailSection).containsText("Verification needed");
