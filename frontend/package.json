@@ -10,9 +10,10 @@
     "test:account-export": "node --test --test-concurrency=1 checks/account-export-crypto.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:vercel": "node ../scripts/build-vercel.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext ts,tsx",
-    "test": "tsc -p tsconfig.e2e.json --noEmit && playwright test",
+    "test": "npm run test:e2e --",
     "test:e2e": "tsc -p tsconfig.e2e.json --noEmit && playwright test"
   },
   "dependencies": {
@@ -22,8 +23,7 @@
     "motion": "^14.6.0",
     "pdfjs-dist": "6.4.299",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-query": "^3.39.3"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
