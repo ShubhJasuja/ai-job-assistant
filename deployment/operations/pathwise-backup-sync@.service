@@ -1,0 +1,18 @@
+[Unit]
+Description=Synchronize Pathwise encrypted %i archives to OCI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pathwise-backup
+EnvironmentFile=/etc/pathwise/backup-sync.env
+StateDirectory=pathwise-backup
+Environment=OCI_BACKUP_SYNC_STATE=/var/lib/pathwise-backup
+ExecStart=/bin/bash /opt/pathwise/deployment/operations/sync-oci.sh %i
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+TimeoutStartSec=3min
