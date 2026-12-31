@@ -1,6 +1,7 @@
 package com.jobassistant.security;
 
 import com.jobassistant.entity.User;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -25,6 +26,7 @@ import java.util.function.Function;
 @Component
 @Slf4j
 public class JwtService {
+    private static final ObjectMapper JWT_HEADER_JSON = new ObjectMapper();
 
     @Value("${jwt.secret}")
     private String secretKey;
@@ -105,9 +107,16 @@ public class JwtService {
         if (token.length() > 8192 || token.chars().filter(ch -> ch == '.').count() != 2) {
             throw new io.jsonwebtoken.MalformedJwtException("Expected a bounded signed token.");
         }
+        try {
+            var header = JWT_HEADER_JSON.readTree(Decoders.BASE64URL.decode(token.substring(0, token.indexOf('.'))));
+            if (header == null || !header.isObject() || header.has("zip") || header.has("enc")) {
+                throw new io.jsonwebtoken.MalformedJwtException("Expected an uncompressed signed token header.");
+            }
+        } catch (java.io.IOException e) {
+            throw new io.jsonwebtoken.MalformedJwtException("Invalid token header.", e);
+        }
         return Jwts.parser()
                 .verifyWith(getSigningKey())
-                .zip().clear().and()
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

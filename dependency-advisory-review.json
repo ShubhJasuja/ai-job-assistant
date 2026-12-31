@@ -26,7 +26,7 @@
       "version": "0.12.6",
       "reviewBy": "2027-01-31",
       "status": "not_applicable",
-      "reason": "Pathwise verifies compact signed claims only. JwtService rejects every token that lacks exactly two separators before parsing, supplies no decryption key, and disables all compression algorithms. JwtTokenPurposeTest guards the input boundary.",
+      "reason": "Pathwise verifies compact signed claims only. JwtService rejects every token that lacks exactly two separators and any header declaring encryption or compression before invoking JJWT. The parser has no decryption key. JwtTokenPurposeTest guards the input boundary.",
       "source": "https://github.com/advisories/GHSA-j78m-9g88-c867"
     },
     {
