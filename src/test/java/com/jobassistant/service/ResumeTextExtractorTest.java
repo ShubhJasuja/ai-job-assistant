@@ -23,4 +23,26 @@ class ResumeTextExtractorTest {
         assertThrows(ResponseStatusException.class,()->extractor.extract(new MockMultipartFile("file","resume.pdf","application/pdf","invalid".getBytes())));
         assertThrows(ResponseStatusException.class,()->extractor.extract(new MockMultipartFile("file","resume.pdf","application/pdf",new byte[1000001])));
     }
+    @Test void rejectsCompressedPdfWhenExtractedTextExceedsTheLimit() throws Exception {
+        try(var document=new PDDocument();var bytes=new ByteArrayOutputStream()){
+            var font=new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for(int index=0;index<19;index++){
+                var page=new PDPage();document.addPage(page);
+                try(var stream=new PDPageContentStream(document,page)){
+                    stream.beginText();stream.setFont(font,7);stream.setLeading(12);stream.newLineAtOffset(35,720);
+                    for(int line=0;line<55;line++){
+                        stream.showText("Candidate built and maintained Java services for inventory, authentication, validation, and billing.");
+                        stream.newLine();
+                    }
+                    stream.endText();
+                }
+            }
+            document.save(bytes);
+            assertTrue(bytes.size()<1_000_000);
+            var file=new MockMultipartFile("file","resume.pdf","application/pdf",bytes.toByteArray());
+            var error=assertThrows(ResponseStatusException.class,()->extractor.extract(file));
+            assertEquals(400,error.getStatusCode().value());
+            assertTrue(error.getReason().contains("100,000"));
+        }
+    }
 }

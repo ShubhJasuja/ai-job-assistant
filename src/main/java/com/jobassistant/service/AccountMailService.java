@@ -36,9 +36,12 @@ public class AccountMailService {
         this.key=enabled?Base64.getDecoder().decode(encryptionKey):new byte[0];
         if(enabled){
             java.net.URI uri=java.net.URI.create(origin);
-            boolean local=Set.of("localhost","127.0.0.1").contains(uri.getHost());
-            if(key.length!=32||!from.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")||uri.getHost()==null||uri.getRawQuery()!=null||uri.getRawFragment()!=null||uri.getUserInfo()!=null||!(uri.getPath()==null||uri.getPath().isEmpty())||!("https".equals(uri.getScheme())||!environment.matchesProfiles("prod")&&local&&"http".equals(uri.getScheme())))
+            boolean local="localhost".equals(uri.getHost())||"127.0.0.1".equals(uri.getHost());
+            boolean production=environment.matchesProfiles("prod");
+            if(key.length!=32||!from.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")||uri.getHost()==null||uri.getRawQuery()!=null||uri.getRawFragment()!=null||uri.getUserInfo()!=null||!(uri.getPath()==null||uri.getPath().isEmpty())||!("https".equals(uri.getScheme())||!production&&local&&"http".equals(uri.getScheme())))
                 throw new IllegalStateException("Email requires a 32-byte base64 encryption key, sender and trusted HTTPS public origin (HTTP loopback only in development).");
+            if(production&&(local||Arrays.stream(environment.getProperty("app.cors.allowed-origins","").split(",")).map(String::trim).noneMatch(origin::equals)))
+                throw new IllegalStateException("Production email links must use an exact trusted public application origin.");
         }
     }
     public boolean available(){return enabled;}

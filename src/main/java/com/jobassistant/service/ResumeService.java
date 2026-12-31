@@ -130,6 +130,7 @@ public class ResumeService {
             if(source==null||!LatexTemplate.looksLikeTex(source))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Provide the complete original .tex source.");
             String extracted=LatexTemplate.extract(source);
             if(extracted.isBlank())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"The LaTeX document contains no readable resume text.");
+            if(extracted.length()>100_000)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"The LaTeX document contains more than 100,000 characters of resume text.");
             resume.setContent(extracted);resume.setLatexSource(source);resume.setFormat("LATEX");
         } else {
             if("LATEX".equals(resume.getFormat()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Preserve the original LaTeX template. Import another original to change formats.");
