@@ -1,0 +1,11 @@
+# Apply after compose.tls.yml. APP_DOMAIN is the OCI API hostname.
+services:
+  edge:
+    environment:
+      PATHWISE_OCI_INGRESS_KEY: ${PATHWISE_OCI_INGRESS_KEY:?Set the shared Vercel ingress key}
+    volumes:
+      - ./deployment/Caddyfile.oci:/etc/caddy/Caddyfile:ro
+  frontend:
+    build:
+      args:
+        PATHWISE_PUBLIC_ORIGIN: ${PATHWISE_PUBLIC_ORIGIN:?Set the exact Vercel site origin}

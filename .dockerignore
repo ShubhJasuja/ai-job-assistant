@@ -1,6 +1,7 @@
 .git
 **/.env
 **/.env.*
+**/.vercel
 **/*.dump
 **/*.sql.gz
 **/*.backup
