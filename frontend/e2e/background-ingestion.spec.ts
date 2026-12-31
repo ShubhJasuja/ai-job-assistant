@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {adminHeaders} from './admin-fixture';
 
 test('background catalog status survives reload and stays usable on mobile',async({page})=>{

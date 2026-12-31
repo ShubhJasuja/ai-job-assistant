@@ -101,8 +101,13 @@ public class JwtService {
      * Extracts all claims from the token.
      */
     private Claims extractAllClaims(String token) {
+        // Pathwise issues signed compact tokens only. Reject other token shapes before parsing.
+        if (token.length() > 8192 || token.chars().filter(ch -> ch == '.').count() != 2) {
+            throw new io.jsonwebtoken.MalformedJwtException("Expected a bounded signed token.");
+        }
         return Jwts.parser()
                 .verifyWith(getSigningKey())
+                .zip().clear().and()
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();

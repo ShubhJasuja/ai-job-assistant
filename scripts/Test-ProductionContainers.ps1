@@ -1,9 +1,20 @@
-param([string]$BackendImage='pathwise-backend:audit',[string]$FrontendImage='pathwise-frontend:audit',[string]$PdfWorkerImage='',[ValidateRange(30,300)][int]$StartupTimeoutSeconds=180)
+param(
+    [string]$BackendImage='pathwise-backend:audit',
+    [string]$FrontendImage='pathwise-frontend:audit',
+    [string]$PdfWorkerImage='',
+    [ValidateRange(30,300)][int]$StartupTimeoutSeconds=180,
+    [switch]$BrowserSuite,
+    [switch]$BrowserOnly,
+    [string]$TestPattern=''
+)
 $ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
 $suffix=[Guid]::NewGuid().ToString('N').Substring(0,8)
 $network="pathwise-audit-$suffix"
 $db="pathwise-audit-db-$suffix"
 $redis="pathwise-audit-redis-$suffix"
+$dbVolume="pathwise-audit-db-data-$suffix"
+$redisVolume="pathwise-audit-redis-data-$suffix"
 $backend="pathwise-audit-api-$suffix"
 $frontend="pathwise-audit-web-$suffix"
 $edge="pathwise-audit-edge-$suffix"
@@ -14,6 +25,28 @@ $env:POSTGRES_PASSWORD=[Convert]::ToBase64String([Security.Cryptography.RandomNu
 $env:DB_PASSWORD=$env:POSTGRES_PASSWORD
 $env:JWT_SECRET=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
 $created=@()
+$fixtureCaddy=$null
+function Invoke-BrowserSuite([string]$AdminToken){
+    $settings=@{
+        PLAYWRIGHT_BASE_URL='https://localhost:18443'
+        E2E_API_BASE_URL='https://localhost:18443'
+        E2E_ADMIN_TOKEN=$AdminToken
+        E2E_LIVE_AI='false'
+        RUN_LIVE_RESUME_AI='false'
+    }
+    $previous=@{}
+    foreach($key in $settings.Keys){$previous[$key]=[Environment]::GetEnvironmentVariable($key);[Environment]::SetEnvironmentVariable($key,$settings[$key])}
+    Push-Location (Join-Path $root 'frontend')
+    try{
+        $arguments=@('run','test:e2e','--','--workers=1')
+        if($TestPattern){$arguments+=@('--grep',$TestPattern)}
+        & npm @arguments
+        if($LASTEXITCODE -ne 0){throw 'Isolated Playwright checks failed.'}
+    }finally{
+        Pop-Location
+        foreach($key in $previous.Keys){[Environment]::SetEnvironmentVariable($key,$previous[$key])}
+    }
+}
 function Invoke-CatalogBurst {
     $client=[Net.Http.HttpClient]::new()
     try {
@@ -40,14 +73,14 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Cannot start the private PDF worker.'};$created+=$pdfWorker
         $pdfArgs=@('-e','RESUME_PDF_WORKER_URL=http://resume-pdf-worker:8091','-e','RESUME_PDF_WORKER_SECRET')
     }
-    docker run -d --name $db --network $network --network-alias db --tmpfs /var/lib/postgresql/data:rw,size=256m -e POSTGRES_USER=audit -e POSTGRES_DB=audit -e POSTGRES_PASSWORD postgres:15-alpine | Out-Null
+    docker run -d --name $db --network $network --network-alias db -v "${dbVolume}:/var/lib/postgresql/data" -e POSTGRES_USER=audit -e POSTGRES_DB=audit -e POSTGRES_PASSWORD postgres:15-alpine | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot start isolated database.'};$created+=$db
-    docker run -d --name $redis --network $network --network-alias redis --tmpfs /data:rw,size=32m redis:7-alpine | Out-Null
+    docker run -d --name $redis --network $network --network-alias redis -v "${redisVolume}:/data" redis:7-alpine redis-server --appendonly yes --maxmemory 96mb --maxmemory-policy noeviction | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot start isolated Redis.'};$created+=$redis
     $ready=$false
     for($i=0;$i -lt 20;$i++){docker exec $db psql -XAt -U audit -d audit -c 'SELECT 1' *> $null;if($LASTEXITCODE -eq 0){$ready=$true;break};Start-Sleep -Seconds 2}
     if(!$ready){throw 'Isolated database did not start.'}
-    docker run -d --name $backend --network $network --network-alias backend --memory 1024m -p 127.0.0.1:18080:8080 -e JAVA_TOOL_OPTIONS=-Xmx512m -e SPRING_PROFILES_ACTIVE=prod -e DB_HOST=db -e DB_PORT=5432 -e DB_USER=audit -e DB_NAME=audit -e DB_PASSWORD -e REDIS_HOST=redis -e JWT_SECRET -e 'CORS_ALLOWED_ORIGINS=https://pathwise.example,https://localhost:18443' -e JOB_SOURCE_INITIAL_DELAY_MS=3600000 -e AI_ENABLED=false -e RESUME_AI_ENABLED=false -e RESUME_PDF_ENABLED=false @pdfArgs $BackendImage | Out-Null
+    docker run -d --name $backend --network $network --network-alias backend --memory 1024m -p 127.0.0.1:18080:8080 -e JAVA_TOOL_OPTIONS=-Xmx512m -e SPRING_PROFILES_ACTIVE=prod -e DB_HOST=db -e DB_PORT=5432 -e DB_USER=audit -e DB_NAME=audit -e DB_PASSWORD -e REDIS_HOST=redis -e JWT_SECRET -e 'CORS_ALLOWED_ORIGINS=https://pathwise.example,https://localhost:18443' -e JOB_SOURCE_INITIAL_DELAY_MS=3600000 -e GREENHOUSE_BOARDS= -e LEVER_BOARDS= -e ASHBY_BOARDS= -e RSS_FEEDS= -e COMPENSATION_ENRICHMENT_ENABLED=false -e ACCOUNT_MAIL_ENABLED=false -e AI_ENABLED=false -e RESUME_AI_ENABLED=false -e RESUME_PDF_ENABLED=false @pdfArgs $BackendImage | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot start production backend image.'};$created+=$backend
     if($PdfWorkerImage){docker network connect $pdfNetwork $backend;if($LASTEXITCODE -ne 0){throw 'Cannot connect the API to its private PDF worker.'}}
     $ready=$false
@@ -55,6 +88,10 @@ try {
     while($startup.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds) {try{$health=Invoke-RestMethod 'http://127.0.0.1:18080/actuator/health' -TimeoutSec 2;if($health.status -eq 'UP'){$ready=$true;break}}catch{};Start-Sleep -Seconds 2}
     if(!$ready){docker logs --tail 35 $backend;throw 'Production backend health failed.'}
     if($health.PSObject.Properties.Name -contains 'components'){throw 'Public health exposed protected details.'}
+    if($BrowserSuite -or $BrowserOnly){
+        Get-Content -Raw -LiteralPath (Join-Path $root 'deployment/test/browser-catalog.sql') | docker exec -i $db psql -X -U audit -d audit -v ON_ERROR_STOP=1 | Out-Null
+        if($LASTEXITCODE -ne 0){throw 'Cannot seed the disposable browser catalog.'}
+    }
     docker run -d --name $frontend --network $network --network-alias frontend -p 127.0.0.1:18088:80 $FrontendImage | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot start production frontend image.'};$created+=$frontend
     Start-Sleep -Seconds 2
@@ -108,11 +145,35 @@ try {
     docker exec $backend curl --fail --silent --output /dev/null http://localhost:8080/actuator/health
     if($LASTEXITCODE -ne 0){throw 'Container health executable failed.'}
     $caddyfile=Join-Path (Split-Path -Parent $PSScriptRoot) 'deployment/Caddyfile'
+    if($BrowserSuite -or $BrowserOnly){
+        $fixtureCaddy=New-TemporaryFile
+        $configuration=Get-Content -LiteralPath $caddyfile -Raw
+        $fixtureProxy=@'
+    @fixture {
+        path /api/v1/*
+        header_regexp X-Pathwise-Test-IP ^198\.(18|19)\.[0-9]{1,3}\.[0-9]{1,3}$
+    }
+    reverse_proxy @fixture frontend:80 {
+        header_up X-Forwarded-For {http.request.header.X-Pathwise-Test-IP}
+        header_up -X-Pathwise-Test-IP
+    }
+    reverse_proxy frontend:80
+'@
+        [IO.File]::WriteAllText($fixtureCaddy.FullName,$configuration.Replace('    reverse_proxy frontend:80',$fixtureProxy))
+        $caddyfile=$fixtureCaddy.FullName
+    }
     docker run -d --name $edge --network $network -p 127.0.0.1:18443:443 --tmpfs /data:rw,noexec,nosuid,nodev,size=32m --tmpfs /config:rw,noexec,nosuid,nodev,size=8m -e APP_DOMAIN=localhost -e ACME_EMAIL=fixture@example.test -v "${caddyfile}:/etc/caddy/Caddyfile:ro" caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Cannot start owned TLS edge.'};$created+=$edge
     $tlsReady=$false
     for($i=0;$i -lt 20;$i++){try{if((Invoke-WebRequest 'https://localhost:18443/' -SkipCertificateCheck -TimeoutSec 3).StatusCode -eq 200){$tlsReady=$true;break}}catch{};Start-Sleep -Seconds 1}
     if(!$tlsReady){docker logs --tail 20 $edge;throw 'Owned TLS edge did not become ready.'}
+    if($BrowserOnly){
+        Invoke-BrowserSuite $auth.accessToken
+        return
+    }
+    $env:CAPACITY_BASE_URL='http://127.0.0.1:18080'
+    Push-Location (Join-Path $root 'frontend')
+    try{node checks/read-capacity.mjs;$capacityPassed=$LASTEXITCODE -eq 0}finally{Pop-Location;Remove-Item Env:CAPACITY_BASE_URL -ErrorAction SilentlyContinue}
     $env:TLS_SMOKE_BASE_URL='https://localhost:18443'
     if($PdfWorkerImage){$env:TLS_SMOKE_PDF_WORKER='true'}
     Push-Location (Join-Path (Split-Path -Parent $PSScriptRoot) 'frontend')
@@ -151,9 +212,6 @@ try {
     $recovered=$false
     for($i=0;$i -lt 20;$i++){try{if((Invoke-WebRequest 'http://127.0.0.1:18080/actuator/health/readiness').StatusCode -eq 200){$recovered=$true;break}}catch{};Start-Sleep -Seconds 1}
     if(!$recovered){throw 'Readiness did not recover after the shared store restarted.'}
-    $env:CAPACITY_BASE_URL='http://127.0.0.1:18080'
-    Push-Location (Join-Path $root 'frontend')
-    try{node checks/read-capacity.mjs;if($LASTEXITCODE -ne 0){throw 'Bounded production-container read journeys failed.'}}finally{Pop-Location;Remove-Item Env:CAPACITY_BASE_URL -ErrorAction SilentlyContinue}
     @'
 INSERT INTO jobs (title, company, location, source, source_job_id)
 SELECT 'Owned pagination fixture ' || i, 'Owned pagination fixture', 'India', 'pagination_fixture', i::text
@@ -175,11 +233,38 @@ FROM generate_series(1,10050) i;
     if($patched.notes -ne 'After' -or $patched.recruiter -ne 'Fixture' -or $patched.tags -ne 'Priority' -or $patched.followUpDate -ne '2030-01-04'){throw 'The tracker PATCH discarded omitted fields.'}
     $cleared=Invoke-RestMethod $applicationUrl -Method Patch -Headers $headers -ContentType 'application/json' -Body '{"recruiter":null}'
     if($null -ne $cleared.recruiter -or $cleared.notes -ne 'After'){throw 'The tracker PATCH failed to clear only the supplied field.'}
-    Write-Output 'Production container smoke passed: fresh migrations, paging beyond 10,000, session renewal and revocation under catalog load, role permissions, HTTPS browser, and shared-store recovery.'
+    docker restart --time 40 $db | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Could not restart the isolated database.'}
+    $ready=$false
+    for($i=0;$i -lt 25;$i++){
+        docker exec $db pg_isready -U audit -d audit *> $null
+        if($LASTEXITCODE -eq 0){$ready=$true;break}
+        Start-Sleep -Seconds 2
+    }
+    if(!$ready){throw 'The isolated database did not recover.'}
+    docker restart --time 45 $backend | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Could not restart the isolated API.'}
+    $ready=$false
+    $startup=[Diagnostics.Stopwatch]::StartNew()
+    while($startup.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds){
+        try{if((Invoke-RestMethod 'http://127.0.0.1:18080/actuator/health/readiness' -TimeoutSec 2).status -eq 'UP'){$ready=$true;break}}catch{}
+        Start-Sleep -Seconds 2
+    }
+    if(!$ready){throw 'The isolated API did not recover after restart.'}
+    $persisted=Invoke-RestMethod $applicationUrl -Headers $headers
+    if($persisted.notes -ne 'After' -or $persisted.followUpDate -ne '2030-01-04'){throw 'Restart lost the saved application.'}
+    Write-Output 'Production container smoke passed: fresh migrations, paging beyond 10,000, sessions under catalog load, role permissions, HTTPS browser, Redis recovery, and persisted data after database and API restart.'
+    if($BrowserSuite){
+        $auth=Invoke-RestMethod 'http://127.0.0.1:18080/api/v1/auth/login' -Method Post -Body $body -ContentType 'application/json'
+        Invoke-BrowserSuite $auth.accessToken
+    }
+    if(!$capacityPassed){throw 'Bounded production-container read journeys failed.'}
 } finally {
     foreach($container in $created){docker rm -f $container | Out-Null}
+    if($fixtureCaddy){Remove-Item -LiteralPath $fixtureCaddy.FullName -ErrorAction SilentlyContinue}
+    docker volume rm $dbVolume $redisVolume 2>$null | Out-Null
     docker network rm $network | Out-Null
     if($PdfWorkerImage){docker network rm $pdfNetwork | Out-Null}
     if($null -eq $priorPdfSecret){Remove-Item Env:RESUME_PDF_WORKER_SECRET -ErrorAction SilentlyContinue}else{$env:RESUME_PDF_WORKER_SECRET=$priorPdfSecret}
-    # Test databases lived only in tmpfs. Existing databases and volumes were never mounted.
+    # Only the GUID-named fixture volumes were mounted or removed.
 }

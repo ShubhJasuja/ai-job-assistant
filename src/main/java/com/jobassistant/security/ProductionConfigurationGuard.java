@@ -10,7 +10,15 @@ import java.net.URI;
 @Profile("prod")
 public class ProductionConfigurationGuard {
     @Value("${resume-pdf.enabled:false}") private boolean localCompiler;
-    @jakarta.annotation.PostConstruct void compilerIsolation(){if(localCompiler)throw new IllegalStateException("Production PDF export requires the separate isolated worker. Keep the local Docker compiler disabled; never mount its daemon into the web service.");}
+    @Value("${resume-ai.enabled:false}") private boolean resumeAi;
+    @Value("${resume-ai.api-key:}") private String resumeAiKey="";
+    @jakarta.annotation.PostConstruct void compilerIsolation(){
+        if(localCompiler)throw new IllegalStateException("Production PDF export requires the separate isolated worker. Keep the local Docker compiler disabled; never mount its daemon into the web service.");
+        providerConfiguration();
+    }
+    void providerConfiguration(){
+        if(resumeAi&&resumeAiKey.isBlank())throw new IllegalStateException("Enabled production resume AI requires GROQ_API_KEY.");
+    }
     public ProductionConfigurationGuard(@Value("${jwt.secret:}") String secret,
             @Value("${app.cors.allowed-origins:}") String origins,@Value("${auth.cookie-secure:true}") boolean secureCookie) {
         validate(secret, origins);

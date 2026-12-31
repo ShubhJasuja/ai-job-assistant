@@ -1,4 +1,4 @@
-import {expect, test, Page} from '@playwright/test';
+import {expect, test, Page} from './fixture-test';
 import {openDiscoveryFilters} from './discovery-controls';
 
 const role = {id:91201,title:'Product Operations Associate',company:'Example Careers',location:'Bengaluru, India',description:'Support operations and improve customer workflows.',isActive:true,applicationUrl:'https://employer.example.test/jobs/operations',skills:['Operations']};

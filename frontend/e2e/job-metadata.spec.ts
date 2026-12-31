@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {freshness} from '../src/job-metadata';
 import type {Job} from '../src/types';
 
@@ -30,7 +30,7 @@ test.use({timezoneId:'Asia/Kolkata'});
 test('UTC and India show the same elapsed freshness with different local publication tooltips',async({browser})=>{
   const titles:string[]=[];
   for(const timezoneId of ['UTC','Asia/Kolkata']){
-    const context=await browser.newContext({baseURL:'http://127.0.0.1:5173',timezoneId});const page=await context.newPage();
+    const context=await browser.newContext({baseURL:process.env.PLAYWRIGHT_BASE_URL||'http://127.0.0.1:5173',ignoreHTTPSErrors:process.env.PLAYWRIGHT_BASE_URL==='https://localhost:18443',timezoneId});const page=await context.newPage();
     try{await page.clock.install({time:now});await page.route('**/api/v1/jobs/search*',r=>r.fulfill({json:{items:[{...base,publishedAt:'2026-10-27T18:15:00Z'}],totalElements:1,hasNext:false}}));await page.goto('/#Discover%20jobs');await expect(page.locator('.job-freshness').first()).toHaveText('Posted 30m ago');titles.push((await page.locator('.job-freshness').first().getAttribute('title'))!);}finally{await context.close();}
   }
   expect(titles[0]).not.toBe(titles[1]);

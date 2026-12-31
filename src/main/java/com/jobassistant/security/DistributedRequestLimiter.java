@@ -20,12 +20,15 @@ public class DistributedRequestLimiter {
     public DistributedRequestLimiter(StringRedisTemplate redis){this(redis,60000);}
     DistributedRequestLimiter(StringRedisTemplate redis,long windowMs){this.redis=redis;this.windowMs=windowMs;}
     public Decision admit(String identity,int limit){
+        return admit(identity,limit,windowMs);
+    }
+    public Decision admit(String identity,int limit,long periodMs){
         try{
             String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8)));
-            List<?> result=redis.execute(COUNTER,List.of("pathwise:limits:v1:"+digest),String.valueOf(windowMs));
+            List<?> result=redis.execute(COUNTER,List.of("pathwise:limits:v1:"+digest),String.valueOf(periodMs));
             if(result==null||result.size()!=2)throw new IllegalStateException("Limiter result unavailable");
             long count=((Number)result.get(0)).longValue(),ttl=((Number)result.get(1)).longValue();
-            return new Decision(true,count<=limit,(int)Math.max(1,Math.min(60,(ttl+999)/1000)));
+            return new Decision(true,count<=limit,(int)Math.max(1,Math.min((periodMs+999)/1000,(ttl+999)/1000)));
         }catch(Exception unavailable){return new Decision(false,false,5);}
     }
 }

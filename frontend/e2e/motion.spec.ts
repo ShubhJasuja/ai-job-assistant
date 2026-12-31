@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page } from "./fixture-test";
 import { mkdir, writeFile } from "node:fs/promises";
 
 async function inspectHero(page: Page, reveal = false) {

@@ -42,4 +42,9 @@ class GlobalOperationsAuthorizationTest {
         mvc.perform(post("/api/v1/job-sources/refresh")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/job-sources/refresh/start")).andExpect(status().isUnauthorized());
     }
+    @Test @WithMockUser(authorities="USER") void trailingSlashKeepsAdministrativePathsProtected() throws Exception {
+        mvc.perform(post("/api/v1/job-sources/refresh/")).andExpect(status().isForbidden());
+        mvc.perform(get("/actuator/metrics/")).andExpect(status().isForbidden());
+        verifyNoInteractions(refresh, queue, ingestion);
+    }
 }

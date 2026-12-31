@@ -1,4 +1,5 @@
 import {FormEvent,useState} from 'react';
+import BrandIcon from './BrandIcon';
 import {api,clearAccessToken,forgetAccountPreferences} from './services/api';
 import {decryptAccountArchive,encryptAccountArchive,MAX_ENCRYPTED_ARCHIVE_BYTES} from './account-export-crypto.mjs';
 
@@ -35,7 +36,7 @@ export default function AccountDataControls(){
   }catch(error){setError(await failure(error));}finally{setBusy('');}}
   return <section className="account-security"><h3>Your data</h3><p>Download your stored profile, resumes, drafts, notes and activity. Passwords and authentication secrets are excluded.</p>
     <details className="account-export">
-      <summary>Download an encrypted copy</summary>
+      <summary><BrandIcon name="Download"/>Download an encrypted copy</summary>
       <p>The ZIP archive is encrypted in this browser before download. Your passphrase is never sent to or stored by Pathwise. Keep it separately: it cannot be recovered if lost. Encryption is limited to 100 MB per archive by available browser memory.</p>
       <form className="auth-form" onSubmit={event=>{event.preventDefault();void download();}}>
         <label>Export passphrase<input required type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={exportPassphrase} onChange={event=>setExportPassphrase(event.target.value)}/></label>
@@ -47,11 +48,11 @@ export default function AccountDataControls(){
       <label>Archive passphrase<input type="password" autoComplete="current-password" minLength={12} maxLength={1024} value={archivePassphrase} onChange={event=>setArchivePassphrase(event.target.value)}/></label>
       <button type="button" className="secondary-button" disabled={!!busy||!encryptedFile||archivePassphrase.length<12} onClick={()=>void decrypt()}>{busy==='decrypt'?'Decrypting on this device…':'Decrypt and download ZIP'}</button>
     </details>
-    <details><summary>Delete my account</summary><p>This permanently deletes your live account and private workspace. Download anything you want to keep first. Shared job listings remain. Running or unresolved application actions must be resolved first.</p>
+    <h3 className="danger-zone-heading">Danger zone</h3><details className="account-danger"><summary><BrandIcon name="Delete"/>Delete my account</summary><p>This permanently deletes your live account and private workspace. Download anything you want to keep first. Shared job listings remain. Running or unresolved application actions must be resolved first.</p>
       <p>Deleted content may remain in access-controlled backups until their configured retention ends. See the privacy policy for retention details.</p>
       <form className="auth-form" onSubmit={event=>void remove(event)}><label>Current password<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
         <label>Type DELETE MY ACCOUNT<input required autoComplete="off" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label>
-        <button className="secondary-button" disabled={!!busy||confirmation!=='DELETE MY ACCOUNT'}>{busy==='delete'?'Deleting account…':'Permanently delete account'}</button>
+        <button className="secondary-button danger-button" disabled={!!busy||confirmation!=='DELETE MY ACCOUNT'}>{busy==='delete'?'Deleting account…':'Permanently delete account'}</button>
       </form></details>{error&&<p role="alert" className="form-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
   </section>;
 }

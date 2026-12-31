@@ -1,8 +1,8 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {resumeStep} from './resume-flow';
 import {textPdf} from './pdf-fixture';
-const api='http://127.0.0.1:8080/api/v1',password='Tailoring-State-Fixture1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1',password='Tailoring-State-Fixture1';
 for(const method of ['AI','LOCAL'] as const)test(`failed ${method} attempt cannot display an older PDF draft as its result`,async({page,request})=>{
  const registration=await request.post(`${api}/auth/register`,{data:{email:`tailoring-state-${randomUUID()}@example.test`,password,name:'Tailoring state fixture'}});expect(registration.ok()).toBeTruthy();const token=(await registration.json()).accessToken,headers={Authorization:`Bearer ${token}`};
  try{

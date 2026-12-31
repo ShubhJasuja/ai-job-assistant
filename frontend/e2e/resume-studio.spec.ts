@@ -1,7 +1,8 @@
+import {textPdf} from "./pdf-fixture";
 import {resumeStep} from "./resume-flow";
-import { test, expect, Page, APIRequestContext } from "@playwright/test";
+import { test, expect, Page, APIRequestContext } from "./fixture-test";
 import { randomUUID } from "node:crypto";
-const api = "http://127.0.0.1:8080/api/v1";
+const api = (process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 const original =
   "Asha Rao\nOperations coordinator\nExperience\n- Prepared monthly reports\n- Managed supplier invoices\nEducation\nBachelor of Commerce";
 const description =
@@ -39,6 +40,24 @@ async function importText(page: Page, title = "Operations original") {
     ),
   ).toBeVisible();
 }
+test("validates import text and keeps LaTeX sources beyond the TXT limit", async ({page, request}) => {
+  const headers = await account(page, request);
+  const upload = page.getByLabel("Import original resume");
+  await upload.setInputFiles({name:"Invalid.txt",mimeType:"text/plain",buffer:Buffer.from([0xff,0x61])});
+  await expect(page.getByRole("alert")).toContainText("UTF-8");
+  await upload.setInputFiles({name:"Too long.txt",mimeType:"text/plain",buffer:Buffer.alloc(100_001, 65)});
+  await expect(page.getByRole("alert")).toContainText("100,000 characters");
+  const source = "\\documentclass{article}\n%" + "x".repeat(101_000) +
+    "\n\\begin{document}\nCandidate Example\nBuilt Java services for inventory.\n\\end{document}";
+  await upload.setInputFiles({name:"Long source.tex",mimeType:"text/plain",buffer:Buffer.from(source)});
+  await expect(page.getByText("Original LaTeX template retained", {exact:false})).toBeVisible();
+  const response = await request.get(`${api}/resumes`, {headers});
+  expect(response.ok()).toBeTruthy();
+  const originals = await response.json();
+  expect(originals).toHaveLength(1);
+  expect(originals[0]).toMatchObject({title:"Long source",format:"LATEX",latexSource:source});
+  expect(originals[0].content).toContain("Built Java services for inventory.");
+});
 test("imports persist as originals; any job description creates editable, reviewed and exportable versions", async ({
   page,
   request,
@@ -70,6 +89,7 @@ test("imports persist as originals; any job description creates editable, review
   await resumeStep(page,1);
   await page.getByLabel("Version title").fill("Accounts coordinator draft");
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page
     .getByRole("button", { name: "Create tailored draft", exact: true })
     .click();
@@ -194,6 +214,7 @@ test("failed import saves and failed generation preserve text and allow retry", 
   await page.getByLabel("Job description", { exact: true }).fill(description);
   await page.route("**/resume-studio/*/tailor", (route) => route.abort());
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page
     .getByRole("button", { name: "Create tailored draft", exact: true })
     .click();
@@ -204,6 +225,7 @@ test("failed import saves and failed generation preserve text and allow retry", 
   );
   await page.unroute("**/resume-studio/*/tailor");
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page
     .getByRole("button", { name: "Create tailored draft", exact: true })
     .click();
@@ -320,7 +342,7 @@ test("resume APIs enforce validation, ownership, unavailable AI and stale-write 
     ).toBe(503);
   const payload = {
     title: resume.title,
-    content: "Updated original\n- Responsible for managing supplier invoices using Excel.",
+    content: original.replace("Asha Rao", "Asha Example"),
     revision: resume.revision,
   };
   expect(
@@ -339,12 +361,12 @@ test("resume APIs enforce validation, ownership, unavailable AI and stale-write 
       })
     ).status(),
   ).toBe(409);
-  const generated = await (
-    await request.post(`${api}/resume-studio/${resume.id}/tailor`, {
-      headers,
-      data: { title: "Draft", jobDescription: description, method: "LOCAL" },
-    })
-  ).json();
+  const generatedResponse = await request.post(`${api}/resume-studio/${resume.id}/tailor`, {
+    headers,
+    data: { title: "Draft", jobDescription: description, method: "LOCAL" },
+  });
+  expect(generatedResponse.ok()).toBeTruthy();
+  const generated = await generatedResponse.json();
   const draft = generated.draft;
   const edit = {
     kind: "RESUME_VERSION",
@@ -388,29 +410,6 @@ test("resume APIs enforce validation, ownership, unavailable AI and stale-write 
     ).status(),
   ).toBe(404);
 });
-function textPdf() {
-  const stream =
-    "BT /F1 12 Tf 50 750 Td (Asha Rao - Operations) Tj 0 -20 Td (- Prepared monthly reports) Tj 0 -20 Td (- Managed supplier invoices) Tj ET";
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
-  ];
-  let data = "%PDF-1.4\n";
-  const offsets = [0];
-  objects.forEach((o, i) => {
-    offsets.push(Buffer.byteLength(data));
-    data += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = Buffer.byteLength(data);
-  data += `xref\n0 6\n0000000000 65535 f \n${offsets
-    .slice(1)
-    .map((o) => `${String(o).padStart(10, "0")} 00000 n \n`)
-    .join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  return Buffer.from(data);
-}
 test("real PDF imports save immediately; malformed files preserve originals; mobile remains usable", async ({
   page,
   request,
@@ -453,6 +452,7 @@ test("real PDF imports save immediately; malformed files preserve originals; mob
   await resumeStep(page,1);
   await page.getByLabel("Job description", { exact: true }).fill(description);
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page
     .getByRole("button", { name: "Create tailored draft", exact: true })
     .click();
@@ -476,9 +476,10 @@ test("AI consent and quota failure never discard the original or silently fall b
   const headers = await account(page, request);
   await importText(page);
   await resumeStep(page,1);
+  await expect(page.getByRole('radio',{name:/^AI tailoring/})).toBeChecked();
   await page.getByLabel("Job description", { exact: true }).fill(description);
   await resumeStep(page,1);
-  await page.getByLabel("Tailoring method").selectOption("AI");
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^AI tailoring/}).check();
   await expect(page.getByRole("button", { name: "Create tailored draft", exact: true })).toBeDisabled();
   let calls = 0;
   await page.route("**/resume-studio/*/tailor", async route => {
@@ -496,7 +497,7 @@ test("AI consent and quota failure never discard the original or silently fall b
   expect(await (await request.get(`${api}/workspace/items`, { headers })).json()).toHaveLength(0);
   await page.unroute("**/resume-studio/*/tailor");
   await resumeStep(page,1);
-  await page.getByLabel("Tailoring method").selectOption("LOCAL");
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await resumeStep(page,1);
   await page.getByRole("button", { name: "Create tailored draft", exact: true }).click();
   await expect(page.getByLabel("Proposed version", { exact: true })).toBeVisible();
@@ -548,6 +549,7 @@ test("LaTeX import, source save, tailoring, approval and compiled export preserv
   await resumeStep(page,1);
   await page.getByLabel("Version title").fill("Java tailored source");
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page.getByRole("button",{name:"Create tailored draft",exact:true}).click();
 
   await expect(page.getByLabel("Proposed version",{exact:true})).toHaveValue(/Developed Java services and used PostgreSQL/);
@@ -582,6 +584,11 @@ test("LaTeX import, source save, tailoring, approval and compiled export preserv
   const latest=await (await request.get(`${api}/resumes`,{headers})).json();
   expect(latest[0].latexSource).toBe(updated);
   await page.screenshot({path:"test-results/resume-latex.png",fullPage:true});
+  await page.route('**/resume-studio/capabilities',route=>route.fulfill({json:{aiAvailable:false,pdfAvailable:false,provider:'Groq',model:'unavailable-contract'}}));
+  await page.reload();await page.locator('.resume-library .document-row').filter({hasText:'Java tailored source'}).click();await resumeStep(page,3);
+  await expect(page.getByRole('button',{name:'Download LaTeX PDF',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Preview validated PDF',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Download LaTeX source',exact:true})).toBeEnabled();
 });
 
 test("configured AI performs a real evidence-grounded rewrite", async ({page,request}) => {

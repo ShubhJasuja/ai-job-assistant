@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixture-test';
 
 test('keeps server synonym and multi-field matches visible', async ({ page }) => {
   await page.route('**/api/v1/jobs/suggestions*', route => route.fulfill({ json: [] }));

@@ -29,6 +29,7 @@ services:
     restart: unless-stopped
 
   backend:
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: Dockerfile.backend
@@ -44,9 +45,12 @@ services:
       - REDIS_PORT=6379
       - JWT_SECRET=${JWT_SECRET:?Set a strong JWT_SECRET}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:?Set trusted HTTPS origins}
-      - RESUME_AI_ENABLED=false
+      - RESUME_AI_ENABLED=${RESUME_AI_ENABLED:-false}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - RESUME_AI_MODEL=${RESUME_AI_MODEL:-openai/gpt-oss-20b}
+      - RESUME_AI_CALLS_PER_MINUTE=${RESUME_AI_CALLS_PER_MINUTE:-8}
+      - RESUME_AI_CALLS_PER_DAY=${RESUME_AI_CALLS_PER_DAY:-80}
       - RESUME_PDF_ENABLED=false
-      - AI_PROVIDER=${AI_PROVIDER:-noop}
       - AI_ENABLED=false
       - ACCOUNT_MAIL_ENABLED=${ACCOUNT_MAIL_ENABLED:-false}
       - ACCOUNT_SIGN_IN_EMAIL_ENABLED=${ACCOUNT_SIGN_IN_EMAIL_ENABLED:-true}

@@ -123,6 +123,8 @@ resume-ai:
   enabled: ${RESUME_AI_ENABLED:false}
   api-key: ${GROQ_API_KEY:}
   model: ${RESUME_AI_MODEL:openai/gpt-oss-20b}
+  calls-per-minute: ${RESUME_AI_CALLS_PER_MINUTE:8}
+  calls-per-day: ${RESUME_AI_CALLS_PER_DAY:80}
 
 # Requires the locally built isolated compiler image; disabled by default.
 resume-pdf:

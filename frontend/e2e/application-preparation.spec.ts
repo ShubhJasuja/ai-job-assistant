@@ -1,8 +1,8 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {adminHeaders} from './admin-fixture';
 import {validatePackage} from '../../extension/package.js';
-const api='http://127.0.0.1:8080/api/v1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 
 test('reviewed employer handoff preserves exact materials and never claims submission',async({page,request})=>{
   const suffix=randomUUID();

@@ -1,4 +1,4 @@
-import {expect,test,Page} from '@playwright/test';
+import {expect,test,Page} from './fixture-test';
 
 async function discovery(page:Page) {
   const requests:URL[]=[];const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));

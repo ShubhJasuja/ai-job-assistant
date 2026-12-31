@@ -1,7 +1,7 @@
-import {test,expect,Page} from '@playwright/test';
+import {test,expect,Page} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {resumeStep} from './resume-flow';
-const api='http://127.0.0.1:8080/api/v1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 async function account(page:Page){
   const response=await page.request.post(`${api}/auth/register`,{data:{name:'Session fixture',email:`session-${randomUUID()}@example.test`,password:'Session-Fixture-Password1'}});
   expect(response.ok()).toBeTruthy();const token=(await response.json()).accessToken as string;

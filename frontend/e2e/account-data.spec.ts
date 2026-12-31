@@ -1,7 +1,7 @@
-import {test,expect,Page} from '@playwright/test';
+import {test,expect,Page} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-const root='http://127.0.0.1:8080/api/v1';
+const root=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 async function account(page:Page){
   const email=`lifecycle-${randomUUID()}@example.test`,password='Lifecycle-Fixture-Password1';
   const response=await page.request.post(`${root}/auth/register`,{data:{email,password,name:'Lifecycle fixture'}});expect(response.ok()).toBeTruthy();

@@ -25,6 +25,8 @@ The connection lasts at most 30 minutes and ends when either page closes, the ac
 
 Connections use a one-use random link and Chrome's external messaging port. Account credentials remain in the signed-in website, never in the extension or employer page. Only the configured Pathwise origin can connect. Local builds allow loopback addresses; set `PATHWISE_PUBLIC_ORIGIN=https://your-domain.example` when packaging a public build. This replaces those local matches with the exact public origin. The manifest public key stabilizes the unpacked extension ID; it is not a published store signature. Store distribution still requires the owner's publisher setup.
 
+For a store release, update the manifest version, build the origin-scoped ZIP, and upload it through the owner's publisher dashboard. If the signed store item uses a different ID from the unpacked archive, set its exact ID in `VITE_PATHWISE_EXTENSION_ID` and rebuild the website. Test the signed installation on the exact website domain before advertising store availability. Use the publisher dashboard for updates. For the unpacked archive, download the updated ZIP and reload the extracted extension from the browser's Extensions page. [Chrome Web Store publishing](https://developer.chrome.com/docs/webstore/publish)
+
 ## Optional saved-preparation file fallback
 
 1. Review candidate details, screening answers and the exact saved resume in Pathwise. Optional details include explicit given/family names and phone country; these are never inferred from your full name or the job's location.

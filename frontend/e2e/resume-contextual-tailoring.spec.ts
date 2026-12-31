@@ -1,10 +1,10 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {textPdf} from './pdf-fixture';
 import {resumeStep} from './resume-flow';
 
-const api='http://127.0.0.1:8080/api/v1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 const password='Contextual-Resume-Fixture1';
 const lines=[
   'Example Candidate','example@example.test','Projects','MiniCache',

@@ -1,7 +1,7 @@
-import {test,expect,Page,APIRequestContext} from '@playwright/test';
+import {test,expect,Page,APIRequestContext} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-const api='http://127.0.0.1:8080/api/v1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 async function account(page:Page,request:APIRequestContext){const email=`workflow-${randomUUID()}@example.test`;const response=await request.post(`${api}/auth/register`,{data:{email,password:'Workflow-Fixture-Password1',name:'Workflow Tester'}});expect(response.ok()).toBeTruthy();const token=(await response.json()).accessToken;await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);return {headers:{Authorization:`Bearer ${token}`},email};}
 
 test('resume library deletion protects originals and application snapshots and restores exact LaTeX',async({page,request})=>{
@@ -10,7 +10,7 @@ test('resume library deletion protects originals and application snapshots and r
   const unused=await (await request.post(`${api}/resumes`,{headers,data:{title:'Unused original',content:'Unused candidate text'}})).json();
   const version=await (await request.post(`${api}/workspace/items`,{headers,data:{kind:'RESUME_VERSION',title:'Recoverable version',content:original.content,resumeId:original.id,jobDescription:'Required Java and PostgreSQL experience.'}})).json();expect(version.latexSource).toBeTruthy();
   expect((await request.post(`${api}/workspace/items/${version.id}/approve`,{headers,data:{content:version.content,revision:version.revision}})).ok()).toBeTruthy();
-  const jobs=await (await request.get(`${api}/jobs/search?limit=24&location=India`)).json();const job=jobs.items.find((j:{applicationUrl?:string})=>j.applicationUrl?.startsWith('https://'));expect(job).toBeTruthy();
+  const jobs=await (await request.get(`${api}/jobs/search?limit=24&location=India&active=true`)).json();const job=jobs.items.find((j:{applicationUrl?:string})=>j.applicationUrl?.startsWith('https://'));expect(job).toBeTruthy();
   const prepared=await request.post(`${api}/application-assistance/drafts`,{headers,data:{jobId:job.id,versionId:version.id,name:'Workflow Tester',email,answers:{},format:'TEXT'}});expect(prepared.ok()).toBeTruthy();const snapshot=await prepared.json();
   await page.goto('/#Resumes');await page.getByRole('button',{name:'Skip tour',exact:true}).click();page.on('dialog',d=>d.accept());await page.screenshot({path:'../target/simplified-library-desktop.png',fullPage:false});
   await page.getByRole('button',{name:'Delete tailored version Recoverable version',exact:true}).click();await expect(page.getByRole('button',{name:'Undo deletion'})).toBeVisible();
@@ -28,7 +28,7 @@ test('resume library deletion protects originals and application snapshots and r
 });
 
 test('applications default to a compact list with a focused drawer and optional small board',async({page,request})=>{
-  const {headers}=await account(page,request);const jobs=await (await request.get(`${api}/jobs/search?limit=1&location=India`)).json();const job=jobs.items[0];
+  const {headers}=await account(page,request);const jobs=await (await request.get(`${api}/jobs/search?limit=1&location=India&active=true`)).json();const job=jobs.items[0];
   const created=await request.post(`${api}/applications?jobId=${job.id}`,{headers});expect(created.ok()).toBeTruthy();const app=await created.json();
   await page.goto('/#Applications');await expect(page.getByRole('button',{name:'List',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByLabel('Application board')).toHaveCount(0);await expect(page.getByLabel('Notes',{exact:true})).toHaveCount(0);await page.screenshot({path:'../target/simplified-applications-desktop.png',fullPage:false});
   await page.getByLabel('Search applications').fill('unlikely-no-match');await expect(page.getByRole('heading',{name:'No applications match these filters'})).toBeVisible();await page.getByRole('button',{name:'Clear filters',exact:true}).click();

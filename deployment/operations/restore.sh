@@ -18,14 +18,17 @@ age -d -i "$AGE_IDENTITY_FILE" -o "$scratch/ledger-metadata.json" "$LEDGER_DIR/m
 snapshot_epoch=$(date -u -d "$(jq -er .createdAt "$scratch/metadata.json")" +%s)
 ledger_epoch=$(date -u -d "$(jq -er .createdAt "$scratch/ledger-metadata.json")" +%s)
 now=$(date -u +%s)
-(( now-snapshot_epoch <= 1209600 && snapshot_epoch <= now && ledger_epoch >= snapshot_epoch && now-ledger_epoch <= 300 )) || { echo 'Use a backup within 14 days and a current independent deletion ledger (within five minutes).' >&2; exit 1; }
+(( now-snapshot_epoch <= 1209600 && snapshot_epoch <= now && ledger_epoch >= snapshot_epoch && ledger_epoch <= now && now-ledger_epoch <= 300 )) || { echo 'Use a backup within 14 days and a current independent deletion ledger (within five minutes).' >&2; exit 1; }
 # Complete AEAD verification before sending anything to PostgreSQL.
 age -d -i "$AGE_IDENTITY_FILE" -o "$scratch/database.dump" "$SNAPSHOT_DIR/database.dump.age"
 age -d -i "$AGE_IDENTITY_FILE" -o "$scratch/deletions.csv" "$LEDGER_DIR/deletions.csv.age"
 pg_restore --list "$scratch/database.dump" > /dev/null
-pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$PGDATABASE" "$scratch/database.dump"
+# One transaction covers the dump and privacy reconciliation. A producer error
+# prevents the final COMMIT from reaching PostgreSQL.
 {
-  printf 'BEGIN;\nCREATE TEMP TABLE restored_deletions(former_user_id BIGINT NOT NULL,deleted_at TIMESTAMPTZ NOT NULL);\nCOPY restored_deletions FROM STDIN WITH CSV HEADER;\n'
+  printf 'BEGIN;\n'
+  pg_restore --no-owner --no-privileges --file=- "$scratch/database.dump"
+  printf '\nSET LOCAL search_path TO public, pg_temp;\nCREATE TEMP TABLE restored_deletions(former_user_id BIGINT NOT NULL,deleted_at TIMESTAMPTZ NOT NULL);\nCOPY restored_deletions FROM STDIN WITH CSV HEADER;\n'
   cat "$scratch/deletions.csv"
   printf '\\.\n'
   cat /opt/pathwise-operations/reconcile-deletions.sql

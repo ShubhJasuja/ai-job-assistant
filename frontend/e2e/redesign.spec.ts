@@ -1,7 +1,7 @@
 import {resumeStep} from "./resume-flow";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixture-test";
 import { randomUUID } from "node:crypto";
-const api = "http://127.0.0.1:8080/api/v1";
+const api = (process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 
 test("landing works with keyboard, reduced motion, and mobile without horizontal overflow", async ({
   page,
@@ -111,6 +111,7 @@ test("resume tour persists dismissal; mobile comparison and restore preserve ori
   await resumeStep(page,1);
   await page.getByLabel("Version title").fill("Design review");
   await resumeStep(page,1);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page
     .getByRole("button", { name: "Create tailored draft", exact: true })
     .click();
@@ -225,8 +226,11 @@ test("workspace pages retain distinct workflows at desktop and mobile sizes", as
         ),
       )
       .toBe(true);
-    if (view === "Applications")
-      await expect(page.getByRole('button',{name:'List',exact:true})).toHaveAttribute('aria-pressed','true');
+    if (view === "Applications") {
+      await expect(page.getByRole('heading', {name:'Your next opportunity starts here'})).toBeVisible();
+      await expect(page.getByRole('button',{name:'List',exact:true})).toHaveCount(0);
+      await expect(page.getByRole('button',{name:'Discover roles →',exact:true})).toBeVisible();
+    }
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
   await page

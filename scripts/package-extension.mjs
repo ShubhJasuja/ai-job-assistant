@@ -4,7 +4,7 @@ import path from 'node:path';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const publicOrigin=process.env.PATHWISE_PUBLIC_ORIGIN?.trim();
 let approvedOrigin;
-if(publicOrigin){const url=new URL(publicOrigin);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')throw Error('PATHWISE_PUBLIC_ORIGIN must be an exact HTTPS website origin.');approvedOrigin=url.origin;}
+if(publicOrigin){const url=new URL(publicOrigin);if(url.protocol!=='https:'||url.origin!==publicOrigin)throw Error('PATHWISE_PUBLIC_ORIGIN must be an exact HTTPS website origin.');approvedOrigin=url.origin;}
 const table=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 const crc=bytes=>{let value=0xffffffff;for(const byte of bytes)value=table[(value^byte)&255]^(value>>>8);return (value^0xffffffff)>>>0;};
 const local=[],central=[];let offset=0;

@@ -1,9 +1,9 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {textPdf} from './pdf-fixture';
 import {resumeStep} from './resume-flow';
-const api='http://127.0.0.1:8080/api/v1',password='Original-PDF-Browser1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1',password='Original-PDF-Browser1';
 
 test('one-page PDF retains exact bytes for original download and autofill; tailored PDF remains complete and compact',async({page,request})=>{
  test.setTimeout(90000);const registration=await request.post(api+'/auth/register',{data:{email:`pdf-layout-${randomUUID()}@example.test`,password,name:'Candidate Example'}});expect(registration.ok()).toBeTruthy();const token=(await registration.json()).accessToken,headers={Authorization:`Bearer ${token}`};

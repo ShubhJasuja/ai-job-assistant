@@ -1,6 +1,6 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID} from 'node:crypto';
-const api='http://127.0.0.1:8080/api/v1';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 
 test('anonymous private deep links retain their destination through sign-in',async({page,request})=>{
   const email=`deep-link-${randomUUID()}@example.test`;const password='Deep-Link-Fixture-Password1';
@@ -32,6 +32,7 @@ test('permanent authenticated Home and sliding resume panels preserve data and a
   await expect(page.getByLabel('Resume content',{exact:true})).toHaveValue(original);
   await page.getByRole('button',{name:'Continue to Job Description →'}).click();
   await expect(page.getByLabel('Job description',{exact:true})).toHaveValue(description);
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page.getByRole('button',{name:'Create tailored draft',exact:true}).click();
   await expect(page.getByLabel('Proposed version',{exact:true})).toBeVisible();
   await expect(page.locator('#resume-job')).toHaveCount(0);

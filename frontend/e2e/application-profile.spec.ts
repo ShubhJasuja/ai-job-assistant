@@ -1,13 +1,13 @@
-import {test,expect,Page} from '@playwright/test';
+import {test,expect,Page} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {adminHeaders} from './admin-fixture';
-const root='http://127.0.0.1:8080/api/v1';
+const root=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 async function account(page:Page){
   const email=`application-profile-${randomUUID()}@example.test`;
   const response=await page.request.post(`${root}/auth/register`,{data:{email,password:'Profile-Fixture-Password1',name:'Asha Rao',preferredRole:'Operations coordinator',location:'India'}});expect(response.ok()).toBeTruthy();
   const token=(await response.json()).accessToken;
   await page.addInitScript(value=>{if(!sessionStorage.getItem('profile-fixture-seeded')){localStorage.setItem('jwt_token',value);sessionStorage.setItem('profile-fixture-seeded','1');}},token);
-  await page.goto('/#Profile');await expect(page.getByRole('heading',{name:'Ready for your next application.',exact:true})).toBeVisible();return {Authorization:`Bearer ${token}`};
+  await page.goto('/#Profile');await expect(page.getByRole('heading',{name:'Application details',exact:true})).toBeVisible();return {Authorization:`Bearer ${token}`};
 }
 const confirmation=(page:Page)=>page.getByRole('checkbox',{name:'I reviewed these details and the selected resume. Use the selected skills to personalize my matches.',exact:true});
 async function saved(page:Page){await expect(page.getByText('Application details saved. You will still review each employer form before filling.',{exact:true})).toBeVisible();}

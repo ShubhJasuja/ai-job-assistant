@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
+import BrandIcon from './BrandIcon';
 
 export const productRoutes = [
   ['Overview','Home'], ['Discover jobs','Discover Jobs'], ['Saved jobs','Saved Jobs'],
@@ -29,8 +30,8 @@ export default function ProductHeader({home=false, authenticated, name, navigate
       {home&&<><button onClick={()=>navigate('Overview')} aria-current="page">Home</button>
       <button onClick={()=>navigate('Discover jobs')}>Discover Jobs</button>
       <button onClick={()=>navigate('Resumes')}>Resume Studio</button></>}
-      <details name="pathwise-header-menu" className="product-menu"><summary>{home?'More':'Menu'} <span aria-hidden="true">⌄</span></summary><div>{productRoutes.map(([route,label])=><button key={route} onClick={e=>{closeMenu(e.currentTarget);navigate(route);}}>{label}</button>)}</div></details>
+      <details name="pathwise-header-menu" className="product-menu"><summary><BrandIcon name="Menu"/>{home?'More':'Menu'}</summary><div>{productRoutes.map(([route,label])=><button key={route} onClick={e=>{closeMenu(e.currentTarget);navigate(route);}}>{label}</button>)}</div></details>
     </nav>
-    {authenticated?<details name="pathwise-header-menu" className="product-menu account-menu"><summary>{name||'My account'} <span aria-hidden="true">⌄</span></summary><div><button onClick={e=>{closeMenu(e.currentTarget);navigate('Profile');}}>Profile</button><button onClick={e=>{closeMenu(e.currentTarget);navigate('Settings');}}>Settings</button><button onClick={e=>{closeMenu(e.currentTarget);signOut();}}>Sign out</button></div></details>:<button className="header-sign-in" onClick={signIn}>Sign in ↗</button>}
+    {authenticated?<details name="pathwise-header-menu" className="product-menu account-menu"><summary><BrandIcon name="Profile"/><span className="account-name">{name||'My account'}</span></summary><div><button onClick={e=>{closeMenu(e.currentTarget);navigate('Profile');}}>Profile</button><button onClick={e=>{closeMenu(e.currentTarget);navigate('Settings');}}>Settings</button><button onClick={e=>{closeMenu(e.currentTarget);signOut();}}>Sign out</button></div></details>:<button className="header-sign-in" onClick={signIn}>Sign in ↗</button>}
   </motion.header>;
 }

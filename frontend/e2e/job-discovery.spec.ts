@@ -1,7 +1,7 @@
 import { adminHeaders } from "./admin-fixture";
 import {openDiscoveryFilters} from './discovery-controls';
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixture-test';
 
 const apiBase = process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080';
 
@@ -90,7 +90,7 @@ test.describe('Pathwise job discovery and tracking', () => {
       name: 'Search jobs by role, technology, or company',
     });
     await roleSearch.fill(`no-match-${randomUUID()}`);
-    await expect(page.getByRole('heading', { name: 'No roles found just yet' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No roles match your search' })).toBeVisible();
 
     await page.route('**/api/v1/discovery/page*', (route) => route.abort());
     await roleSearch.fill(`network-error-${randomUUID()}`);

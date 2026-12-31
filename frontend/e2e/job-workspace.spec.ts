@@ -1,8 +1,8 @@
-import {test,expect,Page,APIRequestContext} from '@playwright/test';
+import {test,expect,Page,APIRequestContext} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {adminHeaders} from './admin-fixture';
-const api='http://127.0.0.1:8080/api/v1';
-const original='Candidate Example\nSUMMARY\nBackend developer with Java project experience.\nPROJECTS\n- Built a Java service and tested REST APIs.\nSKILLS\nJava, SQL, testing';
+const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
+const original='Candidate Example\nSUMMARY\nBackend developer with Java project experience.\nPROJECTS\n- Worked on a project where I used Java to build a service and test REST APIs.\nSKILLS\nJava, SQL, testing';
 async function setup(page:Page,request:APIRequestContext,authenticated=true){
   const suffix=randomUUID(),email=`job-tools-${suffix}@example.test`,password='Workspace-Fixture-Password1';
   const registration=await request.post(`${api}/auth/register`,{data:{email,password,name:'Candidate Example'}});expect(registration.ok()).toBeTruthy();const token=(await registration.json()).accessToken,headers={Authorization:`Bearer ${token}`};
@@ -18,7 +18,8 @@ test('job workspace keeps real resume edits and role practice together without a
   try{
     const dialog=page.getByRole('dialog',{name:data.job.title});await expect(dialog.getByRole('button',{name:'Prepare application',exact:true})).toHaveCount(0);await expect(dialog.locator('.job-facts')).toContainText('Not provided');
     await dialog.getByRole('button',{name:'Tailor my resume',exact:false}).click();await expect(dialog.getByLabel('Job description',{exact:true})).toHaveValue(data.job.description);await expect(dialog.getByLabel('Live resume content preview')).toContainText('Candidate Example');
-    await dialog.getByRole('button',{name:'Create tailored draft'}).click();await expect(dialog.getByLabel('Proposed version')).toBeVisible();const savedText=await dialog.getByLabel('Proposed version').inputValue();
+    await dialog.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
+    await dialog.getByRole('button',{name:'Create tailored draft'}).click();await expect(dialog.getByLabel('Proposed version')).toBeVisible();const savedText=await dialog.getByLabel('Proposed version').inputValue();expect(savedText).not.toBe(original);
     await dialog.getByLabel('Proposed version').fill(savedText+'\nAvailable to discuss these projects.');
     await dialog.getByRole('button',{name:'Practice',exact:true}).click();await dialog.getByRole('button',{name:'Build my answer →'}).click();await dialog.getByLabel('Your answer',{exact:true}).fill('I built a Java service, tested the API and explained the tradeoffs.');
     await dialog.getByRole('button',{name:'Resume',exact:true}).click();await expect(dialog.getByLabel('Proposed version')).toHaveValue(savedText+'\nAvailable to discuss these projects.');await expect(dialog.getByLabel('Live resume content preview')).toContainText('Available to discuss these projects.');
@@ -30,7 +31,7 @@ test('job workspace keeps real resume edits and role practice together without a
     const items=await(await request.get(`${api}/workspace/items`,{headers:data.headers})).json();expect(items.find((i:{kind:string})=>i.kind==='INTERVIEW').jobId).toBe(data.job.id);expect(items.find((i:{kind:string})=>i.kind==='RESUME_VERSION').reviewed).toBe(true);
     expect(await(await request.get(`${api}/applications`,{headers:data.headers})).json()).toHaveLength(0);
     await dialog.getByRole('button',{name:'About the role'}).click();await page.screenshot({path:'../target/job-workspace-desktop.png'});for(const width of [390,320]){await page.setViewportSize({width,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(dialog.getByRole('link',{name:'Apply on employer site ↗'})).toBeVisible();}await page.screenshot({path:'../target/job-workspace-mobile.png'});
-    await dialog.getByRole('button',{name:'Close job details'}).click();await expect(dialog).toHaveCount(0);await page.getByRole('button',{name:data.job.title,exact:true}).click();await page.getByRole('button',{name:'Practice',exact:true}).click();await page.locator('.interview-library summary').click();await page.locator('.interview-library .document-row').first().click();await expect(page.getByLabel('Your answer',{exact:true})).toHaveValue('I built a Java service, tested the API and explained the tradeoffs.');expect(errors).toEqual([]);
+    await dialog.getByRole('button',{name:'Close job details'}).click();await expect(dialog).toHaveCount(0);await page.getByRole('button',{name:data.job.title,exact:true}).click();await page.getByRole('button',{name:'Practice',exact:true}).click();await expect(page.getByRole('heading',{name:'Saved answers',exact:true})).toBeVisible();await page.locator('.interview-library .document-row').first().click();await expect(page.getByLabel('Your answer',{exact:true})).toHaveValue('I built a Java service, tested the API and explained the tradeoffs.');expect(errors).toEqual([]);
   }finally{await data.cleanup();}
 });
 

@@ -77,7 +77,14 @@ INSERT INTO account_action_tokens(token_hash,user_id,purpose,created_at,expires_
     Ops $targetDb $restore -DatabaseName tampered -ExpectFailure
     $empty='SELECT count(*) FROM pg_tables WHERE schemaname=''public'';' | docker exec -i $targetDb psql -XAt -U audit -d tampered
     if($empty -ne '0'){throw 'Tampered archive altered the target.'}
-    Write-Output 'Backup/restore passed: encryption, signed integrity, real restore, deletion replay, shared-data preservation, credential/approval invalidation, non-empty refusal and tamper refusal.'
+    docker exec $targetDb createdb -U audit incomplete_schema
+    if($LASTEXITCODE -ne 0){throw 'Cannot create empty rollback-test target.'}
+    $null=Sql $sourceDb 'DROP TABLE application_preparation_events;'
+    Ops $sourceDb '/opt/pathwise-operations/backup.sh; /opt/pathwise-operations/ledger.sh'
+    Ops $targetDb $restore -DatabaseName incomplete_schema -ExpectFailure
+    $empty='SELECT count(*) FROM pg_tables WHERE schemaname=''public'';' | docker exec -i $targetDb psql -XAt -U audit -d incomplete_schema
+    if($empty -ne '0'){throw 'Failed deletion reconciliation left a partially restored database.'}
+    Write-Output 'Backup/restore passed: encryption, signed integrity, real restore, deletion replay, shared-data preservation, credential/approval invalidation, non-empty and tamper refusal, and atomic rollback on failed reconciliation.'
 }finally{
     foreach($container in $created){docker rm -f $container | Out-Null}
     foreach($volume in @($backupVolume,$keyVolume)){docker volume rm $volume *> $null}

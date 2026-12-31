@@ -1,6 +1,8 @@
+import BrandIcon from './BrandIcon';
 import {applicationProfileAPI} from './services/applicationProfile';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import ResumeProgress from './ResumeProgress';
+import ChoiceField from './ChoiceField';
 import { ChangeEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "./services/api";
 import {
@@ -12,6 +14,7 @@ import "./resume-studio.css";
 import ResumeTour from './ResumeTour';
 import ResumeChanges from './ResumeChanges';
 import ResumeBuilder from './ResumeBuilder';
+import { LATEX_IMPORT_CONTENT, readResumeImport, RESUME_IMPORT_HINT, resumeImportType } from './resumeImport';
 const PdfDocument=lazy(()=>import('./PdfDocument'));
 
 type Props = {
@@ -65,11 +68,11 @@ function ResumeEditor({
     if (!tour && next > 0 && (!base || baseDirty)) {setError("Save the original resume before continuing.");return;}
     if (!tour && next > 1 && !draft) {setError("Generate a tailored draft before reviewing.");return;}
     if (!tour && next > 2 && (!draft?.reviewed || draftDirty || contextDirty)) {setError("Save and approve this version before exporting.");return;}
-    setDirection(next >= step ? 1 : -1); setStep(next); setLibraryOpen(next===0); setError("");
+    setDirection(next >= step ? 1 : -1); setStep(next); setLibraryOpen(next===0&&window.matchMedia('(min-width: 1101px)').matches); setError("");
     document.querySelector('.resume-studio')?.scrollIntoView({block:'start',behavior:'instant'});
   }
   const [originals, setOriginals] = useState<ResumeDocument[]>([]);
-  const [libraryOpen,setLibraryOpen]=useState(true);
+  const [libraryOpen,setLibraryOpen]=useState(()=>window.matchMedia('(min-width: 1101px)').matches);
   const [trash,setTrash]=useState<WorkspaceItem[]>([]);
   const [undoId,setUndoId]=useState<number|null>(null);
   const [versions, setVersions] = useState<WorkspaceItem[]>([]);
@@ -88,6 +91,7 @@ function ResumeEditor({
   const [draftDirty, setDraftDirty] = useState(false);
   const [contextDirty, setContextDirty] = useState(false);
   const [method, setMethod] = useState<"LOCAL" | "AI">("LOCAL");
+  const methodChosen = useRef(false);
   const [consent, setConsent] = useState(false);
   const [contextOpen,setContextOpen]=useState(true);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
@@ -129,7 +133,10 @@ function ResumeEditor({
     api
       .get<Capabilities>("/resume-studio/capabilities")
       .then((r) => {
-        if (active) setCapabilities(r.data);
+        if (active) {
+          setCapabilities(r.data);
+          if (!methodChosen.current) setMethod(r.data.aiAvailable ? 'AI' : 'LOCAL');
+        }
       })
       .catch(() => {
         if (active) setCapabilities(null);
@@ -250,22 +257,12 @@ function ResumeEditor({
   async function importDocument(file: File) {
     if (lock.current || !canLeave()) return;
     await action("Importing and saving original…", async () => {
-      if (file.size > 1000000 || file.size === 0)
-        throw new Error("Choose a non-empty TEX, PDF or TXT file up to 1 MB.");
-      const title=file.name.replace(/\.[^.]+$/, "").slice(0,255)||"Imported resume";
-      let text: string, importedPdf: ResumeDocument | undefined;
-      if (/\.tex$/i.test(file.name)) { text = await file.text(); } else if (/\.pdf$/i.test(file.name)) {
-        importedPdf = await workspaceAPI.importPdf(file,title);
-        text = importedPdf.content;
-      } else if (/\.txt$/i.test(file.name)) text = await file.text();
-      else
-        throw new Error(
-          "Import a single-file .tex source, text-based PDF, or UTF-8 TXT. DOCX and scanned PDFs are not supported.",
-        );
-      if (!text.trim() || text.length > 100000 || text.includes("\u0000"))
-        throw new Error(
-          "The file must contain readable text, up to 100,000 characters.",
-        );
+      const type = resumeImportType(file);
+      const tex = type === "tex";
+      const title=file.name.replace(/\.[^.]+$/, "").trim().slice(0,255)||"Imported resume";
+      const importedPdf = type === "pdf" ? await workspaceAPI.importPdf(file,title) : undefined;
+      const source = type === "pdf" ? "" : await readResumeImport(file,type);
+      const text = importedPdf?.content ?? (tex ? LATEX_IMPORT_CONTENT : source);
       // Keep extracted text recoverable even if persistence fails. Imports never populate a proposed version.
       setBase(null);
       setBaseTitle(title);
@@ -275,9 +272,8 @@ function ResumeEditor({
       setDraftText("");
       setDraftDirty(false);
       setContextDirty(false);
-      const tex = /\.tex$/i.test(file.name);
-      setFormat(tex ? "LATEX" : "TEXT"); setSourceText(tex ? text : "");
-      const saved = importedPdf ?? await workspaceAPI.saveResume({ title, content: text, format: tex ? "LATEX" : "TEXT", latexSource: tex ? text : undefined });
+      setFormat(tex ? "LATEX" : "TEXT"); setSourceText(tex ? source : "");
+      const saved = importedPdf ?? await workspaceAPI.saveResume({ title, content: text, format: tex ? "LATEX" : "TEXT", latexSource: tex ? source : undefined });
       rememberOriginal(saved);
       setDraftTitle(embedded&&suggestedTitle?suggestedTitle.slice(0,255):`${saved.title.slice(0, 235)} — tailored`);
       if(embedded)setStep(1);
@@ -365,7 +361,8 @@ function ResumeEditor({
         setDescription(result.data.draft.jobDescription || description);
         setExplanation(result.data.explanation);
         setPreview(false);
-        setNotice(result.data.warning ? "Partial AI draft saved. "+result.data.warning : "Tailored draft created and saved. Compare it with your original, then approve when ready.");
+        setNotice(result.data.warning ? "Partial AI draft saved. "+result.data.warning
+          : "Tailored draft created and saved. Compare it with your original, then approve when ready.");
       },
     );
   }
@@ -444,9 +441,6 @@ function ResumeEditor({
     <section className={`resume-studio ${embedded?'embedded-resume':''}`} aria-busy={!!busy}>
       <header className="resume-heading">
         <div>
-          <span className="resume-eyebrow">
-            YOUR EXPERIENCE, CLEARLY PRESENTED
-          </span>
           <h1>{embedded?'Resume':'Resume studio'}</h1>
           <p>Tailor with confidence. Keep your original intact.</p>
         </div>
@@ -561,7 +555,7 @@ function ResumeEditor({
             </div>
             <fieldset disabled={!!busy}>
               <label className="resume-upload" onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';}} onDrop={e=>{e.preventDefault();if(e.dataTransfer.files.length!==1){setError('Drop one resume file at a time.');return;}void importDocument(e.dataTransfer.files[0]);}}>
-                Import original (TEX, PDF or TXT)
+                <span className="upload-title"><BrandIcon name="Resumes"/><strong>Import original (TEX, PDF or TXT)</strong></span>
                 <span className="upload-hint">Drop your document here, or choose a file.</span>
                 <input
                   aria-label="Import original resume"
@@ -570,11 +564,11 @@ function ResumeEditor({
                   onChange={(e) => void importFile(e)}
                 />
                 <small>
-                  Up to 1 MB. Text-based PDFs only; review extraction before
+                  {RESUME_IMPORT_HINT}. Text-based PDFs only; review extraction before
                   use. Original PDFs keep their exact layout for unchanged downloads. Upload resumes manually on employer forms. Import .tex to preserve the template when tailoring.
                 </small>
               </label>
-              {base && <div className="imported-document" role="status"><span aria-hidden="true">▤</span><div><strong>{base.title}</strong><small>{format === 'LATEX' ? 'Original LaTeX template retained' : base.originalPdfAvailable ? `Original PDF retained · ${base.originalPdfPages} ${base.originalPdfPages===1?'page':'pages'}` : 'Text extracted · inspect the content below'} · {baseDirty ? 'Unsaved edits' : 'Saved to your library'}</small></div></div>}
+              {base && <div className="imported-document" role="status"><BrandIcon name="Resumes"/><div><strong>{base.title}</strong><small>{format === 'LATEX' ? 'Original LaTeX template retained' : base.originalPdfAvailable ? `Original PDF retained · ${base.originalPdfPages} ${base.originalPdfPages===1?'page':'pages'}` : 'Text extracted · inspect the content below'} · {baseDirty ? 'Unsaved edits' : 'Saved to your library'}</small></div></div>}
               {base?.originalPdfAvailable&&<p className="field-help">Unchanged downloads use the exact uploaded PDF. Employer resume uploads are manual. Edited or tailored text needs a new PDF; upload the original .tex source to retain that template.</p>}
               <label>
                 Document title
@@ -670,31 +664,12 @@ function ResumeEditor({
                   placeholder="e.g. Operations coordinator — Acme"
                 />
               </label>
-              <label>
-                Tailoring method
-                <select
-                  aria-label="Tailoring method"
-                  value={method}
-                  onChange={(e) => {
-                    setMethod(e.target.value as "LOCAL" | "AI");
-                    setConsent(false);
-                  }}
-                >
-                  <option value="LOCAL">Local · evidence optimization</option>
-                  <option value="AI" disabled={!capabilities?.aiAvailable}>
-                    AI · contextual rewriting
-                    {!capabilities?.aiAvailable ? " (setup required)" : ""}
-                  </option>
-                </select>
-              </label>
+              <ChoiceField label="Tailoring method" value={method} onChange={value=>{methodChosen.current=true;setMethod(value as 'LOCAL'|'AI');setConsent(false);}}
+                options={[{value:'LOCAL',label:'Local refinement',hint:'Clarity, job terminology and evidence ordering'},{value:'AI',label:'AI tailoring',hint:capabilities?.aiAvailable?'Contextual rewriting and evidence review':'Setup required',disabled:!capabilities?.aiAvailable}]} />
               <p className="resume-help">
-                Tailoring improves supported wording and prioritizes relevant evidence.
+                {method === 'LOCAL' ? 'Local mode removes supported filler, clarifies work and prioritizes existing evidence. It does not perform open-ended semantic rewriting. An unchanged result will not create a duplicate draft.' : 'AI rewrites how your actual work, methods and evidenced results are explained for this job, then checks the edits against your original evidence. Missing qualifications are not added.'}{' '}
                 Review every change against your original; missing qualifications must not be added.
                 LaTeX versions keep bullet positions and template structure.
-              </p>
-              <p className="resume-help">
-                {method === 'LOCAL' ? 'Local mode removes supported filler, clarifies work and prioritizes existing evidence. It does not perform open-ended semantic rewriting. An unchanged result will not create a duplicate draft.' : 'AI rewrites how your actual work, methods and evidenced results are explained for this job, then checks the edits against your original evidence. Missing qualifications are not added.'}
-                {' '}Review every change. LaTeX versions retain bullet positions and template structure.
               </p>
               {!capabilities?.aiAvailable && (
                 <details className="resume-ai-setup">
@@ -770,11 +745,13 @@ function ResumeEditor({
               </div>
             ) : (
               <>
-                {draft.analysis && <section className="resume-score" aria-label="Job Relevance Improvement Score"><h3>Job Relevance Improvement Score</h3>{draftDirty || contextDirty ? <p>Save your changes to refresh the comparison. These edits have not been scored.</p> : <><motion.div key={`${draft.analysis.originalScore}-${draft.analysis.tailoredScore}`} initial={{opacity:.4}} animate={{opacity:1}} transition={{duration:.35}} className="resume-score-grid"><div>Original Resume Relevance<strong>{draft.analysis.originalScore === null ? "Unavailable" : `${draft.analysis.originalScore}/100`}</strong></div><div>Tailored Resume Relevance<strong>{draft.analysis.tailoredScore === null ? "Unavailable" : `${draft.analysis.tailoredScore}/100`}</strong></div><div>Improvement<strong>{draft.analysis.improvement === null ? "Unavailable" : `${draft.analysis.improvement > 0 ? "+" : ""}${draft.analysis.improvement} percentage points`}</strong></div></motion.div><p>Internal relevance estimate, not an ATS score or hiring prediction. Clearer writing may keep the same score when the documented qualifications are unchanged.</p><details><summary>Requirements and change summary · {draft.analysis.changes.length} changed lines</summary><p>{draft.analysis.explanation}</p><p>Required concepts: {draft.analysis.requiredTerms.join(", ") || "Not identified"}</p><p>Preferred concepts: {draft.analysis.preferredTerms.join(", ") || "None explicitly marked"}</p><p>{draft.analysis.unchangedLines} lines unchanged. Text changes: {draft.analysis.changes.length === 0 ? "None." : "Review the edits below; a changed line alone does not prove better writing."}</p>{draft.analysis.changes.map((c,i)=><article className="resume-change" key={i}><strong>{c.type} · line {c.line}</strong><div><del>{c.before || "(empty)"}</del></div><div><ins>{c.after || "(removed)"}</ins></div></article>)}</details></>}</section>}
-                {draft.analysis && !draftDirty && !contextDirty && <ResumeChanges analysis={draft.analysis} text={draftText} disabled={!!busy} onChange={text=>{setDraftText(text);setDraftDirty(true);setNotice("Original wording restored in this edit. Save the draft to persist your decision.");}} />}
-                {explanation && (
-                  <p className="resume-explanation">{explanation}</p>
-                )}
+                {draft.analysis && <section className="resume-score" aria-label="Job Relevance Improvement Score"><h3>Job Relevance Improvement Score</h3>{draftDirty || contextDirty ? <p>Save your changes to refresh the comparison. These edits have not been scored.</p> : <><motion.div key={`${draft.analysis.originalScore}-${draft.analysis.tailoredScore}`} initial={{opacity:.4}} animate={{opacity:1}} transition={{duration:.35}} className="resume-score-grid"><div>Original Resume Relevance<strong>{draft.analysis.originalScore === null ? "Unavailable" : `${draft.analysis.originalScore}/100`}</strong></div><div>Tailored Resume Relevance<strong>{draft.analysis.tailoredScore === null ? "Unavailable" : `${draft.analysis.tailoredScore}/100`}</strong></div><div>Improvement<strong>{draft.analysis.improvement === null ? "Unavailable" : `${draft.analysis.improvement > 0 ? "+" : ""}${draft.analysis.improvement} percentage points`}</strong></div></motion.div><p className="score-caveat">Internal relevance estimate, not an ATS score or hiring prediction. Clearer writing may keep the same score when the documented qualifications are unchanged.</p><details><summary>Requirements and change summary · {draft.analysis.changes.length} changed lines</summary><p>{draft.analysis.explanation}</p>{explanation&&<p className="resume-explanation">{explanation}</p>}<p>Required concepts: {draft.analysis.requiredTerms.join(", ") || "Not identified"}</p><p>Preferred concepts: {draft.analysis.preferredTerms.join(", ") || "None explicitly marked"}</p><p>{draft.analysis.unchangedLines} lines unchanged. Text changes: {draft.analysis.changes.length === 0 ? "None." : "Review the edits below; a changed line alone does not prove better writing."}</p>{draft.analysis.changes.map((c,i)=><article className="resume-change" key={i}><strong>{c.type} · line {c.line}</strong><div><del>{c.before || "(empty)"}</del></div><div><ins>{c.after || "(removed)"}</ins></div></article>)}</details></>}</section>}
+                {draft.analysis && !draftDirty && !contextDirty && <>
+                  <p className="resume-help"><strong>{draft.analysis.changes.length} changed lines.</strong>{' '}{draft.analysis.improvement!==null&&draft.analysis.improvement>0?'The increase comes from clearer requirement context or matching the job’s equivalent terminology.':draft.analysis.changes.length?'Wording changed; the measured match did not increase. A copy edit cannot create missing experience.':'No supported changes were found. Check the extracted PDF text and the missing evidence below.'}</p>
+                  {!!draft.analysis.missingTerms?.length&&<p className="resume-help"><strong>Not evidenced in your original:</strong> {draft.analysis.missingTerms.join(', ')}. These requirements were not added to your resume.</p>}
+                  <ResumeChanges analysis={draft.analysis} text={draftText} disabled={!!busy} onChange={text=>{setDraftText(text);setDraftDirty(true);setNotice("Original wording restored in this edit. Save the draft to persist your decision.");}} />
+                </>}
+
                 {!draft.originalContent && (
                   <p className="resume-help">
                     This older version has no stored snapshot. The comparison
@@ -881,13 +858,13 @@ function ResumeEditor({
                   </button>
                   <button
                     className="secondary-button"
-                    disabled={!!busy || draftDirty || !draft.reviewed}
-                    onClick={() => { if(draft.latexSource&&capabilities?.pdfAvailable === false) {setError("PDF compilation is not enabled on this server. Download the LaTeX source instead.");return;} void exportSource("pdf"); }}
+                    disabled={!!busy || draftDirty || !draft.reviewed || !!draft.latexSource && capabilities?.pdfAvailable !== true}
+                    onClick={() => void exportSource("pdf")}
                   >
                     {draft.latexSource ? "Download LaTeX PDF" : "Download PDF"}
                   </button>
                   {!draft.latexSource&&<><button className="secondary-button" disabled={!!busy||draftDirty||!draft.reviewed} onClick={()=>void exportSource('pdf',true)}>Preview saved PDF</button><button className="secondary-button" disabled={!!busy||draftDirty||!draft.reviewed} onClick={()=>void exportSource('docx')}>Download DOCX</button></>}
-                  {draft.latexSource && <><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed || capabilities?.pdfAvailable === false} onClick={()=>void exportSource("pdf",true)}>Preview validated PDF</button><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed} onClick={()=>void exportSource("tex")}>Download LaTeX source</button></>}
+                  {draft.latexSource && <><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed || capabilities?.pdfAvailable !== true} onClick={()=>void exportSource("pdf",true)}>Preview validated PDF</button><button className="secondary-button" disabled={!!busy || draftDirty || !draft.reviewed} onClick={()=>void exportSource("tex")}>Download LaTeX source</button></>}
                   <button className="resume-delete" disabled={!!busy} onClick={()=>void removeVersion(draft)}>Delete version</button>
                 </div>
           </> : <p>Create and review a tailored version to unlock export.</p>}

@@ -50,9 +50,29 @@ public final class ResumePdfWorker {
         Path work=Files.createTempDirectory("pathwise-pdf-");
         try(var listener=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))){
             try(var positive=new java.net.Socket("127.0.0.1",listener.getLocalPort());var accepted=listener.accept()){if(!positive.isConnected()||!accepted.isConnected())throw new IllegalStateException("Network control listener did not start.");}
-            String script="test ! -e /app/app.jar && test ! -e /var/run/docker.sock && test -z \"${RESUME_PDF_WORKER_SECRET+x}\" && test -z \"${DB_PASSWORD+x}\" && grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status && ! touch /usr/share/pathwise-pdf-write-probe && printf sandbox-ready";
-            var result=IsolatedTexCompiler.run(IsolatedTexCompiler.sandbox(work,List.of("/bin/sh","-c",script)),10);if(result.exit()!=0||!result.output().contains("sandbox-ready"))throw new IllegalStateException("PDF filesystem/environment/capability sandbox check failed.");
-            var network=IsolatedTexCompiler.run(IsolatedTexCompiler.sandbox(work,List.of("/bin/bash","-c","exec 3<>/dev/tcp/127.0.0.1/\"$1\"","probe",Integer.toString(listener.getLocalPort()))),5);if(network.exit()==0)throw new IllegalStateException("The compiler can reach its parent network.");
+            String script="""
+                test ! -e /app/app.jar && test ! -e /var/run/docker.sock || exit 71
+                test -z "${RESUME_PDF_WORKER_SECRET+x}" && test -z "${DB_PASSWORD+x}" || exit 72
+                grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status || exit 73
+                ! touch /usr/share/pathwise-pdf-write-probe || exit 74
+                printf sandbox-ready
+                """;
+            var result=IsolatedTexCompiler.run(IsolatedTexCompiler.sandbox(work,List.of("/bin/sh","-c",script)),10);
+            if(result.exit()!=0||!result.output().contains("sandbox-ready")){
+                String check=switch(result.exit()){
+                    case 71 -> "private filesystem";
+                    case 72 -> "cleared environment";
+                    case 73 -> "zero effective capabilities";
+                    case 74 -> "read-only runtime";
+                    default -> "sandbox launch (check the host user namespace, seccomp and AppArmor settings)";
+                };
+                throw new IllegalStateException("PDF worker preflight failed: "+check+".");
+            }
+            var network=IsolatedTexCompiler.run(IsolatedTexCompiler.sandbox(work,List.of("/bin/bash","-c",
+                "if (exec 3<>/dev/tcp/127.0.0.1/\"$1\") 2>/dev/null; then exit 75; fi; printf network-isolated",
+                "probe",Integer.toString(listener.getLocalPort()))),5);
+            if(network.exit()==75)throw new IllegalStateException("The compiler can reach its parent network.");
+            if(network.exit()!=0||!network.output().contains("network-isolated"))throw new IllegalStateException("PDF network isolation preflight did not execute.");
             long started=System.nanoTime();try{IsolatedTexCompiler.run(IsolatedTexCompiler.sandbox(work,List.of("/bin/sh","-c","sleep 30")),1);throw new IllegalStateException("Compiler timeout did not stop the process.");}catch(ResponseStatusException timeout){if(timeout.getStatusCode().value()!=504||TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()-started)>7)throw new IllegalStateException("Compiler timeout cleanup failed.");}
             Path link=work.resolve("unsafe-output.pdf");Files.createSymbolicLink(link,Path.of("/proc/self/environ"));try{IsolatedTexCompiler.read(link,8000000);throw new IllegalStateException("Compiler output followed an unsafe link.");}catch(IOException expected){Files.delete(link);}
         }finally{IsolatedTexCompiler.remove(work);}

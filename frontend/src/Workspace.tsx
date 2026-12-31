@@ -1,4 +1,5 @@
 import SavedSearches from './SavedSearches';
+import ChoiceField from './ChoiceField';
 import {SavedJobFilters} from './services/savedSearch';
 import {signOut} from './services/api';
 import {AccountSecurity} from './AccountAccess';
@@ -241,17 +242,17 @@ export default function Workspace({
     Resumes:
       "Build your base resume. Review changes against a role. Keep every approved version.",
     Applications:
-      "A clear view of your pipeline, conversations, and next steps.",
+      "Track outcomes, notes and follow-ups.",
     Profile:
-      "Give your matches better context. You control what goes into your profile.",
+      "Your details and job preferences.",
     "Saved searches":
-      "Keep your searches and follow-up reminders in one place.",
+      "Saved filters and email preferences.",
     "Cover letters":
-      "Write a focused introduction, then review every claim before using it.",
+      "Write, review and save a focused introduction.",
     "Interview prep":
-      "Prepare for the role with a focused question bank and your own evidence.",
+      "Practice questions grounded in your experience.",
     Settings:
-      "Manage your workspace and understand which features are available.",
+      "Account, privacy and preferences.",
   };
   if (!token)
     return (
@@ -541,30 +542,9 @@ export default function Workspace({
                     }}
                   />
                 </label>
-                <label>
-                  Work preference
-                  <select
-                    value={
-                      profile.remotePreference === null
-                        ? "any"
-                        : String(profile.remotePreference)
-                    }
-                    onChange={(e) => {
-                      setProfile({
-                        ...profile,
-                        remotePreference:
-                          e.target.value === "any"
-                            ? null
-                            : e.target.value === "true",
-                      });
-                      setDirty(true);
-                    }}
-                  >
-                    <option value="any">Open to any arrangement</option>
-                    <option value="true">Remote or hybrid</option>
-                    <option value="false">On site</option>
-                  </select>
-                </label>
+                <ChoiceField className="work-preference-choice" label="Work preference" value={profile.remotePreference===null?'any':String(profile.remotePreference)}
+                  onChange={value=>{setProfile({...profile,remotePreference:value==='any'?null:value==='true'});setDirty(true);}}
+                  options={[{value:'any',label:'Any arrangement'},{value:'true',label:'Remote or hybrid'},{value:'false',label:'On site'}]} />
                 <label>
                   Skills, separated by commas
                   <input
@@ -791,6 +771,7 @@ export default function Workspace({
                     <button
                       type="button"
                       className={!preview ? "selected" : ""}
+                      aria-pressed={!preview}
                       onClick={() => setPreview(false)}
                     >
                       Write
@@ -798,6 +779,7 @@ export default function Workspace({
                     <button
                       type="button"
                       className={preview ? "selected" : ""}
+                      aria-pressed={preview}
                       onClick={() => setPreview(true)}
                     >
                       Letter preview
@@ -921,14 +903,11 @@ Close with a brief thank-you."
           )}
           {view === "Settings" && (
             <div className="workspace-columns settings-columns">
-              <article className="workspace-card">
+              <article className="workspace-card settings-main">
                 <h2>Account & privacy</h2>
+                {profile.name&&<p>{profile.name}</p>}
                 <p>
-                  {profile.name} · {profile.email}
-                </p>
-                <p>
-                  Your resumes, drafts, notes, and reminders are tied to your
-                  signed-in account.
+                  Manage your details, security and data.
                 </p>
                 <button
                   className="secondary-button"
@@ -938,7 +917,6 @@ Close with a brief thank-you."
                 </button>
                 <hr />
                 <AccountSecurity/>
-                <BrowserAssistance/>
                 <AccountDataControls/>
                 <ProductFeedback onDirty={setDirty}/>
                 <hr/>
@@ -955,15 +933,15 @@ Close with a brief thank-you."
                 <button className="secondary-button" onClick={()=>{if(window.confirm('Sign out of all devices, including this one?'))void signOut(true);}}>Sign out of all devices</button>
                 </div>
               </article>
-              <article className="workspace-card">
-                <h2>Workspace capabilities</h2>
+              <aside className="settings-aside"><details className="workspace-card capabilities-card">
+                <summary>Working with Pathwise</summary>
                 <div className="capability-row">
                   <span>AI suggestions</span>
-                  <b>Off by default</b>
+                  <b>Optional</b>
                 </div>
                 <p>
-                  Manual editing and reviewed versions work without AI. Provider
-                  activation requires separate configuration.
+                  Optional providers are configured separately. Manual editing and
+                  reviewed versions remain available.
                 </p>
                 <div className="capability-row">
                   <span>Application submission</span>
@@ -975,13 +953,13 @@ Close with a brief thank-you."
                 </p>
                 <div className="capability-row">
                   <span>Notifications</span>
-                  <b>In workspace</b>
+                  <b>Your preferences</b>
                 </div>
                 <p>
-                  Saved searches and reminders are stored here. Email delivery
-                  has not been enabled.
+                  Saved searches and reminders stay in your account. Email delivery
+                  depends on site configuration and your saved preferences.
                 </p>
-              </article>
+              </details><BrowserAssistance/></aside>
             </div>
           )}
         </>

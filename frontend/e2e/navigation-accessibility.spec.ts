@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixture-test';
 import { randomUUID } from 'node:crypto';
 
 test.use({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' });
@@ -48,7 +48,7 @@ test('expanded Discovery filters fit a narrow screen and clearing search restore
 });
 
 test('a populated application list fits the tablet workspace', async ({ page, request }) => {
-  const api = 'http://127.0.0.1:8080/api/v1';
+  const api = (process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
   const password = 'Tracker-Layout-Fixture1';
   const registration = await request.post(`${api}/auth/register`, {
     data: { email: `tracker-layout-${randomUUID()}@example.test`, name: 'Tracker layout fixture', password },

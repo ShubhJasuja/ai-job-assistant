@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
-const base = "http://127.0.0.1:8080/api/v1";
+import { expect, test } from "./fixture-test";
+const base = (process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 
 test("workspace persists resumes, applications, searches, letters and interview answers", async ({
   page,
@@ -130,6 +130,7 @@ test("workspace persists resumes, applications, searches, letters and interview 
   await expect(page.locator(".letter-paper")).toContainText(
     "reliable Java services",
   );
+  await expect(page.getByRole('button',{name:'Letter preview',exact:true})).toHaveAttribute('aria-pressed','true');
   await page
     .getByRole("button", { name: "Saved searches", exact: true })
     .click();

@@ -89,7 +89,15 @@ class ApplicationUiIntegrationTest {
                 Request request=route.request();String url="http://127.0.0.1:"+port+URI.create(request.url()).getRawPath();String query=URI.create(request.url()).getRawQuery();if(query!=null)url+="?"+query;
                 var headers=new HashMap<>(request.headers());headers.remove("origin");
                 var options=RequestOptions.create().setMethod(request.method());headers.forEach(options::setHeader);if(request.postDataBuffer()!=null)options.setData(request.postDataBuffer());
-                APIResponse response=context.request().fetch(url,options);if(response.status()>=400)System.out.println("Fixture API "+request.method()+" "+URI.create(url).getPath()+" returned "+response.status()+": "+response.text());route.fulfill(new Route.FulfillOptions().setResponse(response));response.dispose();
+                if(request.method().equals("POST")&&URI.create(url).getPath().equals("/api/v1/application-assistance/drafts")){
+                    // The browser client allows 100 seconds for saving a draft with a compiled attachment.
+                    options.setTimeout(100_000);
+                }
+                APIResponse response=context.request().fetch(url,options);
+                try{
+                    if(response.status()>=400)System.out.println("Fixture API "+request.method()+" "+URI.create(url).getPath()+" returned "+response.status());
+                    route.fulfill(new Route.FulfillOptions().setResponse(response));
+                }finally{response.dispose();}
             });
             Page page=context.newPage();page.onPageError(error->System.out.println("Fixture page error: "+error));
             try{page.navigate(origin+"/#Applications");
@@ -102,7 +110,9 @@ class ApplicationUiIntegrationTest {
             if(fillOnly)page.getByLabel("Attachment format",new Page.GetByLabelOptions().setExact(true)).selectOption("PDF");
             page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Save and review application →")).click();
             if(!mode.equals("api")){
-                page.getByLabel("I authorize filling this permitted form with the reviewed details and attachment. This does not submit an application.").check();
+                Locator consent=page.getByLabel("I authorize filling this permitted form with the reviewed details and attachment. This does not submit an application.");
+                if(fillOnly)consent.check(new Locator.CheckOptions().setTimeout(100_000));
+                else consent.check();
                 page.getByRole(AriaRole.BUTTON,new Page.GetByRoleOptions().setName("Automatically fill permitted form")).click();
                 assertThat(page.getByRole(AriaRole.HEADING,new Page.GetByRoleOptions().setName("Actual form results"))).isVisible(new com.microsoft.playwright.assertions.LocatorAssertions.IsVisibleOptions().setTimeout(workerCompletionTimeout()));
                 org.assertj.core.api.Assertions.assertThat(posts.get()).isZero();

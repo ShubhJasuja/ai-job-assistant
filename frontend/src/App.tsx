@@ -16,6 +16,7 @@ import type {JobPanel} from './JobWorkspace';
 const ApplicationPreparation=lazy(()=>import('./ApplicationPreparation'));
 const Landing = lazy(() => import('./Landing'));
 import BrandIcon from './BrandIcon';
+import ChoiceField from './ChoiceField';
 import './design-system.css';
 import './motion.css';
 import ProductHeader from './ProductHeader';
@@ -26,6 +27,7 @@ import EmployerHandoff, {useEmployerHandoff} from './EmployerHandoff';
 import {employerUrl} from './services/employer';
 import {JobFreshness,JobPay} from './job-metadata';
 import './job-metadata.css';
+import './studio-theme.css';
 
 type View = WorkspaceView | 'Discover jobs' | 'Saved jobs';
 type SuggestionField = JobSuggestionField;
@@ -173,6 +175,7 @@ export default function App() {
       return [];
     }
   });
+  const [savedTotal,setSavedTotal]=useState<number|null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [jobPanel,setJobPanel]=useState<JobPanel>('role');
@@ -334,7 +337,7 @@ export default function App() {
 
   useEffect(() => {
     const value = query.trim();
-    if (!value) {
+    if (landing || !value) {
       setKeywordSuggestions([]);
       return;
     }
@@ -348,11 +351,11 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [query]);
+  }, [query, landing]);
 
   useEffect(() => {
     const value = locationQuery.trim();
-    if (!value) {
+    if (landing || !value) {
       setLocationSuggestions([]);
       return;
     }
@@ -366,11 +369,11 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [locationQuery]);
+  }, [locationQuery, landing]);
 
   useEffect(() => {
     const value = companyQuery.trim();
-    if (!value) {
+    if (landing || !value) {
       setCompanySuggestions([]);
       return;
     }
@@ -384,11 +387,11 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [companyQuery]);
+  }, [companyQuery, landing]);
 
   useEffect(() => {
     const value = skillQuery.trim();
-    if (!value) {
+    if (landing || !value) {
       setSkillSuggestions([]);
       return;
     }
@@ -402,7 +405,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [skillQuery]);
+  }, [skillQuery, landing]);
 
   useEffect(() => {
     if (token) void loadApplications();
@@ -425,6 +428,17 @@ export default function App() {
     return jobs.filter((job) => job.isActive !== false &&
       (token || view !== 'Saved jobs' || savedIds.includes(job.id)));
   }, [jobs, savedIds, token, view]);
+
+  // Empty-state presentation uses the unfiltered saved count, not a filtered result count.
+  useEffect(()=>{
+    if(view!=='Saved jobs')return;
+    if(!token){setSavedTotal(savedIds.length);return;}
+    let active=true;setSavedTotal(null);
+    jobsAPI.discoverPage({state:'SAVED',offset:0,limit:1}).then(result=>{if(active)setSavedTotal(result.totalElements);}).catch(()=>{if(active)setSavedTotal(null);});
+    return()=>{active=false;};
+  },[view,token,savedIds.length]);
+  const shortlistEmpty=view==='Saved jobs'&&savedTotal===0&&!loading&&!loadError;
+  const filterCount=[companyQuery,skillQuery,sourceFilter,arrangementFilter,employmentFilter,experienceFilter,capabilityFilter,payFilter,remoteOnly,postedWithinDays,stateFilter!=='ALL'].filter(Boolean).length;
 
   const remoteCount = jobs.filter((job) => /remote/i.test(`${job.remoteStatus || ''} ${job.location || ''}`)).length;
   const companiesCount = new Set(jobs.map((job) => job.company).filter(Boolean)).size;
@@ -600,8 +614,8 @@ export default function App() {
       {!selectedJob && !authOpen && returnPrompt}
       <aside className="sidebar">
         <a className="brand" href="#Overview" onClick={e => { e.preventDefault(); setView('Overview'); }} aria-label="Pathwise home">
-          <span className="brand-mark"><span /></span>
-          <span className="brand-name">pathwise<span>.</span></span>
+          <span className="brand-mark"><BrandIcon name="Pathwise" /></span>
+          <span className="brand-name">Pathwise</span>
         </a>
 
         <div className="workspace-label">YOUR JOB SEARCH</div>
@@ -647,7 +661,7 @@ export default function App() {
             <span className="topbar-divider" />
             {token ? (
               <button className="user-chip" onClick={() => setView('Settings')}>
-                <span className="avatar avatar-top">{initials(accountName)}</span><span>{accountName || 'My account'}</span><span className="chevron">⌄</span>
+                <span className="avatar avatar-top">{initials(accountName)}</span><span>{accountName || 'My account'}</span>
               </button>
             ) : (
               <><button className="sign-in-button" onClick={() => { setRegisterMode(false); openAuth(); }}>Sign in</button><button className="primary-button" onClick={() => { openAuth(); setRegisterMode(true); }}>Create account →</button></>
@@ -698,19 +712,18 @@ export default function App() {
             </>
           )}
 
-          <section className="jobs-section">
+          <section className={`jobs-section ${view==='Saved jobs'?'shortlist-section':''}`}>
             <div className="section-heading">
               <div>
                 <div className="section-kicker">{view === 'Saved jobs' ? 'KEEP YOUR FAVORITES CLOSE' : 'EMPLOYER JOB BOARDS'}</div>
-                <h2>{view === 'Saved jobs' ? 'Your shortlist' : view === 'Discover jobs' ? 'Discover jobs' : view === 'Applications' ? 'Your application journey' : 'A few places to start'}</h2>
-                <p>{view === 'Saved jobs' ? 'The roles you have saved for a closer look.' : view === 'Applications' ? 'Keep your applications moving, one thoughtful step at a time.' : 'Search active openings, compare requirements, and prepare your application.'}</p>
+                <h1>{view === 'Saved jobs' ? 'Your shortlist' : view === 'Discover jobs' ? 'Discover jobs' : view === 'Applications' ? 'Your application journey' : 'A few places to start'}</h1>
+                <p>{view === 'Saved jobs' ? 'Saved roles to compare and return to.' : view === 'Applications' ? 'Keep your applications moving, one thoughtful step at a time.' : 'Recent openings, with clear employer details.'}</p>
               </div>
               <div className="section-heading-actions">
-                {view !== 'Applications' && <label className="freshness-control">Listing date<select aria-label="Posted within" value={postedWithinDays} onChange={e=>setPostedWithinDays(e.target.value)}><option value="">All dates · newest first</option><option value="1">Past 24 hours</option><option value="7">Past 7 days</option><option value="30">Past 30 days</option>{postedWithinDays&&!['1','7','30'].includes(postedWithinDays)&&<option value={postedWithinDays}>Past {postedWithinDays} days</option>}</select></label>}
-                {view !== 'Applications' && isAdmin && <button className="secondary-button" onClick={() => void refreshJobSources()} disabled={refreshBusy}>{refreshBusy ? 'Refreshing…' : '↻ Refresh jobs'}</button>}
-                {view !== 'Applications' && token && <button className="secondary-button" onClick={() => void workspaceAPI.save({ kind: 'SAVED_SEARCH', title: query || 'My job search', content: JSON.stringify({keyword:query,location:locationQuery,company:companyQuery,skill:skillQuery,remote:remoteOnly,postedWithinDays,source:sourceFilter,arrangement:arrangementFilter,employmentType:employmentFilter,experience:experienceFilter,capability:capabilityFilter,pay:payFilter,sort:sortMode}) }).then(()=>setToast('Search saved to your workspace')).catch(error=>setToast(getErrorMessage(error)))}>Save search</button>}
-                {view !== 'Applications' && isAdmin && <button className="secondary-button add-job-button" onClick={() => setManualJobOpen(true)}>＋ Add a job</button>}
-                {view !== 'Discover jobs' && <button className="text-link" onClick={() => setView('Discover jobs')}>Browse all roles <span>↗</span></button>}
+                {view === 'Discover jobs' && isAdmin && <button className="secondary-button" onClick={() => void refreshJobSources()} disabled={refreshBusy}>{refreshBusy ? 'Refreshing…' : '↻ Refresh jobs'}</button>}
+                {view === 'Discover jobs' && token && <button className="secondary-button" onClick={() => void workspaceAPI.save({ kind: 'SAVED_SEARCH', title: query || 'My job search', content: JSON.stringify({keyword:query,location:locationQuery,company:companyQuery,skill:skillQuery,remote:remoteOnly,postedWithinDays,source:sourceFilter,arrangement:arrangementFilter,employmentType:employmentFilter,experience:experienceFilter,capability:capabilityFilter,pay:payFilter,sort:sortMode}) }).then(()=>setToast('Search saved to your workspace')).catch(error=>setToast(getErrorMessage(error)))}>Save search</button>}
+                {view === 'Discover jobs' && isAdmin && <button className="secondary-button add-job-button" onClick={() => setManualJobOpen(true)}><BrandIcon name="Add"/>Add a job</button>}
+                {view !== 'Discover jobs' && !shortlistEmpty && <button className="text-link" onClick={() => setView('Discover jobs')}>Browse all roles <span>↗</span></button>}
               </div>
             </div>
 
@@ -759,10 +772,11 @@ export default function App() {
               )
             ) : (
               <>
+                <div className="discovery-controls" hidden={shortlistEmpty}>
                 <div className="discovery-search-row">
                   <div className="autocomplete-field search-autocomplete">
                     <div className="search-box">
-                      <span className="search-icon" aria-hidden="true">⌕</span>
+                      <span className="search-icon" aria-hidden="true"><BrandIcon name="Discover jobs" /></span>
                       <input
                         role="combobox"
                         aria-label="Search jobs by role, technology, or company"
@@ -843,14 +857,32 @@ export default function App() {
                   </div>
                 </div>
                 <div className="job-toolbar">
-                  <button className={`filter-button ${remoteOnly ? 'filter-active' : ''}`} onClick={() => setRemoteOnly((value) => !value)}>
-                    <span>☷</span> Remote friendly <span className="filter-toggle">{remoteOnly ? '✓' : '+'}</span>
+                  {view!=='Saved jobs'&&<><button aria-pressed={remoteOnly} className={`filter-button ${remoteOnly ? 'filter-active' : ''}`} onClick={() => setRemoteOnly((value) => !value)}>
+                    <BrandIcon name="Remote" /> Remote friendly {remoteOnly&&<BrandIcon name="Check"/>}
                   </button>
                   <button className="quick-filter" aria-pressed={employmentFilter==='INTERNSHIP'} onClick={()=>setEmploymentFilter(value=>value==='INTERNSHIP'?'':'INTERNSHIP')}>Internships</button>
                   <button className="quick-filter" aria-pressed={experienceFilter==='ENTRY_LEVEL'} onClick={()=>setExperienceFilter(value=>value==='ENTRY_LEVEL'?'':'ENTRY_LEVEL')}>Entry level</button>
                   <button className="quick-filter" aria-pressed={postedWithinDays==='7'} onClick={()=>setPostedWithinDays(value=>value==='7'?'':'7')}>Past week</button>
-                    <button className="quick-filter" aria-pressed={payFilter==='DISCLOSED'} onClick={()=>setPayFilter(value=>value==='DISCLOSED'?'':'DISCLOSED')}>Salary disclosed</button>
-                  {token && <label className="state-filter-label">Show
+                    <button className="quick-filter" aria-pressed={payFilter==='DISCLOSED'} onClick={()=>setPayFilter(value=>value==='DISCLOSED'?'':'DISCLOSED')}>Salary disclosed</button></>}
+                  <button className="secondary-button filters-trigger" aria-label={`${filtersOpen?'Hide':'Show'} filters${filterCount?`, ${filterCount} active`:''}`} aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}><BrandIcon name="Filters"/>Filters{filterCount>0&&<span className="filter-count" aria-hidden="true">{filterCount}</span>}</button>
+
+                </div>
+                <div className="discovery-order">
+                  <div className="results-count" aria-live="polite" aria-atomic="true">
+                    {loading ? 'Finding roles...' : totalJobCount > filteredJobs.length
+                      ? `${filteredJobs.length} of ${totalJobCount} roles`
+                      : `${totalJobCount} ${totalJobCount === 1 ? 'role' : 'roles'}`}
+                  </div>
+                  <ChoiceField className="compact-choice" label="Sort by" ariaLabel="Sort results" value={sortMode} onChange={value=>setSortMode(value as 'RECENT'|'RELEVANCE')} options={[{value:'RECENT',label:'Newest first'},{value:'RELEVANCE',label:'Relevance'}]} />
+                </div>
+
+                {Boolean(companyQuery||skillQuery||sourceFilter||arrangementFilter||employmentFilter||experienceFilter||capabilityFilter||payFilter||remoteOnly||postedWithinDays||stateFilter!=='ALL')&&<div className="active-search-filters" role="region" aria-label="Active search filters">
+                  {[companyQuery&&`Company: ${companyQuery}`,skillQuery&&`Skill: ${skillQuery}`,sourceFilter&&`Source: ${sourceFilter}`,arrangementFilter&&`Work: ${arrangementFilter.replace(/_/g,' ').toLowerCase()}`,employmentFilter&&`Type: ${employmentFilter.toLowerCase().replace(/_/g,' ')}`,experienceFilter&&`Level: ${experienceFilter.replace(/_/g,' ').toLowerCase()}`,capabilityFilter&&'Application method selected',payFilter&&(payFilter==='DISCLOSED'?'Salary disclosed':'Internship pay disclosed'),remoteOnly&&'Remote',postedWithinDays&&`Past ${postedWithinDays} days`,stateFilter!=='ALL'&&`Show: ${stateFilter.toLowerCase().replace(/_/g,' ')}`].filter(Boolean).map(value=><span key={String(value)}>{value}</span>)}
+                  <button className="text-link" onClick={()=>{setCompanyQuery('');setSkillQuery('');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setPayFilter('');setRemoteOnly(false);setPostedWithinDays('');setStateFilter('ALL');}}>Reset filters</button>
+                </div>}
+                <div className="discovery-filters" id="discovery-filters" hidden={!filtersOpen}>
+<label className="freshness-control">Listing date<select aria-label="Posted within" value={postedWithinDays} onChange={e=>setPostedWithinDays(e.target.value)}><option value="">All dates · newest first</option><option value="1">Past 24 hours</option><option value="7">Past 7 days</option><option value="30">Past 30 days</option>{postedWithinDays&&!['1','7','30'].includes(postedWithinDays)&&<option value={postedWithinDays}>Past {postedWithinDays} days</option>}</select></label>
+{token && <label className="state-filter-label">Show
                     <select value={stateFilter} onChange={(event) => setStateFilter(event.target.value)}>
                       <option value="ALL">All jobs</option>
                       <option value="INTERESTED">Interested</option>
@@ -858,19 +890,6 @@ export default function App() {
                       <option value="APPLIED">Applied</option>
                     </select>
                   </label>}
-                  <div className="results-count" aria-live="polite" aria-atomic="true">
-                    {loading ? 'Finding roles...' : totalJobCount > filteredJobs.length
-                      ? `${filteredJobs.length} of ${totalJobCount} roles`
-                      : `${totalJobCount} ${totalJobCount === 1 ? 'role' : 'roles'}`}
-                  </div>
-                  <label className="sort-results">Sort by<select aria-label="Sort results" title="Relevance orders keyword matches and your saved profile terms; it is separate from the fit estimate." value={sortMode} onChange={e=>setSortMode(e.target.value as 'RECENT'|'RELEVANCE')}><option value="RECENT">Newest first</option><option value="RELEVANCE">Relevance</option></select></label>
-                </div>
-                <button className="text-link filter-disclosure" aria-expanded={filtersOpen} aria-controls="discovery-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>{filtersOpen ? "Hide filters" : "Show filters"} · Company, skills & preferences</button>
-                {Boolean(companyQuery||skillQuery||sourceFilter||arrangementFilter||employmentFilter||experienceFilter||capabilityFilter||payFilter||remoteOnly||postedWithinDays||stateFilter!=='ALL')&&<div className="active-search-filters" role="region" aria-label="Active search filters">
-                  {[companyQuery&&`Company: ${companyQuery}`,skillQuery&&`Skill: ${skillQuery}`,sourceFilter&&`Source: ${sourceFilter}`,arrangementFilter&&`Work: ${arrangementFilter.replace(/_/g,' ').toLowerCase()}`,employmentFilter&&`Type: ${employmentFilter.toLowerCase().replace(/_/g,' ')}`,experienceFilter&&`Level: ${experienceFilter.replace(/_/g,' ').toLowerCase()}`,capabilityFilter&&'Application method selected',payFilter&&(payFilter==='DISCLOSED'?'Salary disclosed':'Internship pay disclosed'),remoteOnly&&'Remote',postedWithinDays&&`Past ${postedWithinDays} days`,stateFilter!=='ALL'&&`Show: ${stateFilter.toLowerCase().replace(/_/g,' ')}`].filter(Boolean).map(value=><span key={String(value)}>{value}</span>)}
-                  <button className="text-link" onClick={()=>{setCompanyQuery('');setSkillQuery('');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setPayFilter('');setRemoteOnly(false);setPostedWithinDays('');setStateFilter('ALL');}}>Reset filters</button>
-                </div>}
-                <div className="discovery-filters" id="discovery-filters" hidden={!filtersOpen}>
 <label>Compensation<select aria-label="Compensation" value={payFilter} onChange={e=>setPayFilter(e.target.value)}><option value="">Any pay availability</option><option value="DISCLOSED">Salary disclosed</option><option value="INTERNSHIP_WITH_PAY">Internship pay disclosed</option></select></label>
 <label>Job source<select aria-label="Job source" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value="">All sources</option><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option><option value="ashby">Ashby</option><option value="jooble">Jooble</option><option value="rss">RSS</option><option value="manual">Manual</option></select></label>
 <label>Work arrangement<select aria-label="Work arrangement" value={arrangementFilter} onChange={e=>setArrangementFilter(e.target.value)}><option value="">Any arrangement</option><option value="ON_SITE">On-site</option><option value="HYBRID">Hybrid</option><option value="REMOTE">Remote</option></select></label>
@@ -950,6 +969,7 @@ export default function App() {
                     <button className="clear-filters-button" onClick={() => { setCompanyQuery(''); setLocationQuery(''); setSkillQuery(''); setStateFilter('ALL');setSourceFilter('');setArrangementFilter('');setEmploymentFilter('');setExperienceFilter('');setCapabilityFilter('');setPayFilter(''); }}>Clear filters</button>}
                 </div>
 
+                </div>
                 {loadError ? (
                   <div className="empty-state error-state">
                     <div className="empty-illustration">!</div>
@@ -963,10 +983,10 @@ export default function App() {
                   </div>
                 ) : filteredJobs.length === 0 ? (
                   <div className="empty-state">
-                    <div className="empty-illustration">{view === 'Saved jobs' ? '♡' : '⌕'}</div>
-                    <h3>{view === 'Saved jobs' ? 'Your shortlist is a blank canvas' : 'No roles found just yet'}</h3>
-                    <p>{view === 'Saved jobs' ? 'Save interesting opportunities as you browse, and they’ll be waiting here.' : 'Try another search, or check back soon as new roles are added.'}</p>
-                    {view === 'Saved jobs' && <button className="secondary-button" onClick={() => setView('Discover jobs')}>Discover jobs <span>→</span></button>}
+                    <div className="empty-illustration"><BrandIcon name={view==='Saved jobs'?'Saved jobs':'Discover jobs'}/></div>
+                    <h3>{shortlistEmpty?'Your shortlist is empty':view==='Saved jobs'?'No saved roles match':'No roles match your search'}</h3>
+                    <p>{shortlistEmpty?'Save roles while browsing to compare them here.':view==='Saved jobs'?'Try another search or adjust your filters.':'Try another search or adjust your filters.'}</p>
+                    {view === 'Saved jobs' && <button className="primary-button" onClick={() => setView('Discover jobs')}>Discover jobs <span>→</span></button>}
                   </div>
                 ) : (
                   <div className="job-list">
@@ -983,10 +1003,10 @@ export default function App() {
                           <div className="job-tags">
                             {job.employmentType && <span className="job-tag">{job.employmentType.replace(/^[A-Z]+(?:_[A-Z]+)*$/, value => value[0] + value.slice(1).toLowerCase().replace(/_/g, ' '))}</span>}
                             {job.remoteStatus && <span className="job-tag tag-green">{job.remoteStatus.replace(/_/g, ' ')}</span>}
-                            {job.source && <span className="job-tag tag-muted">via {[...new Set([job.source,...(job.provenance||[]).map(p=>p.source)])].join(' · ')}</span>}
+
                             {(job.isActive===false||job.applicationCapability==='UNAVAILABLE')&&<span className="job-tag tag-muted">Applications unavailable</span>}
 
-                            <small className="job-checked">Last checked: {(job.lastCheckedAt||job.lastSeenAt)?new Date((job.lastCheckedAt||job.lastSeenAt)!).toLocaleDateString():'Not recorded'}{job.lastSeenAt && Date.now()-new Date(job.lastSeenAt).getTime()>7*86400000?' · Availability needs a fresh check':''}</small>
+                            {job.lastSeenAt&&Date.now()-new Date(job.lastSeenAt).getTime()>7*86400000&&<small className="job-checked">Availability needs a fresh check</small>}
                             {job.skills?.slice(0, 3).map((skill) => <span className="job-tag" key={skill}>{skill}</span>)}
                           </div>
                           <div className="job-card-meta">
@@ -1006,8 +1026,8 @@ export default function App() {
                           )}
                         </div>
                         <div className="job-actions">
-                          <button className={`save-button ${savedIds.includes(job.id) ? 'is-saved' : ''}`} aria-label={savedIds.includes(job.id) ? 'Remove saved role' : 'Save role'} onClick={() => toggleSaved(job)}>
-                            {savedIds.includes(job.id) ? '♥' : '♡'}
+                          <button className={`save-button ${savedIds.includes(job.id) ? 'is-saved' : ''}`} aria-pressed={savedIds.includes(job.id)} aria-label={savedIds.includes(job.id) ? 'Remove saved role' : 'Save role'} onClick={() => toggleSaved(job)}>
+                            <BrandIcon name="Saved jobs" />
                           </button>
                           {employerUrl(job) && <a className="primary-button job-apply-button" aria-label={job.source==='jooble'?'Open original listing ↗':'Apply on employer site ↗'} href={employerUrl(job)} target="_blank" rel="noopener noreferrer" onClick={()=>employerOpened(job)}>{job.source==='jooble'?'Open listing ↗':'Apply ↗'}</a>}
                           <button className="view-job-button" onClick={() => openJob(job)}>View role <span>↗</span></button>

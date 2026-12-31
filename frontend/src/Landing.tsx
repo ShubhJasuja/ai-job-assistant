@@ -58,7 +58,7 @@ export default function Landing({
     },
   });
   return (
-    <div className={`landing cinematic-landing ${token ? 'authenticated-home' : ''}`}>
+    <div className={`landing cinematic-landing ${token?'authenticated-home':''}`}>
       <ProductHeader home authenticated={!!token} name={accountName} navigate={navigate} signIn={signIn} signOut={signOut} />
       <main id="landing-content" tabIndex={-1}>
         {token && <HomePersonalization token={token} name={accountName} navigate={navigate} />}
@@ -190,6 +190,7 @@ export default function Landing({
             </small>
           </motion.div>
         </section>
+
         <Reveal className="landing-section problem-section">
           <p className="landing-eyebrow">LESS SCATTERED. MORE INTENTIONAL.</p>
           <h2>

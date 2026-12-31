@@ -1,6 +1,7 @@
 package com.jobassistant.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobassistant.security.DistributedRequestLimiter;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -12,6 +13,24 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class ResumeAiRankerTest {
+    @Test void blockedSharedBudgetNeverSendsResumeDataToProvider() {
+        var builder=RestClient.builder();
+        var server=MockRestServiceServer.bindTo(builder).build();
+        var budget=org.mockito.Mockito.mock(DistributedRequestLimiter.class);
+        org.mockito.Mockito.when(budget.admit("resume-ai:minute",8,60_000))
+            .thenReturn(new DistributedRequestLimiter.Decision(true,true,10));
+        org.mockito.Mockito.when(budget.admit("resume-ai:day",80,86_400_000))
+            .thenReturn(new DistributedRequestLimiter.Decision(true,false,500));
+        var client=new ResumeAiRanker(true,"test-key","model",new ObjectMapper(),builder.build(),budget,8,80);
+        var denied=assertThrows(ResponseStatusException.class,()->client.improve("- Built Java APIs.","Java"));
+        assertEquals(429,denied.getStatusCode().value());
+        assertTrue(denied.getReason().contains("daily"));
+
+        org.mockito.Mockito.when(budget.admit("resume-ai:minute",8,60_000))
+            .thenReturn(new DistributedRequestLimiter.Decision(false,false,5));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->client.rank("- Built Java APIs.","Java")).getStatusCode().value());
+        server.verify();
+    }
     @Test void copiedRequirementsAreRejectedBeforeTheVerifierAndCannotRaiseRelevance() throws Exception {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();

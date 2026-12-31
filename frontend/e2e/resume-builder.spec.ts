@@ -1,8 +1,8 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resumeStep} from './resume-flow';
-const base='http://127.0.0.1:8080/api/v1';
+const base=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 test('structured resume autosaves, survives reload and exports the actual saved PDF and editable DOCX',async({page,request})=>{
   const account=await page.request.post(`${base}/auth/register`,{data:{email:`builder-${randomUUID()}@example.test`,name:'Asha Rao',password:'Builder-Fixture-Password1'}});expect(account.ok()).toBeTruthy();
   const token=(await account.json()).accessToken;await page.addInitScript(t=>{if(!sessionStorage.getItem('fixture-seeded')){localStorage.setItem('jwt_token',t);sessionStorage.setItem('fixture-seeded','1');}},token);
@@ -25,6 +25,13 @@ test('structured resume autosaves, survives reload and exports the actual saved 
   await page.locator('.resume-library .document-row').filter({hasText:'Operations master'}).click();await page.getByRole('button',{name:'Edit details & design'}).click();await expect(page.getByLabel('Full name',{exact:true})).toHaveValue('Asha Rao');
   await page.screenshot({path:'../target/resume-design-evidence/builder-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'../target/resume-design-evidence/builder-mobile.png',fullPage:true});
+  await page.getByLabel('Full name',{exact:true}).fill('Asha Rao Singh');
+  await page.getByRole('button',{name:'Preview document',exact:true}).click();
+  await expect(page.locator('.builder-paper')).toContainText('Asha Rao Singh');
+  await expect(page.getByLabel('Full name',{exact:true})).toBeHidden();
+  await page.getByRole('button',{name:'Edit details',exact:true}).click();
+  await expect(page.getByLabel('Full name',{exact:true})).toHaveValue('Asha Rao Singh');
+  await expect(page.getByText('All changes saved',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
 test('a structured original completes local tailoring review and real PDF DOCX export without an external compiler',async({page,request})=>{
@@ -34,6 +41,7 @@ test('a structured original completes local tailoring review and real PDF DOCX e
   await page.addInitScript(t=>localStorage.setItem('jwt_token',t),token);await page.goto('/#resumes');await expect(page.getByRole('heading',{name:'Resume studio',exact:true})).toBeVisible();const skip=page.getByRole('button',{name:'Skip tour',exact:true});if(await skip.isVisible())await skip.click();
   await page.locator('.resume-library .document-row').filter({hasText:'Structured operations original'}).click();await resumeStep(page,1);
   await page.getByLabel('Job description',{exact:true}).fill('Operations coordinator: manage supplier invoices, reconcile invoices and maintain supplier records. Work with the accounting team.');
+  await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
   await page.getByRole('button',{name:'Create tailored draft',exact:true}).click();await expect(page.getByLabel('Proposed version',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:/I reviewed this version/}).click();await expect(page.getByText('Version approved. Any later edit requires review again.')).toBeVisible();await resumeStep(page,3);
   await page.getByRole('button',{name:'Preview saved PDF',exact:true}).click();await expect(page.getByRole('region',{name:'Validated saved resume PDF',exact:true})).toHaveAttribute('data-pdf-rendered','true');

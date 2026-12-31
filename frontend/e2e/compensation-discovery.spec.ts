@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect} from './fixture-test';
 
 test('compensation controls forward server filters, survive collapse and reset on mobile',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
@@ -20,7 +20,7 @@ test('compensation controls forward server filters, survive collapse and reset o
 });
 
 test('real public and personalized compensation pagination agrees and rejects invalid values',async({request})=>{
-  const api='http://127.0.0.1:8080/api/v1';
+  const api=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
   const identity=crypto.randomUUID();
   const registration=await request.post(`${api}/auth/register`,{data:{name:'Compensation test',email:`pay-${identity}@example.test`,password:`Fixture-${identity}-A1`}});
   expect(registration.ok()).toBeTruthy();const auth=await registration.json();const headers={Authorization:`Bearer ${auth.accessToken}`};

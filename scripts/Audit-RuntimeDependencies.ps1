@@ -2,7 +2,7 @@ param([string]$InventoryPath='target/runtime-dependencies.txt',[string]$OutputPa
 $ErrorActionPreference='Stop'
 # Generate the inventory using Maven dependency:list with includeScope=runtime.
 # Only public package coordinates/versions are sent to OSV; no source or private config.
-$packages=@(Get-Content -LiteralPath $InventoryPath | ForEach-Object {if($_ -match '^\s+([^:\s]+):([^:\s]+):jar:(?:[^:\s]+:)?([^:\s]+):(compile|runtime)(?:\s|$)'){@{name="$($Matches[1]):$($Matches[2])";version=$Matches[3]}}} | Sort-Object name,version -Unique)
+$packages=@(Get-Content -LiteralPath $InventoryPath | ForEach-Object {if($_ -match '^\s+([^:\s]+):([^:\s]+):jar:(?:[^:\s]+:)?([^:\s]+):(compile|runtime)(?:\s|$)'){[pscustomobject]@{name="$($Matches[1]):$($Matches[2])";version=$Matches[3]}}} | Sort-Object name,version -Unique)
 if(!$packages.Count){throw 'No runtime Maven coordinates were found.'}
 $findings=@()
 for($offset=0;$offset -lt $packages.Count;$offset+=100){

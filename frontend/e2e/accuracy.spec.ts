@@ -1,8 +1,8 @@
 import {openDiscoveryFilters} from './discovery-controls';
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixture-test";
 import { randomUUID } from "node:crypto";
 import { adminHeaders } from "./admin-fixture";
-const base = "http://127.0.0.1:8080/api/v1";
+const base = (process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 test("India discovery cleans descriptions and local tailoring preserves approved evidence", async ({
   page,
   request,
@@ -84,13 +84,14 @@ test("India discovery cleans descriptions and local tailoring preserves approved
       "Build Java services & APIs.",
     );
     await page.getByRole("button", {name:"Tailor my resume",exact:false}).click();
-    await page
+    await page.getByRole('group',{name:'Tailoring method',exact:true}).getByRole('radio',{name:/^Local refinement/}).check();
+  await page
       .getByRole("button", { name: "Create tailored draft", exact: true })
       .click();
     await expect(
       page.getByLabel("Proposed version", { exact: true }),
     ).toHaveValue(
-      "Experience\n- Built Java services\n- Prepared reports\nEducation\nBSc",
+      "Experience\n- Developed Java services\n- Prepared reports\nEducation\nBSc",
     );
     await expect(
       page.getByText(

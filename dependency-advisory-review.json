@@ -21,22 +21,130 @@
       "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249"
     },
     {
+      "id": "GHSA-j78m-9g88-c867",
+      "package": "io.jsonwebtoken:jjwt-impl",
+      "version": "0.12.6",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Pathwise verifies compact signed claims only. JwtService rejects every token that lacks exactly two separators before parsing, supplies no decryption key, and disables all compression algorithms. JwtTokenPurposeTest guards the input boundary.",
+      "source": "https://github.com/advisories/GHSA-j78m-9g88-c867"
+    },
+    {
+      "id": "GHSA-5jp2-w3vg-5w3x",
+      "package": "io.projectreactor:reactor-core",
+      "version": "3.7.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Lettuce brings Reactor into the classpath. Application Redis calls use the synchronous template and no application path constructs a Reactor bufferTimeout pipeline. Recheck when adding reactive streams or changing the Redis client.",
+      "source": "https://github.com/advisories/GHSA-5jp2-w3vg-5w3x"
+    },
+    {
+      "id": "GHSA-p9xf-3946-vr35",
+      "package": "io.projectreactor:reactor-core",
+      "version": "3.7.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Lettuce brings Reactor into the classpath. Application Redis calls use the synchronous template and no application path constructs a Reactor windowTimeout pipeline. Recheck when adding reactive streams or changing the Redis client.",
+      "source": "https://github.com/advisories/GHSA-p9xf-3946-vr35"
+    },
+    {
+      "id": "GHSA-96vf-qc2m-7q49",
+      "package": "org.springframework:spring-beans",
+      "version": "6.2.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Pathwise request bodies use JSON deserialization and file uploads use explicit multipart arguments. No request-bound bean exposes a self-populating list with nested bean elements. Recheck if property-path binding is added.",
+      "source": "https://spring.io/security/cve-2026-59282/"
+    },
+    {
+      "id": "GHSA-53cv-4frm-9p27",
+      "package": "org.springframework:spring-web",
+      "version": "6.2.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "The web runtime is servlet MVC on embedded Tomcat. The Jetty reactive response adapter does not handle Pathwise cookies. Recheck if changing servlet or reactive servers.",
+      "source": "https://spring.io/security/cve-2026-47889/"
+    },
+    {
+      "id": "GHSA-549f-4rpc-3rw9",
+      "package": "org.springframework:spring-web",
+      "version": "6.2.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "REST validation errors are serialized as JSON by GlobalExceptionHandler. Pathwise does not render field errors through HTML-escaped Errors or server-side views. Recheck before adding HTML views.",
+      "source": "https://spring.io/security/cve-2026-59281/"
+    },
+    {
+      "id": "GHSA-cqhh-73qg-8434",
+      "package": "org.springframework:spring-webmvc",
+      "version": "6.2.19",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "The application defines annotated REST controllers and no functional MVC routes or plain-text SSE. Recheck if functional streaming endpoints are introduced.",
+      "source": "https://spring.io/security/cve-2026-59313/"
+    },
+    {
       "id": "GHSA-j9f9-w8pj-32f8",
       "package": "org.springframework:spring-webmvc",
       "version": "6.2.19",
-      "reviewBy": "2026-11-30",
+      "reviewBy": "2027-01-31",
       "status": "not_applicable",
-      "reason": "Pathwise does not stream view fragments over Server-Sent Events. FrameworkExposureTest rejects fragment/SSE rendering return types on all application endpoints. Review before adding such a workflow or changing the framework.",
+      "reason": "FrameworkExposureTest checks that application endpoints are response-body handlers and do not return SSE view fragments. Recheck if server-side streaming or views are introduced.",
       "source": "https://spring.io/security/cve-2026-47890/"
     },
     {
       "id": "GHSA-pc63-qcmh-9cmg",
       "package": "org.springframework:spring-webmvc",
       "version": "6.2.19",
-      "reviewBy": "2026-11-30",
+      "reviewBy": "2027-01-31",
       "status": "not_applicable",
-      "reason": "No XsltView or XsltViewResolver is installed. Application handlers are response-body REST controllers, with no implicit wildcard XSLT view rendering. FrameworkExposureTest verifies these conditions. Review before enabling server-rendered views.",
+      "reason": "FrameworkExposureTest checks that no XSLT view or resolver is installed and that application handlers are response-body endpoints. Recheck if server-rendered views are added.",
       "source": "https://spring.io/security/cve-2026-47884/"
+    },
+    {
+      "id": "GHSA-qrf8-rpgm-gx6r",
+      "package": "org.springframework.boot:spring-boot-actuator-autoconfigure",
+      "version": "3.5.16",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "SecurityConfig supplies the active filter chain with explicit URL rules. Pathwise does not use EndpointRequest or PathRequest matchers. Recheck if the chain uses Boot endpoint or static resource matchers.",
+      "source": "https://spring.io/security/cve-2026-59414/"
+    },
+    {
+      "id": "GHSA-qrf8-rpgm-gx6r",
+      "package": "org.springframework.boot:spring-boot-autoconfigure",
+      "version": "3.5.16",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "SecurityConfig supplies the active filter chain with explicit URL rules. Pathwise does not use EndpointRequest or PathRequest matchers. Recheck if the chain uses Boot endpoint or static resource matchers.",
+      "source": "https://spring.io/security/cve-2026-59414/"
+    },
+    {
+      "id": "GHSA-vj7f-9q44-g5xv",
+      "package": "org.springframework.security:spring-security-core",
+      "version": "6.5.11",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Pathwise uses BCrypt, its own persisted session service and bearer JWT authentication. It does not configure HTTP Digest, Password4j Balloon/PBKDF2 password encoders, remember-me persistence token services or an OAuth2 authorization server.",
+      "source": "https://spring.io/security/cve-2026-59276/"
+    },
+    {
+      "id": "GHSA-vj7f-9q44-g5xv",
+      "package": "org.springframework.security:spring-security-web",
+      "version": "6.5.11",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "Pathwise uses BCrypt, its own persisted session service and bearer JWT authentication. It does not configure HTTP Digest, Password4j Balloon/PBKDF2 password encoders, remember-me persistence token services or an OAuth2 authorization server.",
+      "source": "https://spring.io/security/cve-2026-59276/"
+    },
+    {
+      "id": "GHSA-jvvm-h938-83p5",
+      "package": "org.springframework.security:spring-security-web",
+      "version": "6.5.11",
+      "reviewBy": "2027-01-31",
+      "status": "not_applicable",
+      "reason": "SecurityConfig registers fixed request patterns and Java predicates. No request or configuration binds untrusted input to ELRequestMatcher. Recheck if configurable authorization expressions are introduced.",
+      "source": "https://spring.io/security/cve-2026-59273/"
     }
   ]
 }

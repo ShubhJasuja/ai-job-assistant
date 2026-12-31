@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixture-test';
 import { writeFile } from 'node:fs/promises';
 
 test.use({ video: 'off', reducedMotion: 'no-preference', viewport: { width: 1440, height: 1000 } });

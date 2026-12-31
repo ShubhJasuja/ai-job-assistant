@@ -1,7 +1,7 @@
-import {test,expect,Page} from '@playwright/test';
+import {test,expect,Page} from './fixture-test';
 import {randomUUID} from 'node:crypto';
 import {resumeStep} from './resume-flow';
-const root='http://127.0.0.1:8080/api/v1';
+const root=(process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8080') + '/api/v1';
 async function cookieAccount(page:Page){
   const email=`memory-${randomUUID()}@example.test`,password='Memory-Fixture-Password1';
   const response=await page.request.post(`${root}/auth/register`,{data:{email,password,name:'Memory fixture'}});expect(response.ok()).toBeTruthy();

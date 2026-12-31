@@ -4,7 +4,7 @@ import {applicationProfileAPI,ApplicationProfileDetails} from './services/applic
 import {workspaceAPI} from './services/workspace';
 import {jobsAPI} from './services/jobs';
 import type {AutofillPackage} from '../../extension/package';
-import {PATHWISE_EXTENSION_ID} from './browser-extension-id';
+import {isPathwiseExtension} from './browser-extension-id';
 
 type Message={type:string;contactOnly?:boolean;requestId?:string;nonce?:string;destination?:string;exportId?:string;payloadHash?:string;filledFields?:number;manualFields?:number;message?:string};
 interface Port{postMessage:(value:unknown)=>void;disconnect:()=>void;onMessage:{addListener:(listener:(message:Message)=>void)=>void};onDisconnect:{addListener:(listener:()=>void)=>void}}
@@ -17,7 +17,7 @@ export default function BrowserConnection(){
   const [authenticated,setAuthenticated]=useState(!!getAccessToken()),[profile,setProfile]=useState<ApplicationProfileDetails|null>(null),[account,setAccount]=useState('');
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[connected,setConnected]=useState(false),[paired,setPaired]=useState(false),[approved,setApproved]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);
   const port=useRef<Port|null>(null),scope=useRef<Scope|null>(null),latest=useRef<AutofillPackage|null>(null),owner=useRef(accountKey(getAccessToken())),deadline=useRef(0);
-  const validLink=link[0]===PATHWISE_EXTENSION_ID&&/^[A-Za-z0-9_-]{32,80}$/.test(link[1]||'');
+  const validLink=isPathwiseExtension(link[0])&&/^[A-Za-z0-9_-]{32,80}$/.test(link[1]||'');
   useEffect(()=>{document.title='Connect browser autofill · Pathwise';window.history.replaceState(null,'','#account/browser-connect');return()=>{scope.current=null;latest.current=null;port.current?.disconnect();port.current=null;};},[]);
   useEffect(()=>{
     const changed=()=>{const next=accountKey(getAccessToken());if(next!==owner.current){owner.current=next;scope.current=null;latest.current=null;port.current?.disconnect();port.current=null;setConnected(false);setApproved(false);setAuthenticated(!!getAccessToken());setProfile(null);setRetry(value=>value+1);}};

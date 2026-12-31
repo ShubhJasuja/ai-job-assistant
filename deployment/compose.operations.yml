@@ -43,6 +43,7 @@ services:
       PGDATABASE: ${DB_NAME:?}
       PGPASSWORD: ${DB_PASSWORD:?}
       MONITOR_WEBHOOK_URL: ${MONITOR_WEBHOOK_URL:-}
+      ACCOUNT_MAIL_ENABLED: ${ACCOUNT_MAIL_ENABLED:-false}
     volumes:
       - ${BACKUP_STORAGE_PATH:?}:/backups:ro
       - monitoring_state:/state
